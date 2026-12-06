@@ -27,7 +27,7 @@ In the Flatpak, the XDG folders are the app's own: `~/.var/app/io.github.mwo_dk.
 |---|---|
 | config/`config.toml` | Your settings ([config.toml](config-toml.md)) |
 | config/`engine-options.toml` | Each Engine's options, as you set them on the Engines page |
-| data/`state.json` | What Bragd remembers that is not a setting: the wizard seen, the last version whose cards you saw, the last update check, notices closed, hints shown, the Club files you opened |
+| data/`state.json` | What Bragd remembers that is not a setting: the wizard seen, the last version whose cards you saw, the last update check, notices closed, hints shown, the Club files you opened. Every window, the update check and the Helper change it one at a time, holding `state.json.lock` beside it while they do |
 | data/`libraries/` | Your Libraries, such as `main.bragd`, with their `-wal` and `-shm` files. Moved by `knowledge.library` |
 | data/`clubs/` | The Clubs you made, one `<name>.bragd-club` file each, with a `.bragd-club.lock` beside a Club while it is open ([Clubs](../clubs/clubs.md)) |
 | data/`positions.sqlite` | The [Position store](../knowledge/position-store.md): Engine Evaluations and Annotations by position, with its `-wal` and `-shm` files |

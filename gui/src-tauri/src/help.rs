@@ -26,13 +26,20 @@ pub fn notice_list(start: bool, ctx: tauri::State<'_, Ctx>) -> Vec<Notice> {
 }
 
 fn list(cfg: &Config, start: bool) -> Vec<Notice> {
-    let mut st = AppState::load();
-    let mut out = notices::all(cfg, &st);
-    out.extend(notices::calls_off(crate::friends::shown(cfg), crate::friends::calls(), &st));
-    if start {
-        out.extend(hint(cfg, &mut st, None));
+    let all = |st: &AppState| {
+        let mut out = notices::all(cfg, st);
+        out.extend(notices::calls_off(crate::friends::shown(cfg), crate::friends::calls(), st));
+        out
+    };
+    if !start {
+        return all(&AppState::load());
     }
-    out
+    AppState::update(|st| {
+        let mut out = all(st);
+        out.extend(hint(cfg, st, None));
+        out
+    })
+    .0
 }
 
 /// The hints that apply to the user of `cfg`: the sidebar's Families hint only when it lists
@@ -42,10 +49,9 @@ fn hints(cfg: &Config) -> Vec<&'static str> {
     HINTS.into_iter().filter(|h| families || *h != "sidebar").collect()
 }
 
-/// The next hint due (after `after`), saved as shown once more.
+/// The next hint due (after `after`), counted as shown once more; the caller saves `st`.
 fn hint(cfg: &Config, st: &mut AppState, after: Option<&str>) -> Option<Notice> {
     let h = notices::next_hint(st, &hints(cfg), after)?;
-    let _ = st.save();
     Some(Notice { id: format!("hint:{h}"), text: t!(&format!("hint.{h}")), settings: None, copy: None, turn_on: None })
 }
 
@@ -57,23 +63,19 @@ pub fn family_hint(family: String, ctx: tauri::State<'_, Ctx>) -> Option<Notice>
     if family != "chess" || ASKED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
-    let mut st = AppState::load();
-    let n = notices::tablebase_hint(&ctx.cfg(), &mut st)?;
-    let _ = st.save();
-    Some(n)
+    AppState::update(|st| notices::tablebase_hint(&ctx.cfg(), st)).0
 }
 
 /// A notice was closed: a notice is not shown again; a hint only this time, and the next hint
 /// due comes in its place.
 #[tauri::command]
 pub fn notice_dismiss(id: String, ctx: tauri::State<'_, Ctx>) -> Option<Notice> {
-    let mut st = AppState::load();
+    let cfg = ctx.cfg();
     if let Some(h) = id.strip_prefix("hint:") {
         // A hint of the start list brings the next of it; one of another kind (a key named) none.
-        return hints(&ctx.cfg()).contains(&h).then(|| hint(&ctx.cfg(), &mut st, Some(h))).flatten();
+        return hints(&cfg).contains(&h).then(|| AppState::update(|st| hint(&cfg, st, Some(h))).0).flatten();
     }
-    notices::dismiss(&mut st, &id);
-    let _ = st.save();
+    let _ = AppState::update(|st| notices::dismiss(st, &id));
     None
 }
 
@@ -150,12 +152,7 @@ pub fn key_used() {
 /// once only the button ever ran it (`notices::ran_in`); counted.
 #[tauri::command]
 pub fn action_ran(action: String, by_key: bool, can_show: bool) -> Option<Notice> {
-    let mut st = AppState::load();
-    let (notice, changed) = notices::ran_in(&action, by_key, can_show, &mut st);
-    if changed {
-        let _ = st.save();
-    }
-    notice
+    AppState::update(|st| notices::ran_in(&action, by_key, can_show, st).0).0
 }
 
 /// Back: one way back per window, kept while the window is open (`bragd_core::history`).

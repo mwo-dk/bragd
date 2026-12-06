@@ -55,11 +55,11 @@ fn known() -> Vec<Known> {
 }
 
 fn remember(path: &Path) {
-    let mut st = AppState::load();
-    if !st.clubs.iter().any(|p| p == path) {
-        st.clubs.push(path.into());
-        let _ = st.save();
-    }
+    let _ = AppState::update(|st| {
+        if !st.clubs.iter().any(|p| p == path) {
+            st.clubs.push(path.into());
+        }
+    });
 }
 
 fn rating_lists() -> Vec<ListView> {
@@ -139,9 +139,7 @@ pub fn club_forget(path: PathBuf, held: State<'_, Held>) -> Res<Page> {
     if crate::lock(&held.0).as_ref().is_some_and(|c| c.path() == path) {
         *crate::lock(&held.0) = None;
     }
-    let mut st = AppState::load();
-    st.clubs.retain(|p| p != &path);
-    st.save().map_err(|e| e.to_string())?;
+    AppState::update(|st| st.clubs.retain(|p| p != &path)).1.map_err(|e| e.to_string())?;
     clubs_page(held)
 }
 
