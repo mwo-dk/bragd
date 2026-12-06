@@ -2,6 +2,8 @@
 # (deps.yml) runs it on every pull request that changes a dependency, on master and weekly.
 # tools/bom/about.toml accepts the same licences.
 [advisories]
+# A yanked crate version is refused, as the programs that use bragd-gamefiles refuse it.
+yanked = "deny"
 # An advisory is fixed, not ignored (CLAUDE.md, No legacy). One that cannot be fixed yet goes
 # here with its reason and the crate that pulls it in.
 ignore = [

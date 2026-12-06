@@ -1,0 +1,23 @@
+[package]
+name = "bragd-gamefiles-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bragd-gamefiles = { path = ".." }
+
+# Its own workspace: not built with Bragd.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "readers"
+path = "fuzz_targets/readers.rs"
+test = false
+doc = false
+bench = false

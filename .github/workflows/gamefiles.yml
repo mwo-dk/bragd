@@ -1,0 +1,165 @@
+name: Game files
+
+# bragd-gamefiles and the rules crates it uses are published for other programs, which ship on
+# Linux, macOS, Windows, FreeBSD, NetBSD, OpenBSD, illumos and static musl, and build with each
+# BSD's packaged Rust (docs/adr/0008). Each system runs their tests: the BSDs and illumos in a
+# virtual machine with the system's own Rust. Also the oldest Rust they promise (rust-version),
+# and the readers fuzzed for a short while. Called from ci.yml when a pull request touches these
+# crates, Cargo.lock or this file, and on every push to master.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CRATES: -p bragd-gamefiles -p rules-chess -p rules-draughts -p rules-go -p rules-shogi -p rules-xiangqi
+
+jobs:
+  test:
+    name: Game files on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04 }
+          - { name: macOS, os: macos-latest }
+          - { name: Windows, os: windows-latest }
+          # Static: the musl target links its C library in.
+          - { name: musl, os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          # The oldest Rust the crates promise (rust-version): OpenBSD 7.9 packages 1.94.
+          - { name: Rust 1.94, os: ubuntu-24.04, toolchain: "1.94" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          TOOLCHAIN: ${{ matrix.toolchain }}
+        run: |
+          if [ -n "$TOOLCHAIN" ]; then rustup toolchain install "$TOOLCHAIN" --profile minimal && rustup default "$TOOLCHAIN"; fi
+          if [ -n "$TARGET" ]; then rustup target add "$TARGET"; fi
+          rustc -V
+      - name: Test
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          # shellcheck disable=SC2086 # CRATES is a list of -p flags
+          cargo test --locked $CRATES ${TARGET:+--target "$TARGET"}
+      - name: The tests are linked statically
+        if: matrix.target != ''
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bin=$(find "target/$TARGET/debug" -type f -perm -u+x -name 'bragd_gamefiles-*' | head -1)
+          [ -n "$bin" ] || { echo "::error::no test binary of bragd-gamefiles under target/$TARGET"; exit 1; }
+          file "$bin"
+          file "$bin" | grep -q 'static' || { echo "::error::$bin is not linked statically"; exit 1; }
+
+  # Each system with its own packaged Rust, in a virtual machine.
+  systems:
+    name: Game files on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sys: freebsd, name: "FreeBSD 14.5" }
+          - { sys: netbsd, name: "NetBSD 10.1" }
+          - { sys: openbsd, name: "OpenBSD 7.9" }
+          - { sys: omnios, name: "illumos (OmniOS r151058)" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/apt-install
+        timeout-minutes: 10
+        with:
+          packages: qemu-utils qemu-system-x86 ovmf # what each pinned vmactions action's install() asks for on x86_64
+          recommends: false
+      - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        if: matrix.sys == 'freebsd'
+        with:
+          release: "14.5"
+          usesh: true
+          envs: CRATES CARGO_PROFILE_DEV_DEBUG
+          prepare: sh packaging/pkg-retry.sh pkg install -y rust
+          run: |
+            set -e
+            rustc -V
+            cargo test --locked $CRATES
+      - uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        if: matrix.sys == 'netbsd'
+        with:
+          release: "10.1"
+          usesh: true
+          envs: CRATES CARGO_PROFILE_DEV_DEBUG
+          prepare: |
+            /usr/sbin/pkg_add pkgin || true
+            sh packaging/pkg-retry.sh pkgin -y install rust || { cat /var/db/pkgin/pkg_install-err.log; exit 1; }
+          run: |
+            set -e
+            rustc -V
+            cargo test --locked $CRATES
+      - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        if: matrix.sys == 'openbsd'
+        with:
+          release: "7.9"
+          usesh: true
+          envs: CRATES CARGO_PROFILE_DEV_DEBUG
+          prepare: |
+            sh packaging/pkg-retry.sh pkg_add -u
+            sh packaging/pkg-retry.sh pkg_add rust
+          run: |
+            set -e
+            # rustc needs more than a login class's default data size.
+            ulimit -d "$(ulimit -Hd)"
+            rustc -V
+            cargo test --locked $CRATES
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d # v1.3.8
+        if: matrix.sys == 'omnios'
+        with:
+          release: "r151058"
+          usesh: true
+          mem: 8192
+          envs: CRATES CARGO_PROFILE_DEV_DEBUG
+          prepare: sh packaging/pkg-retry.sh pkg install build-essential ooce/developer/rust
+          run: |
+            set -e
+            export PATH="/opt/ooce/bin:$PATH"
+            rustc -V
+            cargo test --locked $CRATES
+
+  # Random bytes for every reader, for a minute: none may panic, hang or grow without bound
+  # (crates/bragd-gamefiles/fuzz).
+  fuzz:
+    name: Game files fuzzed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Both pinned, so a new nightly cannot fail a pull request by itself; moved on by hand.
+      - name: Rust nightly and cargo-fuzz
+        run: |
+          rustup toolchain install nightly-2026-12-01 --profile minimal
+          cargo install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz
+        working-directory: crates/bragd-gamefiles
+        run: cargo +nightly-2026-12-01 fuzz run readers -- -max_total_time=60 -timeout=10 -rss_limit_mb=2048
+      - name: The input that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gamefiles-fuzz-artifacts
+          path: crates/bragd-gamefiles/fuzz/artifacts
+          if-no-files-found: ignore
