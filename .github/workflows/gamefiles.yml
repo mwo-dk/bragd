@@ -58,7 +58,8 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          bin=$(find "target/$TARGET/debug/deps" -maxdepth 1 -type f -name 'bragd_gamefiles-*' ! -name '*.d' | head -1)
+          bin=$(find "target/$TARGET/debug" -type f -perm -u+x -name 'bragd_gamefiles-*' | head -1)
+          [ -n "$bin" ] || { echo "::error::no test binary of bragd-gamefiles under target/$TARGET"; exit 1; }
           file "$bin"
           file "$bin" | grep -q 'static' || { echo "::error::$bin is not linked statically"; exit 1; }
 
