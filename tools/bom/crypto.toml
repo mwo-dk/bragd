@@ -47,7 +47,9 @@ provides = ["sha-1"]
 crate = "chacha20"
 provides = ["chacha20-rng"]
 
-# BLAKE3: every Syzygy tablebase file is checked against the sum that comes with Bragd.
+# BLAKE3: every Syzygy tablebase file is checked against the sum that comes with Bragd, and
+# bragd-gamefiles keys a xiangqi position in its position index by the hash of its FEN (no
+# secret, no check of anyone's data: a fixed-width key).
 [[library]]
 crate = "blake3"
 provides = ["blake3"]
@@ -211,8 +213,8 @@ type = "algorithm"
 primitive = "hash"
 param_set = "256"
 functions = ["digest"]
-purpose = "Checking each downloaded Syzygy tablebase file against the sum that comes with Bragd"
-found = [{ file = "crates/bragd-engines/src/syzygy.rs", pattern = "blake3::Hasher::new()" }]
+purpose = "Checking each downloaded Syzygy tablebase file against the sum that comes with Bragd; a xiangqi position's key in the position index"
+found = [{ file = "crates/bragd-engines/src/syzygy.rs", pattern = "blake3::Hasher::new()" }, { file = "crates/bragd-gamefiles/src/chess/positions.rs", pattern = "blake3::hash(b.1.as_bytes())" }]
 
 [[asset]]
 ref = "sha-384"

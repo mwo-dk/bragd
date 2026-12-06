@@ -11,6 +11,8 @@ description = "Readers for board-game files (PGN, SCID, ChessBase, Polyglot book
 keywords = ["chess", "pgn", "sgf", "shogi", "xiangqi"]
 categories = ["parser-implementations", "games"]
 publish = true
+# The fuzz harness is built on its own (`fuzz/README.md`), not shipped.
+exclude = ["fuzz"]
 
 [dependencies]
 # A xiangqi position's key in the position index (`chess::positions`): the first 8 bytes of the
