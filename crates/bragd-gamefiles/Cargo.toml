@@ -3,15 +3,19 @@ name = "bragd-gamefiles"
 # Its own version, apart from the workspace's: other programs pin it (docs/adr/0008).
 version = "0.1.0"
 edition.workspace = true
+rust-version = "1.94"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-description = "Readers for board-game files: PGN, SCID, ChessBase, Polyglot books, SGF, KIF and CSA, xiangqi DhtmlXQ, and PDN. Each reads from any Read + Seek source."
+description = "Readers for board-game files (PGN, SCID, ChessBase, Polyglot books, SGF, KIF and CSA, xiangqi DhtmlXQ, PDN, bridge PBN), a games table and a position index with its opening tree. Each reads from any Read + Seek source."
 keywords = ["chess", "pgn", "sgf", "shogi", "xiangqi"]
 categories = ["parser-implementations", "games"]
 publish = true
 
 [dependencies]
+# A xiangqi position's key in the position index (`chess::positions`): the first 8 bytes of the
+# hash of its FEN. Pure Rust: no C or assembly.
+blake3 = { version = "1.8", default-features = false, features = ["pure"] }
 encoding_rs = "0.8.42"
 memchr = "2"
 # Chess boards, moves and legality, for reading games (SAN, FEN, Polyglot keys).

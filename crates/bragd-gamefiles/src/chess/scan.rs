@@ -2,6 +2,7 @@
 //! files of millions of games (`scan`). A game's moves are read when it is opened. A SCID
 //! database is listed the same way (`scid_heads`).
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, Read};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -48,6 +49,10 @@ impl Head {
 
     /// ECO code and opening name: the file's own, else by the moves, else by the code.
     pub fn opening(&self) -> (String, String) {
+        if self.format == super::Format::Pbn {
+            // A deal's contract stands where a game's opening does.
+            return (String::new(), self.tag(OPENING).to_string());
+        }
         if self.format != super::Format::Pgn {
             return Default::default();
         }
@@ -85,11 +90,14 @@ pub const MAX_GAME: u32 = 16 << 20;
 /// `format`: whose moves they are, chess's (`Pgn`), draughts' or xiangqi's. `full`: the moves
 /// counted to the end of each game (`Head::plies`); else past its first moves only where its
 /// comments start and end is looked at, to know where the next game starts. `keep`: each game's
-/// bytes kept in `Head::text` (PGN, PDN and xiangqi), its moves not looked at.
+/// bytes kept in `Head::text` (PGN, PDN and xiangqi), its moves not looked at unless `full`.
 pub fn scan(r: impl BufRead, stop: &AtomicBool, format: super::Format, full: bool, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
     let mut r = Lexer::new(r);
     if matches!(format, super::Format::Kif | super::Format::Csa) {
         return scan_shogi(&mut r, stop, format, each);
+    }
+    if format == super::Format::Pbn {
+        return scan_pbn(&mut r, stop, each);
     }
     let mut head = Head { offset: 0, len: 0, tags: Default::default(), plies: 0, sans: vec![], text: vec![], format };
     let mut line = Vec::new();
@@ -145,7 +153,7 @@ pub fn scan(r: impl BufRead, stop: &AtomicBool, format: super::Format, full: boo
             has_tags = true;
         } else if !trimmed.is_empty() && (trimmed[0] != b'%' || in_brace) {
             has_moves = true;
-            moves(&text(&line), &mut head, &mut in_brace, &mut depth, full, keep);
+            moves(&text(&line), &mut head, &mut in_brace, &mut depth, full, keep && !full);
         }
     }
 }
@@ -235,6 +243,62 @@ fn moves(line: &str, head: &mut Head, in_brace: &mut bool, depth: &mut u32, full
         }
     }
     *in_brace = open;
+}
+
+/// The deals of a PBN file (`crate::bridge`), read as they stream by: a deal ends at an empty
+/// line before the next one's tags. Each deal is read in full, up to `MAX_GAME` bytes of it;
+/// a tag whose value is `#` takes the deal before's, as PBN says.
+fn scan_pbn(r: &mut Lexer<impl BufRead>, stop: &AtomicBool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
+    let (mut game, mut line) = (Vec::new(), Vec::new());
+    let (mut start, mut blank) = (0u64, true);
+    let mut last: HashMap<String, String> = HashMap::new();
+    let mut emit = |game: &mut Vec<u8>, start: u64, end: u64| -> bool {
+        if !game.iter().any(|c| !c.is_ascii_whitespace()) {
+            game.clear();
+            return true;
+        }
+        let mut g = crate::bridge::parse(&text(game));
+        game.clear();
+        for (k, v) in &mut g.tags {
+            if v == "#" {
+                *v = last.get(k).cloned().unwrap_or_default();
+            } else if last.len() < 64 || last.contains_key(k) {
+                last.insert(k.clone(), v.clone());
+            }
+        }
+        let (pairs, contract) = crate::bridge::summary(&g);
+        let mut head = Head { offset: start, len: end - start, tags: Default::default(), plies: g.nodes.len() as u32, sans: vec![], text: vec![], format: super::Format::Pbn };
+        let tag = |k: &str| g.tag(k).unwrap_or("").to_string();
+        head.tags[WHITE] = pairs[0].clone();
+        head.tags[BLACK] = pairs[1].clone();
+        head.tags[EVENT] = tag("Event");
+        head.tags[SITE] = tag("Site");
+        head.tags[DATE] = tag("Date");
+        head.tags[OPENING] = contract;
+        head.tags[RESULT] = g.result.clone();
+        each(&head)
+    };
+    loop {
+        let at = r.at;
+        if r.line(&mut line)? == 0 {
+            emit(&mut game, start, at);
+            return Ok(());
+        }
+        let t = line.trim_ascii();
+        if t.starts_with(b"[") && blank && !game.is_empty() {
+            if !emit(&mut game, start, at) || stop.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            start = at;
+        }
+        blank = t.is_empty();
+        if game.is_empty() {
+            start = at;
+        }
+        if game.len() + line.len() <= MAX_GAME as usize {
+            game.extend_from_slice(&line);
+        }
+    }
 }
 
 /// Counts the bytes read through it into `read`, for the progress.

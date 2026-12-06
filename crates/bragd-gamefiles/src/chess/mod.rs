@@ -1,7 +1,9 @@
 //! Chess games and positions: PGN text (`pgn`), SCID (`scid`) and ChessBase (`cbh`, `cbv`)
 //! databases, each game read as the PGN it holds; Polyglot books (`polyglot`); EPD and FEN text
-//! as its positions (`positions`). One pass lists a file's games (`scan`), the other families'
-//! PGN-like files too (draughts, xiangqi, shogi). Files keep English SAN.
+//! as its positions (`positions()`). One pass lists a file's games (`scan`), the other families'
+//! PGN-like files too (draughts, xiangqi, shogi, bridge). The games table (`table`) keeps a row a
+//! game; the position index and its opening tree (`positions`) keep where each position is
+//! reached. Files keep English SAN.
 
 pub mod cbh;
 pub mod cbv;
@@ -9,8 +11,10 @@ pub mod lex;
 pub mod openings;
 pub mod pgn;
 pub mod polyglot;
+pub mod positions;
 pub mod scan;
 pub mod scid;
+pub mod table;
 
 pub use pgn::{Game, Node, Token};
 
@@ -36,6 +40,19 @@ pub enum Format {
     /// Shogi games (`crate::shogi`): KIF (`.kif`, `.kifu`) and CSA (`.csa`).
     Kif,
     Csa,
+    /// Bridge deals: `.pbn` (`crate::bridge`).
+    Pbn,
+}
+
+/// A game of a games file (`scan`) read and played out by its format's reader.
+pub fn parse(format: Format, text: &str) -> Game {
+    match format {
+        Format::Pdn => crate::draughts::parse(text),
+        Format::Xiangqi => crate::xiangqi::parse(text),
+        Format::Kif | Format::Csa => crate::shogi::parse(text, format),
+        Format::Pbn => crate::bridge::parse(text),
+        _ => pgn::parse(text),
+    }
 }
 
 /// A position of an EPD or FEN file.

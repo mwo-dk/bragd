@@ -7,7 +7,7 @@ pub mod bases;
 pub mod books;
 pub mod games;
 
-pub use games::{Query, Row, Sort, Table};
+pub use games::Table;
 
 use bragd_gamefiles::chess::{Format, Position, positions};
 use std::path::Path;

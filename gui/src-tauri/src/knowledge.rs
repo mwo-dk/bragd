@@ -12,7 +12,7 @@ use bragd_core::t;
 use bragd_helper::disk;
 use bragd_helper::helper::{Reply, Request};
 use bragd_helper::sources::{self, Auto, Options, Route, Schedule};
-use bragd_library::chess::Query;
+use bragd_gamefiles::chess::table::Query;
 use bragd_library::library::Library;
 use bragd_library::player::FamilySummary;
 use serde::Serialize;

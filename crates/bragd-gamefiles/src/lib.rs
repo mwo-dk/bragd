@@ -12,6 +12,7 @@
 // The readers spell out their tuple types.
 #![allow(clippy::type_complexity)]
 
+pub mod bridge;
 pub mod chess;
 pub mod draughts;
 pub mod go;

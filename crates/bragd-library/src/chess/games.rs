@@ -3,16 +3,14 @@
 //! a game's moves are read when it is opened. `.pgn.gz`, `.pgn.zst` and `.pgn.bz2` are read as
 //! they unpack.
 
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde::{Deserialize, Serialize};
-
-use bragd_gamefiles::chess::scan::{self, BLACK, BLACK_ELO, DATE, EVENT, Counted, Head, MAX_GAME, RESULT, WHITE, WHITE_ELO, scan, text};
+use bragd_gamefiles::chess::scan::{self, Counted, Head, MAX_GAME, scan, text};
+use bragd_gamefiles::chess::table::{self, Indexer, NAME_COST, Query, Rec, Row};
 use bragd_gamefiles::chess::{Format, pgn};
 use bragd_gamefiles::Progress;
 
@@ -85,9 +83,9 @@ pub(crate) fn is_dhtml(path: &Path) -> bool {
 /// to terabytes, stops here, with the games read so far and a note saying so.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Games in the table (48 bytes each).
+    /// Games in the table (a `table::Rec` each).
     pub games: usize,
-    /// Bytes of the names kept (players, events, openings), with what keeping each costs.
+    /// What the lookup of the names met may cost (`table::NAME_COST` a name).
     pub names: usize,
     /// How many times its own size a packed file may unpack to: `knowledge.max_unpack_ratio`,
     /// the rule an import keeps (`stream::games`).
@@ -194,29 +192,6 @@ pub fn kind(path: &Path) -> Format {
     if xiangqi { Format::Xiangqi } else { Format::Pgn }
 }
 
-/// One game in the table: 48 bytes, so a million games take 48 MB.
-#[derive(Clone, Copy)]
-struct Rec {
-    offset: u64,
-    len: u32,
-    white: u32,
-    black: u32,
-    event: u32,
-    /// The opening's name, interned; `u32::MAX` for none.
-    opening: u32,
-    /// yyyymmdd, unknown parts 0.
-    date: u32,
-    white_elo: u16,
-    black_elo: u16,
-    /// 'A'..'E' as 1..5 times 100 plus the number, 0 for none.
-    eco: u16,
-    plies: u16,
-    /// 1 White won, 2 Black won, 3 a draw, 0 anything else.
-    result: u8,
-    /// The result as written, interned: draughts writes `2-0`.
-    result_name: u32,
-}
-
 #[derive(Default)]
 struct Shared {
     recs: Vec<Rec>,
@@ -225,50 +200,6 @@ struct Shared {
     /// Stopped at `Limits`: the table has the games read until then.
     capped: bool,
     error: Option<String>,
-}
-
-fn result_code(r: &str) -> u8 {
-    match r {
-        "1-0" | "2-0" => 1,
-        "0-1" | "0-2" => 2,
-        "1/2-1/2" | "½-½" | "1-1" => 3,
-        _ => 0,
-    }
-}
-
-fn result_text(r: u8) -> &'static str {
-    ["*", "1-0", "0-1", "½-½"][r as usize & 3]
-}
-
-fn date_code(d: &str) -> u32 {
-    let mut parts = d.split(['.', '-', '/']).map(|p| p.trim().parse::<u32>().unwrap_or(0));
-    let y = parts.next().unwrap_or(0).min(9999);
-    let m = parts.next().unwrap_or(0).min(12);
-    let day = parts.next().unwrap_or(0).min(31);
-    y * 10000 + m * 100 + day
-}
-
-fn date_text(d: u32) -> String {
-    let (y, m, day) = (d / 10000, d / 100 % 100, d % 100);
-    match (y, m, day) {
-        (0, _, _) => String::new(),
-        (y, 0, _) => format!("{y}"),
-        (y, m, 0) => format!("{y}.{m:02}"),
-        (y, m, d) => format!("{y}.{m:02}.{d:02}"),
-    }
-}
-
-fn eco_code(e: &str) -> u16 {
-    let b = e.trim().as_bytes();
-    if b.len() == 3 && (b'A'..=b'E').contains(&b[0].to_ascii_uppercase()) && b[1].is_ascii_digit() && b[2].is_ascii_digit() {
-        (b[0].to_ascii_uppercase() - b'A' + 1) as u16 * 100 + ((b[1] - b'0') * 10 + b[2] - b'0') as u16
-    } else {
-        0
-    }
-}
-
-fn eco_text(e: u16) -> String {
-    if e == 0 { String::new() } else { format!("{}{:02}", (b'A' + (e / 100) as u8 - 1) as char, e % 100) }
 }
 
 /// Where the games come from when one is read: the file, or an unpacker kept where it stopped,
@@ -311,75 +242,6 @@ fn read_full(r: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> {
         }
     }
     Ok(n)
-}
-
-/// What the table shows: which games, in what order.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Query {
-    /// In White's or Black's name.
-    pub player: String,
-    /// In the opening's name, or the start of its ECO code.
-    pub opening: String,
-    /// `1-0`, `0-1`, `1/2-1/2`, or empty for any.
-    pub result: String,
-    pub from: Option<u16>,
-    pub to: Option<u16>,
-    /// Both players rated at least this.
-    pub elo: Option<u16>,
-    pub sort: Sort,
-    pub desc: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Sort {
-    #[default]
-    Number,
-    White,
-    Black,
-    WhiteElo,
-    BlackElo,
-    Result,
-    Date,
-    Event,
-    Eco,
-    Opening,
-    Moves,
-}
-
-impl Sort {
-    pub const ALL: [Sort; 11] = [
-        Sort::Number,
-        Sort::White,
-        Sort::WhiteElo,
-        Sort::Black,
-        Sort::BlackElo,
-        Sort::Result,
-        Sort::Date,
-        Sort::Event,
-        Sort::Eco,
-        Sort::Opening,
-        Sort::Moves,
-    ];
-}
-
-/// A game as the table shows it.
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct Row {
-    /// Its place in the file, from 1.
-    pub n: u32,
-    pub white: String,
-    pub black: String,
-    pub white_elo: Option<u16>,
-    pub black_elo: Option<u16>,
-    pub result: String,
-    pub date: String,
-    pub event: String,
-    pub eco: String,
-    pub opening: String,
-    /// Full moves.
-    pub moves: u32,
 }
 
 /// The games of one PGN file.
@@ -456,99 +318,25 @@ impl Table {
         Progress { games: s.recs.len(), done: s.done, capped: s.capped, read: self.read.load(Ordering::Relaxed).min(self.size), size: self.size, error: s.error.clone() }
     }
 
-    /// The games that `q` lets through, in its order: their indices (from 0).
+    /// The games that `q` lets through, in its order: their indices (from 0). A position is
+    /// not looked for: Foreign databases have no position index, so a query naming one has none.
     pub fn query(&self, q: &Query) -> Vec<u32> {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        let player = q.player.trim().to_lowercase();
-        let opening = q.opening.trim().to_lowercase();
-        // The interned names that match, looked at once each rather than per game.
-        let names = |needle: &str| -> Vec<bool> {
-            if needle.is_empty() {
-                return vec![];
+        let names = Strings(&s.strings);
+        let mut rows = |each: &mut dyn FnMut(u32, &Rec)| -> io::Result<()> {
+            for (i, r) in s.recs.iter().enumerate() {
+                each(i as u32, r);
             }
-            s.strings.iter().map(|n| n.to_lowercase().contains(needle)).collect()
+            Ok(())
         };
-        let players = names(&player);
-        let openings = names(&opening);
-        let result = result_code(q.result.trim());
-        let hit = |ids: &Vec<bool>, i: u32| ids.get(i as usize).copied().unwrap_or(false);
-        let mut ids: Vec<u32> = (0..s.recs.len() as u32)
-            .filter(|&i| {
-                let r = &s.recs[i as usize];
-                (player.is_empty() || hit(&players, r.white) || hit(&players, r.black))
-                    && (opening.is_empty()
-                        || hit(&openings, r.opening)
-                        || eco_text(r.eco).to_lowercase().starts_with(&opening))
-                    && (q.result.trim().is_empty() || r.result == result)
-                    && q.from.is_none_or(|y| r.date / 10000 >= y as u32)
-                    && q.to.is_none_or(|y| r.date / 10000 <= y as u32 && r.date > 0)
-                    && q.elo.is_none_or(|e| r.white_elo.min(r.black_elo) >= e)
-            })
-            .collect();
-        // Names sort by their rank among all names, worked out once.
-        let rank = |s: &Shared| -> Vec<u32> {
-            let mut order: Vec<u32> = (0..s.strings.len() as u32).collect();
-            // shortcut: case-folded order, not a language's alphabet; upgrade to a collator when the GUI sorts names.
-            let keys: Vec<String> = s.strings.iter().map(|n| n.to_lowercase()).collect();
-            order.sort_by(|&a, &b| keys[a as usize].cmp(&keys[b as usize]));
-            let mut rank = vec![0; order.len()];
-            for (r, &i) in order.iter().enumerate() {
-                rank[i as usize] = r as u32;
-            }
-            rank
-        };
-        type Key = Box<dyn Fn(&Rec) -> u64>;
-        let key: Option<Key> = match q.sort {
-            Sort::Number => None,
-            Sort::White | Sort::Black | Sort::Event | Sort::Opening => {
-                let rank = rank(&s);
-                let sort = q.sort;
-                Some(Box::new(move |r: &Rec| {
-                    let id = match sort {
-                        Sort::White => r.white,
-                        Sort::Black => r.black,
-                        Sort::Event => r.event,
-                        _ => r.opening,
-                    };
-                    // No name sorts last.
-                    rank.get(id as usize).map_or(u64::MAX, |&k| k as u64)
-                }))
-            }
-            Sort::WhiteElo => Some(Box::new(|r: &Rec| r.white_elo as u64)),
-            Sort::BlackElo => Some(Box::new(|r: &Rec| r.black_elo as u64)),
-            Sort::Result => Some(Box::new(|r: &Rec| r.result as u64)),
-            Sort::Date => Some(Box::new(|r: &Rec| r.date as u64)),
-            Sort::Eco => Some(Box::new(|r: &Rec| r.eco as u64)),
-            Sort::Moves => Some(Box::new(|r: &Rec| r.plies as u64)),
-        };
-        if let Some(key) = key {
-            ids.sort_by_key(|&i| key(&s.recs[i as usize]));
-        }
-        if q.desc {
-            ids.reverse();
-        }
-        ids
+        table::query(q, s.recs.len() as u32, &mut rows, &names, None).unwrap_or_default()
     }
 
     /// The game at index `i`, as the table shows it.
     pub fn row(&self, i: u32) -> Option<Row> {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         let r = s.recs.get(i as usize)?;
-        let name = |id: u32| s.strings.get(id as usize).map_or(String::new(), |n| n.to_string());
-        Some(Row {
-            n: i + 1,
-            white: name(r.white),
-            black: name(r.black),
-            white_elo: (r.white_elo > 0).then_some(r.white_elo),
-            black_elo: (r.black_elo > 0).then_some(r.black_elo),
-            result: if self.format == Format::Pgn || r.result_name == u32::MAX { result_text(r.result).into() } else { name(r.result_name) },
-            date: date_text(r.date),
-            event: name(r.event),
-            eco: eco_text(r.eco),
-            opening: name(r.opening),
-            // Shogi counts every move; chess, draughts and xiangqi a move of each side as one.
-            moves: if matches!(self.format, Format::Kif | Format::Csa) { r.plies as u32 } else { (r.plies as u32).div_ceil(2) },
-        })
+        Some(table::row(i, r, self.format, &|id| s.strings.get(id as usize).map_or(String::new(), |n| n.to_string())))
     }
 
     /// The text of the game at index `i`, read now.
@@ -577,77 +365,57 @@ impl Table {
 
     /// The game at index `i`, read and played out.
     pub fn game(&self, i: u32) -> io::Result<pgn::Game> {
-        let text = self.text(i)?;
-        Ok(match self.format {
-            Format::Pdn => bragd_gamefiles::draughts::parse(&text),
-            Format::Xiangqi => bragd_gamefiles::xiangqi::parse(&text),
-            Format::Kif | Format::Csa => bragd_gamefiles::shogi::parse(&text, self.format),
-            _ => pgn::parse(&text),
-        })
+        Ok(bragd_gamefiles::chess::parse(self.format, &self.text(i)?))
     }
 }
 
-/// The pass over the games: their records, handed over in batches so the table fills.
+/// The table's names, in memory, sorted and searched as the table shows them.
+struct Strings<'a>(&'a [Box<str>]);
+
+impl table::Names for Strings<'_> {
+    fn matching(&self, needle: &str) -> Vec<bool> {
+        self.0.iter().map(|n| n.to_lowercase().contains(needle)).collect()
+    }
+
+    fn ranks(&self) -> Arc<Vec<u32>> {
+        // shortcut: case-folded order, not a language's alphabet; upgrade to a collator when the GUI sorts names.
+        let keys: Vec<String> = self.0.iter().map(|n| n.to_lowercase()).collect();
+        let mut order: Vec<u32> = (0..keys.len() as u32).collect();
+        order.sort_by(|&a, &b| keys[a as usize].cmp(&keys[b as usize]));
+        let mut rank = vec![0; order.len()];
+        for (r, &i) in order.iter().enumerate() {
+            rank[i as usize] = r as u32;
+        }
+        Arc::new(rank)
+    }
+}
+
+/// The pass over the games: their rows (`table::Indexer`), handed over in batches so the table
+/// fills.
 fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, shared: &Mutex<Shared>, format: Format, limits: Limits) {
-    let chess = format == Format::Pgn;
-    // What the names cost so far: their bytes, twice (the list and the lookup), and the rest.
-    let mut names = 0usize;
+    let mut ix = Indexer::new(format);
     let (mut games, mut capped) = (0usize, false);
-    let mut ids: HashMap<Box<str>, u32> = HashMap::new();
-    let mut fresh: Vec<Box<str>> = vec![];
     let mut batch: Vec<Rec> = vec![];
-    let mut base = 0u32;
-    let intern = |s: &str, ids: &mut HashMap<Box<str>, u32>, fresh: &mut Vec<Box<str>>, base: u32, names: &mut usize| -> u32 {
-        let s = s.trim();
-        if s.is_empty() || s == "?" {
-            return u32::MAX;
-        }
-        if let Some(&id) = ids.get(s) {
-            return id;
-        }
-        let id = base + fresh.len() as u32;
-        *names += 2 * s.len() + 64;
-        ids.insert(s.into(), id);
-        fresh.push(s.into());
-        id
-    };
-    let flush = |batch: &mut Vec<Rec>, fresh: &mut Vec<Box<str>>, base: &mut u32| {
+    let flush = |batch: &mut Vec<Rec>, ix: &mut Indexer| {
         let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
-        *base += fresh.len() as u32;
-        s.strings.append(fresh);
+        s.strings.extend(ix.take_fresh().into_iter().map(|(_, n)| n));
         s.recs.append(batch);
     };
     let mut last = std::time::Instant::now();
     let res = feed(&mut |h| {
-        if games >= limits.games || names >= limits.names {
+        if games >= limits.games || ix.names() as usize * NAME_COST >= limits.names {
             capped = true;
             return false;
         }
         games += 1;
-        let (eco, opening) = h.opening();
-        let rec = Rec {
-            offset: h.offset,
-            len: h.len.min(MAX_GAME as u64) as u32,
-            white: intern(h.tag(WHITE), &mut ids, &mut fresh, base, &mut names),
-            black: intern(h.tag(BLACK), &mut ids, &mut fresh, base, &mut names),
-            event: intern(h.tag(EVENT), &mut ids, &mut fresh, base, &mut names),
-            opening: intern(&opening, &mut ids, &mut fresh, base, &mut names),
-            date: date_code(h.tag(DATE)),
-            white_elo: h.tag(WHITE_ELO).parse().unwrap_or(0),
-            black_elo: h.tag(BLACK_ELO).parse().unwrap_or(0),
-            eco: eco_code(&eco),
-            plies: h.plies.min(u16::MAX as u32) as u16,
-            result: result_code(h.tag(RESULT)),
-            result_name: if chess { u32::MAX } else { intern(h.tag(RESULT), &mut ids, &mut fresh, base, &mut names) },
-        };
-        batch.push(rec);
+        batch.push(ix.rec(h));
         if batch.len() >= 4096 && last.elapsed().as_millis() >= 200 {
-            flush(&mut batch, &mut fresh, &mut base);
+            flush(&mut batch, &mut ix);
             last = std::time::Instant::now();
         }
         true
     });
-    flush(&mut batch, &mut fresh, &mut base);
+    flush(&mut batch, &mut ix);
     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
     s.done = true;
     s.capped = capped;
@@ -656,18 +424,6 @@ fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, sha
     }
 }
 
-/// The Polyglot keys of the positions `g` reaches on its main line, each once, sorted.
-fn main_line_keys(g: &pgn::Game) -> Vec<u64> {
-    let mut keys: Vec<u64> = g
-        .main_line()
-        .iter()
-        .map_while(|&i| g.nodes[i as usize].fen.as_deref().and_then(pgn::board))
-        .map(|b| bragd_gamefiles::chess::polyglot::key(&b))
-        .collect();
-    keys.sort_unstable();
-    keys.dedup();
-    keys
-}
 
 /// The most games of one file whose positions `positions` hands over, and the most positions.
 pub const POSITION_GAMES: u32 = 100_000;
@@ -693,7 +449,7 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
             if rows >= POSITION_ROWS || stop() {
                 break;
             }
-            let mut keys = main_line_keys(&pgn::parse(&base.pgn(n)?));
+            let mut keys = bragd_gamefiles::chess::positions::main_line_keys(&pgn::parse(&base.pgn(n)?));
             keys.truncate(POSITION_ROWS - rows);
             rows += keys.len();
             each(row, &keys);
@@ -702,7 +458,7 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
     }
     let (mut n, mut rows) = (0u32, 0usize);
     let mut flush = |game: &str, n: &mut u32, rows: &mut usize| {
-        let mut keys = main_line_keys(&pgn::parse(game));
+        let mut keys = bragd_gamefiles::chess::positions::main_line_keys(&pgn::parse(game));
         keys.truncate(POSITION_ROWS.saturating_sub(*rows));
         *rows += keys.len();
         each(*n, &keys);
@@ -740,6 +496,8 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bragd_gamefiles::chess::scan::EVENT;
+    use bragd_gamefiles::chess::table::Sort;
     use std::io::Write;
 
     const TWO: &str = "[Event \"Paris\"]\n[White \"Morphy, Paul\"]\n[Black \"Duke Karl\"]\n[Result \"1-0\"]\n[Date \"1858.11.02\"]\n[WhiteElo \"2690\"]\n\n1.e4 e5 2.Nf3 d6 {Philidor} 3.d4 Bg4 (3...exd4) 4.dxe5 1-0\n\n[Event \"London\"]\n[White \"Anderssen, Adolf\"]\n[Black \"Kieseritzky, Lionel\"]\n[Result \"1-0\"]\n[Date \"1851.06.21\"]\n[ECO \"C33\"]\n\n1.e4 e5 2.f4 exf4 {a\n[not a tag] } 3.Bc4 1-0\n";
@@ -903,7 +661,7 @@ mod tests {
         let full = Limits::default();
         let p1 = wait(&Table::open_with(&p, Limits { games: 1000, ..full }).unwrap());
         assert_eq!((p1.games, p1.capped), (1000, true));
-        let p2 = wait(&Table::open_with(&p, Limits { names: 64 * 1024, ..full }).unwrap());
+        let p2 = wait(&Table::open_with(&p, Limits { names: 16 * 1024, ..full }).unwrap());
         assert!(p2.capped && p2.games < 1000, "{p2:?}");
         let p4 = wait(&Table::open(&p).unwrap());
         assert_eq!((p4.games, p4.capped), (50_000, false));

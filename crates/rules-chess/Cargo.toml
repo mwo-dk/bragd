@@ -4,6 +4,7 @@ description = "The rules of chess and its Variants: chess960, shatranj, chaturan
 # Its own version, apart from the workspace's: bragd-gamefiles uses it from crates.io (docs/adr/0008).
 version = "0.1.0"
 edition.workspace = true
+rust-version = "1.94"
 license.workspace = true
 repository.workspace = true
 publish = true

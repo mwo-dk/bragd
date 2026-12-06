@@ -4,6 +4,9 @@
 //! A player's summary over a Library (`player`). Big downloads are read as a stream, game by game (`stream`), and Strip rules keep only the
 //! Games wanted from them, as they come in and once stored (`strip`).
 
+// Tables and summaries spell out their tuple types.
+#![allow(clippy::type_complexity)]
+
 pub mod chess;
 pub mod export;
 pub mod library;

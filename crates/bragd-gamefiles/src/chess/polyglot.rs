@@ -102,7 +102,7 @@ impl Book {
     /// order and whose moves are moves. Reads a few KB of it.
     pub fn sane(&mut self) -> bool {
         let n = self.entries;
-        if n == 0 || self.len % 16 != 0 {
+        if n == 0 || !self.len.is_multiple_of(16) {
             return false;
         }
         let sample: Vec<u64> = (0..n.min(64)).chain(n.saturating_sub(64).max(64)..n).collect();
