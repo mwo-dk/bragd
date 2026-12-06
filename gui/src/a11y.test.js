@@ -72,3 +72,59 @@ test("every tablist has its keys, its panel and one tab in the Tab order", () =>
     assert.ok(/role="tab"[^>]*tabindex=/.test(s), `${f}: roving tabindex`);
   }
 });
+
+/** A fake page: a choice with two buttons, a Resign… button and the board's tab stop. */
+function page() {
+  /** @type {string[]} */
+  const log = [];
+  const el = (/** @type {string} */ name) => ({ isConnected: true, focus() { log.push(name); doc.activeElement = this; } });
+  const body = {};
+  const doc = { body, activeElement: /** @type {any} */ (body), querySelector: () => board };
+  const first = el("first"), back = el("back"), board = el("board");
+  const node = { querySelector: () => first };
+  return { log, doc, body, first, back, node };
+}
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test("a choice takes the focus when it appears, and gives it back when it goes (#542)", async () => {
+  const { choice } = await import("./choice.js");
+  const p = page();
+  globalThis.document = /** @type {any} */ (p.doc);
+  try {
+    const a = choice(/** @type {any} */ (p.node), () => /** @type {any} */ (p.back));
+    assert.equal(p.doc.activeElement, p.first, "the choice's first button has the focus");
+    p.doc.activeElement = p.body; // the button pressed went with the choice
+    a.destroy();
+    await settle();
+    assert.equal(p.doc.activeElement, p.back, "back on the button that opened it");
+
+    const q = page();
+    globalThis.document = /** @type {any} */ (q.doc);
+    q.back.isConnected = false; // the Game ended: Resign… is gone
+    const b = choice(/** @type {any} */ (q.node), () => /** @type {any} */ (q.back));
+    q.doc.activeElement = q.body;
+    b.destroy();
+    await settle();
+    assert.deepEqual(q.log, ["first", "board"], "otherwise on the board");
+
+    const r = page();
+    globalThis.document = /** @type {any} */ (r.doc);
+    choice(/** @type {any} */ (r.node)).destroy();
+    r.doc.activeElement = /** @type {any} */ ({}); // the user clicked elsewhere first
+    await settle();
+    assert.deepEqual(r.log, ["first"], "a focus the user moved stays where it is");
+  } finally {
+    // @ts-ignore
+    delete globalThis.document;
+  }
+});
+
+test("the resign and move choices on both Play pages are named groups that take the focus (#542)", () => {
+  for (const f of ["Play.svelte", "PlayOnline.svelte"]) {
+    const s = src(f);
+    for (const key of ["resign_ask", "choose"]) {
+      const re = new RegExp(`<div[^\\n]*role="group"[^\\n]*aria-labelledby="([^"]+)"[^\\n]*use:choice[^\\n]*\\n\\s*<p id="\\1">\\{t\\("play\\.${key}"\\)`);
+      assert.ok(re.test(s), `${f}: play.${key}`);
+    }
+  }
+});

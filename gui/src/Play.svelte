@@ -15,9 +15,11 @@
   import Known from "./Known.svelte";
   import { current, handed } from "./current.svelte.js";
   import { guide, actionRan } from "./guide.svelte.js";
+  import { choice } from "./choice.js";
 
   /** @type {{ family: any, mode?: "play" | "analyse", go: (page: any) => void }} */
   let { family, mode = "play", go } = $props();
+  const uid = $props.id();
   /** The Engines page of this Family, where more engines are got. */
   const moreEngines = () => go({ kind: "item", family: family.id, item: "engines" });
   const analyse = $derived(mode === "analyse");
@@ -338,6 +340,8 @@
   // Analyse has no opponent to double or resign to.
   const offered = (/** @type {string} */ wire) => wire === "double" || wire.startsWith("resign");
   let resigning = $state(false);
+  /** @type {HTMLButtonElement | undefined} */
+  let resignButton = $state();
   // Resigning is to an Engine, on your own turn: against yourself there is no one to resign to.
   const resigns = $derived(
     !analyse && opponent === "engine" && st && st.toMove?.index !== engineSeat ? plainMoves(st).filter((/** @type {any} */ m) => m.wire.startsWith("resign")) : [],
@@ -495,12 +499,12 @@
             {/if}
           {/each}
           {#if resigns.length && !resigning}
-            <button onclick={() => (resigning = true)}>{t("play.resign_menu")}</button>
+            <button bind:this={resignButton} onclick={() => (resigning = true)}>{t("play.resign_menu")}</button>
           {/if}
         </div>
         {#if resigning && resigns.length}
-          <div class="choose">
-            <p>{t("play.resign_ask")}</p>
+          <div class="choose" role="group" aria-labelledby="{uid}-resign" use:choice={() => resignButton}>
+            <p id="{uid}-resign">{t("play.resign_ask")}</p>
             {#each resigns as m}
               <button onclick={() => ((resigning = false), playEntry(m.wire))}>{plainLabel(m)}</button>
             {/each}
@@ -512,8 +516,8 @@
         {/if}
 
         {#if choose.length}
-          <div class="choose">
-            <p>{t("play.choose")}</p>
+          <div class="choose" role="group" aria-labelledby="{uid}-choose" use:choice>
+            <p id="{uid}-choose">{t("play.choose")}</p>
             {#each choose as m}
               <button onclick={() => playEntry(m.wire)}>{m.notation}</button>
             {/each}
