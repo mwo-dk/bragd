@@ -147,13 +147,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Both pinned, so a new nightly cannot fail a pull request by itself; moved on by hand.
       - name: Rust nightly and cargo-fuzz
         run: |
-          rustup toolchain install nightly --profile minimal
-          cargo install cargo-fuzz --locked
+          rustup toolchain install nightly-2026-12-01 --profile minimal
+          cargo install cargo-fuzz --version 0.13.2 --locked
       - name: Fuzz
         working-directory: crates/bragd-gamefiles
-        run: cargo +nightly fuzz run readers -- -max_total_time=60 -timeout=10 -rss_limit_mb=2048
+        run: cargo +nightly-2026-12-01 fuzz run readers -- -max_total_time=60 -timeout=10 -rss_limit_mb=2048
       - name: The input that failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

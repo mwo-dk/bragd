@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bragd_gamefiles::chess::scan::{self, Counted, Head, MAX_GAME, scan, text};
-use bragd_gamefiles::chess::table::{self, Indexer, NAME_COST, Query, Rec, Row};
+use bragd_gamefiles::chess::table::{self, Indexer, Query, Rec, Row};
 use bragd_gamefiles::chess::{Format, pgn};
 use bragd_gamefiles::Progress;
 
@@ -85,7 +85,7 @@ pub(crate) fn is_dhtml(path: &Path) -> bool {
 pub struct Limits {
     /// Games in the table (a `table::Rec` each).
     pub games: usize,
-    /// What the lookup of the names met may cost (`table::NAME_COST` a name).
+    /// Bytes of the names kept (players, events, openings), with what keeping each costs.
     pub names: usize,
     /// How many times its own size a packed file may unpack to: `knowledge.max_unpack_ratio`,
     /// the rule an import keeps (`stream::games`).
@@ -395,27 +395,33 @@ impl table::Names for Strings<'_> {
 fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, shared: &Mutex<Shared>, format: Format, limits: Limits) {
     let mut ix = Indexer::new(format);
     let (mut games, mut capped) = (0usize, false);
-    let mut batch: Vec<Rec> = vec![];
-    let flush = |batch: &mut Vec<Rec>, ix: &mut Indexer| {
+    // What the names cost so far: their bytes, twice (the list and the lookup), and the rest.
+    let mut names = 0usize;
+    let (mut batch, mut fresh): (Vec<Rec>, Vec<Box<str>>) = (vec![], vec![]);
+    let flush = |batch: &mut Vec<Rec>, fresh: &mut Vec<Box<str>>| {
         let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
-        s.strings.extend(ix.take_fresh().into_iter().map(|(_, n)| n));
+        s.strings.append(fresh);
         s.recs.append(batch);
     };
     let mut last = std::time::Instant::now();
     let res = feed(&mut |h| {
-        if games >= limits.games || ix.names() as usize * NAME_COST >= limits.names {
+        if games >= limits.games || names >= limits.names {
             capped = true;
             return false;
         }
         games += 1;
         batch.push(ix.rec(h));
+        for (_, n) in ix.take_fresh() {
+            names += 2 * n.len() + 64;
+            fresh.push(n);
+        }
         if batch.len() >= 4096 && last.elapsed().as_millis() >= 200 {
-            flush(&mut batch, &mut ix);
+            flush(&mut batch, &mut fresh);
             last = std::time::Instant::now();
         }
         true
     });
-    flush(&mut batch, &mut ix);
+    flush(&mut batch, &mut fresh);
     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
     s.done = true;
     s.capped = capped;
@@ -423,7 +429,6 @@ fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, sha
         s.error = Some(e.to_string());
     }
 }
-
 
 /// The most games of one file whose positions `positions` hands over, and the most positions.
 pub const POSITION_GAMES: u32 = 100_000;
@@ -661,7 +666,7 @@ mod tests {
         let full = Limits::default();
         let p1 = wait(&Table::open_with(&p, Limits { games: 1000, ..full }).unwrap());
         assert_eq!((p1.games, p1.capped), (1000, true));
-        let p2 = wait(&Table::open_with(&p, Limits { names: 16 * 1024, ..full }).unwrap());
+        let p2 = wait(&Table::open_with(&p, Limits { names: 64 * 1024, ..full }).unwrap());
         assert!(p2.capped && p2.games < 1000, "{p2:?}");
         let p4 = wait(&Table::open(&p).unwrap());
         assert_eq!((p4.games, p4.capped), (50_000, false));

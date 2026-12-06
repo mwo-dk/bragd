@@ -29,7 +29,7 @@ The crate reads and indexes. It returns typed data and `std::io::Error`s by kind
 
 The index's files carry no header. Their form is `chess::positions::FORM` (1), which the app keeps with them. A test keeps the files of a few games (`src/chess/positions/form-1`) and fails when they change while `FORM` does not. The form is the one coxswain wrote before: a xiangqi position is keyed by the BLAKE3 hash of its FEN, and a chess move's code stores castling as the king going to its rook's square.
 
-Senet and the Royal Game of Ur have no common saved-game format. When Bragd defines one, its reader goes in this crate as a module of its own, beside the others. Shatranj by a `[Variant "Shatranj"]` tag is tracked in its own issue.
+Senet and the Royal Game of Ur have no common saved-game format. When Bragd defines one ([#544](https://github.com/mwo-dk/bragd/issues/544)), its reader goes in this crate as a module of its own, beside the others. Shatranj by a `[Variant "Shatranj"]` tag is [#543](https://github.com/mwo-dk/bragd/issues/543).
 
 ## Publishing and versions
 

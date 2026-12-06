@@ -159,8 +159,12 @@ pub fn eco_code(e: &str) -> u16 {
     }
 }
 
+/// The ECO code `eco_code` made; none for a code no row of it holds (bytes read from anywhere).
 pub fn eco_text(e: u16) -> String {
-    if e == 0 { String::new() } else { format!("{}{:02}", (b'A' + (e / 100) as u8 - 1) as char, e % 100) }
+    match e / 100 {
+        n @ 1..=5 => format!("{}{:02}", (b'A' + n as u8 - 1) as char, e % 100),
+        _ => String::new(),
+    }
 }
 
 /// Makes the rows of the games the games pass (`scan`) hands over, and interns their names:
@@ -442,6 +446,8 @@ mod tests {
         assert_eq!((result_code("2-0"), result_code("½-½"), result_code("x")), (1, 3, 0));
         assert_eq!((date_text(date_code("1858.11.02")), date_text(date_code("1999.??.??")), date_text(date_code("??"))), ("1858.11.02".into(), "1999".into(), String::new()));
         assert_eq!((eco_text(eco_code("c33")), eco_code("F00"), eco_text(0)), ("C33".into(), 0, String::new()));
+        // A row's bytes from anywhere: no code past E99 is shown, and none panics.
+        assert_eq!((eco_text(19100), eco_text(44700), eco_text(u16::MAX), eco_text(99)), (String::new(), String::new(), String::new(), String::new()));
     }
 
     struct Mem(Vec<Box<str>>);

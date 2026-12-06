@@ -25,7 +25,7 @@ fuzz_target!(|data: &[u8]| {
     let Some((&pick, rest)) = data.split_first() else { return };
     let text = String::from_utf8_lossy(rest);
     let stop = AtomicBool::new(false);
-    match pick % 12 {
+    match pick % 13 {
         0 => {
             let g = pgn::parse(&text);
             let _ = g.main_line();
@@ -52,7 +52,8 @@ fuzz_target!(|data: &[u8]| {
             }
         }
         3 => {
-            let v5 = rest.first().is_some_and(|b| b & 1 == 1);
+            // The pick's top bit: SCID 5, else 4 (the index's own first byte is its magic's).
+            let v5 = pick & 0x80 != 0;
             let endings = if v5 { ["si5", "sn5", "sg5"] } else { ["si4", "sn4", "sg4"] };
             if let Ok(base) = scid::Base::open(files(rest, endings), v5) {
                 let mut n = 0;
@@ -104,6 +105,32 @@ fuzz_target!(|data: &[u8]| {
         10 => {
             let g = bridge::parse(&text);
             let _ = bridge::summary(&g);
+        }
+        12 => {
+            // Rows as any file may hold them, shown and queried.
+            let recs: Vec<table::Rec> = rest.as_chunks::<{ table::ROW }>().0.iter().map(table::Rec::get).collect();
+            for (i, r) in recs.iter().enumerate() {
+                let _ = table::row(i as u32, r, FORMATS[i % FORMATS.len()], &|_| String::new());
+            }
+            struct NoNames;
+            impl table::Names for NoNames {
+                fn matching(&self, _: &str) -> Vec<bool> {
+                    vec![true; 4]
+                }
+                fn ranks(&self) -> Arc<Vec<u32>> {
+                    Arc::new(vec![3, 1, 0, 2])
+                }
+            }
+            let mut rows = |each: &mut dyn FnMut(u32, &table::Rec)| -> io::Result<()> {
+                for (i, r) in recs.iter().enumerate() {
+                    each(i as u32, r);
+                }
+                Ok(())
+            };
+            for sort in table::Sort::ALL {
+                let q = table::Query { opening: "b1".into(), player: "x".into(), sort, ..table::Query::default() };
+                let _ = table::query(&q, recs.len() as u32, &mut rows, &NoNames, None);
+            }
         }
         _ => {
             let (blocks, rest) = rest.split_at(rest.len() / 3 / 16 * 16);
