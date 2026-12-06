@@ -28,11 +28,9 @@ pub fn guide_due(ctx: tauri::State<'_, Ctx>) -> Due {
     Due { wizard: st.guide_due(), cards: tour::cards_since(&st.seen_version, &ctx.cfg()).iter().map(tour::view).collect() }
 }
 
-/// Changes the state as `f` says and saves it, after taking what another window wrote.
+/// Changes the state as `f` says and saves it.
 fn with_state(f: impl FnOnce(&mut AppState)) {
-    let mut st = AppState::load();
-    f(&mut st);
-    if let Err(e) = st.save() {
+    if let (_, Err(e)) = AppState::update(f) {
         eprintln!("bragd: state.json: {e}");
     }
 }
@@ -59,11 +57,12 @@ pub fn whats_new(ctx: tauri::State<'_, Ctx>) -> Vec<(&'static str, Vec<tour::Vie
 #[tauri::command]
 pub fn tip_next(busy: bool, ctx: tauri::State<'_, Ctx>) -> Option<tips::Tip> {
     let cfg = ctx.cfg();
-    let mut st = AppState::load();
-    let f = tips::next(&cfg, &st, bragd_core::fs::now(), busy)?;
-    tips::shown(&mut st, f, bragd_core::fs::now());
-    let _ = st.save();
-    Some(tips::tip(f))
+    AppState::update(|st| {
+        let f = tips::next(&cfg, st, bragd_core::fs::now(), busy)?;
+        tips::shown(st, f, bragd_core::fs::now());
+        Some(tips::tip(f))
+    })
+    .0
 }
 
 /// *Don't suggest this again* for the Tip `id`.

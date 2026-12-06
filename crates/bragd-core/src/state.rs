@@ -1,6 +1,7 @@
 //! What Bragd remembers between runs that is not a setting: the wizard, the version last seen,
 //! the update check, container images, notices and hints. One JSON file in the data folder,
-//! written atomically.
+//! written atomically. Every change goes through [`AppState::update`], so two writers at once
+//! never lose one's change.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -109,11 +110,33 @@ impl AppState {
             .unwrap_or_default()
     }
 
-    pub fn save(&self) -> io::Result<()> {
+    /// Loads state.json, changes it with `f` and saves it when `f` changed it. Gives what `f`
+    /// gave and how the save went. The only way to change the file: a load then a save of its
+    /// own would lose what another thread or process saved in between.
+    pub fn update<R>(f: impl FnOnce(&mut AppState) -> R) -> (R, io::Result<()>) {
         match AppState::path() {
-            Some(p) => self.save_to(&p),
-            None => Err(io::Error::new(io::ErrorKind::NotFound, "no data folder")),
+            Some(p) => AppState::update_at(&p, f),
+            None => (f(&mut AppState::default()), Err(io::Error::new(io::ErrorKind::NotFound, "no data folder"))),
         }
+    }
+
+    /// [`AppState::update`] on the file at `path`. Holds a lock from load to save: a mutex for
+    /// this process's threads, and `state.json.lock` beside it for other processes (the Helper
+    /// starts Engines, which records their images here).
+    pub fn update_at<R>(path: &Path, f: impl FnOnce(&mut AppState) -> R) -> (R, io::Result<()>) {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // Without the lock file (a read-only folder, say) the mutex still guards this process.
+        let _file = path.parent().and_then(|d| std::fs::create_dir_all(d).ok()).and_then(|()| {
+            let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path.with_extension("json.lock")).ok()?;
+            f.lock().ok().map(|()| f)
+        });
+        let mut st = AppState::load_from(path);
+        let before = st.clone();
+        let r = f(&mut st);
+        // Unchanged: nothing written (actions that only might count a hint run often).
+        let saved = if st == before { Ok(()) } else { st.save_to(path) };
+        (r, saved)
     }
 
     /// Whether the install wizard is due: on the very first start, until it is closed.
@@ -130,6 +153,27 @@ mod tests {
         let dir = crate::dirs::data_dir().unwrap().join(name);
         let _ = std::fs::remove_dir_all(&dir);
         dir.join("state.json")
+    }
+
+    /// Two threads changing different fields at once: each keeps every one of its changes.
+    #[test]
+    fn two_writers_at_once_lose_nothing() {
+        let p = fresh("state-two-writers");
+        const N: u32 = 200;
+        let bump = |key: &'static str| {
+            let p = p.clone();
+            std::thread::spawn(move || {
+                for _ in 0..N {
+                    AppState::update_at(&p, |s| *s.hints_shown.entry(key.into()).or_default() += 1).1.unwrap();
+                }
+            })
+        };
+        let (a, b) = (bump("a"), bump("b"));
+        a.join().unwrap();
+        b.join().unwrap();
+        let st = AppState::load_from(&p);
+        let lost = 2 * N - st.hints_shown.values().sum::<u32>();
+        assert_eq!(lost, 0, "{lost} of {} updates lost", 2 * N);
     }
 
     #[test]

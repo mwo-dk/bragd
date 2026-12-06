@@ -81,11 +81,10 @@ fn housekeep(cfg: &Config) {
     let stop = std::sync::atomic::AtomicBool::new(false);
     // One try per round: a pin that could not move is tried again tomorrow.
     images::housekeeping(&rt.path, &mut images, &known::images(), now, |i| images::pull(&rt.path, i, &stop, &|_| false));
-    // Read again: a window may have saved the state meanwhile.
-    let mut st = AppState::load();
-    st.images_used = images.used;
-    st.images_checked = images.checked;
-    let _ = st.save();
+    let _ = AppState::update(|st| {
+        st.images_used = images.used;
+        st.images_checked = images.checked;
+    });
 }
 
 /// An engine as the Engines page lists it.

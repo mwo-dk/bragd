@@ -55,9 +55,7 @@ pub fn count(st: &mut AppState, id: &str) {
 /// Counts a use of the Feature `id` in state.json. A file that cannot be written loses the
 /// count, nothing else.
 pub fn used(id: &str) {
-    let mut st = AppState::load();
-    count(&mut st, id);
-    let _ = st.save();
+    let _ = AppState::update(|st| count(st, id));
 }
 
 /// The Feature whose Tip is due at `now`, if any. `busy`: a live Game, a Call or the wizard is

@@ -188,8 +188,6 @@ pub fn used(program: &Program) {
     if let Program::Container { image, .. } = program
         && image.contains("@sha256:")
     {
-        let mut st = AppState::load();
-        st.images_used.insert(image.clone(), bragd_core::fs::now());
-        let _ = st.save();
+        let _ = AppState::update(|st| st.images_used.insert(image.clone(), bragd_core::fs::now()));
     }
 }

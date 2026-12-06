@@ -249,10 +249,11 @@ pub fn check(cfg: &Config) -> Option<(String, Upgrade)> {
         && !crate::offline()
         && let Some(latest) = fetch_latest()
     {
-        // Read again: a window may have saved the state during the fetch.
-        st = AppState::load();
-        record(&mut st, latest);
-        let _ = st.save();
+        st = AppState::update(|s| {
+            record(s, latest);
+            s.clone()
+        })
+        .0;
     }
     available(cfg, &st).map(|v| (v, hint(&st)))
 }
