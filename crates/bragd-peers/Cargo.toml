@@ -16,7 +16,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 # Each machine's Ed25519 key, from the system's random source.
 ring = "0.17"
 # The pairing code turned into a shared key that an onlooker cannot test guesses against.
-spake2 = "0.4"
+spake2 = { version = "0.5.0-pre.0", features = ["getrandom"] }
 # The key confirmation after SPAKE2.
 hmac = "0.13"
 sha2 = "0.11"

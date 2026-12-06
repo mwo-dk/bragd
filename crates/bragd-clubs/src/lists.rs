@@ -925,6 +925,15 @@ mod tests {
     }
 
     #[test]
+    fn a_crafted_excel_file_is_refused_without_a_crash() {
+        // RUSTSEC-2026-0628: a sheet offset past the end of the stream made calamine panic.
+        let mut bytes = include_bytes!("../tests/fixtures/lok_sm_cz.xls").to_vec();
+        let at = bytes.windows(4).position(|w| w == [0x85, 0x00, 17, 0x00]).expect("the fixture has a BoundSheet8 record") + 4;
+        bytes[at..at + 4].copy_from_slice(&0x7fff_ffffu32.to_le_bytes());
+        assert!(parse(Format::LokXls, &mut &bytes[..], &mut |_| Ok(())).is_err());
+    }
+
+    #[test]
     fn a_zipped_list_is_read_from_its_text_file_into_the_lists() {
         use std::io::Write;
         let d = std::env::temp_dir().join(format!("bragd-lists-zip-{}", std::process::id()));
