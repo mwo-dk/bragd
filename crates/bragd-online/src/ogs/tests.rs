@@ -191,7 +191,8 @@ fn ogs_unanswered_challenge_is_taken_back_after_its_keep_alives() {
     ogs.challenge("bo", "go-19", "10|5x30", false, "random").unwrap();
     // The limit only guards against a hang: the challenge ends after three keep-alives.
     for _ in 0..1000 {
-        if f.seen().iter().any(|r| r.method == "DELETE" && r.path == "/api/v1/challenges/68/") {
+        // The server sees the DELETE before its answer reaches the view: wait for both.
+        if f.seen().iter().any(|r| r.method == "DELETE" && r.path == "/api/v1/challenges/68/") && ogs.view().challenges.iter().all(|c| c.incoming) {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
