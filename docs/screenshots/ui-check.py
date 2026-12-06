@@ -12,6 +12,8 @@
   - axe-core's rules on contrast, names and labels, and keyboard focus (axe-core is a
     devDependency of gui/, read from gui/node_modules: nothing is fetched);
   - a board that does not fit the window: at 1100 × 700 every Family's whole board shows;
+  - a Lichess Game (against the fake, `fake-online`) whose board or either clock is cut off, at
+    1100 × 700 and on a maximised 1920 × 1080 window, where the board is limited by the height;
   - a sandbox that reaches a port opened on this machine, whose servers a picture could show.
 
 It runs the release build in the screenshot sandbox (cap.py: a fake home, BRAGD_OFFLINE=1, GTK
@@ -23,8 +25,9 @@ Broadway in a headless Chromium) and checks the app's own page through WebKit's 
 and width. Needs what cap.py needs, and `npm ci` in gui/.
 """
 
-import json, sys, time
+import json, subprocess, sys, time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from cap import HERE, SEEN, Desktop, sees_host
 from pages import FAMILIES, NAMES, js
@@ -242,6 +245,44 @@ def self_test():
     return not misses
 
 
+# Both clocks of a Game played online show, inside the window.
+CLOCKS = r"""(() => {
+  const c = [...document.querySelectorAll('.board-side .clock')];
+  if (c.length !== 2) return `${c.length} clocks shown, not 2`;
+  const low = c.find(e => e.getBoundingClientRect().bottom > innerHeight + 1);
+  return low ? `a clock ends at ${Math.round(low.getBoundingClientRect().bottom)} px, below the window (${innerHeight} px)` : '';
+})()"""
+
+FAKE = HERE.parent.parent / "target/release/examples/fake-online"
+
+
+def online_game(axe, shots):
+    """A Lichess Game against the fake (`cargo build --release -p bragd-online --features fake
+    --example fake-online`), started by its own PID and stopped here; only its port is joined
+    into the sandbox, and BRAGD_LICHESS_TOKEN stands in for the keychain."""
+    faults = []
+    for w, h in [(1100, 700), (1920, 1080)]:
+        p = subprocess.Popen([str(FAKE), "lichess"], stdout=subprocess.PIPE, text=True)
+        try:
+            url = p.stdout.readline().strip()
+            with Desktop(size=(w, h), state=SEEN, env={"BRAGD_LICHESS_URL": url, "BRAGD_LICHESS_TOKEN": "lip_fake"}, reach=[urlparse(url).port]) as d:
+                load_axe(d, axe)
+                try:
+                    item(d, "chess", "Play")
+                    tab(d, "Play on Lichess")
+                    d.wait(1)
+                    tab(d, "Accept")
+                    d.wait(1.5)
+                except Exception as e:
+                    faults.append(f"online-game at {w}×{h}: cannot reach it: {e}")
+                    continue
+                faults += look(d, "online-game", w, h, shots)
+        finally:
+            p.terminate()
+            p.wait(5)
+    return faults
+
+
 WIZARD = ["welcome", "families", "engines", "knowledge", "online", "helper"]
 
 
@@ -254,6 +295,8 @@ def look(d, name, w, h, shots):
     if h <= 700 and name.startswith("play-"):
         if b := js(d, f"return {BOARD}"):
             found.append(b)
+    if name == "online-game":
+        found += [x for x in (js(d, f"return {BOARD}"), js(d, f"return {CLOCKS}")) if x]
     if w < 760 and name.startswith("play-"):
         if b := js(d, f"return {NARROW_BOARD}"):
             found.append(b)
@@ -305,6 +348,8 @@ if __name__ == "__main__":
         print("FAULT the sandbox reaches a port opened on this machine: a picture could show its servers")
         sys.exit(1)
     faults = check([(390, 844), (1100, 760), (1100, 700)], shots, only)
+    if not only or "online-game" in only:
+        faults += online_game(AXE.read_text(), shots)
     for f in faults:
         print("FAULT", f)
     print(f"ui check: {len(faults)} faults")

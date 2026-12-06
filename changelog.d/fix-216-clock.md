@@ -1,0 +1,1 @@
+| **Your own clock stays in sight on a large window when you play on Lichess, Lishogi or OGS.** On a wide window, such as a maximised one on a 1920 × 1080 screen, the board no longer pushes your name and clock below the window: it is fitted to the window's height, as on Play. | [Playing online](online/playing-online.md#playing) |
