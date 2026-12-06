@@ -140,7 +140,8 @@ jobs:
 
   # The UI check (docs/screenshots/ui-check.py): every main screen at 390 and 1100 px, in the
   # screenshot sandbox, fails on text that does not fit, axe-core's contrast, label and focus
-  # rules, and a board taller than a 700 px window.
+  # rules, a board taller than a 700 px window, and a Lichess Game (against the fake) whose clock is
+  # cut off.
   ui:
     name: UI check
     needs: changes
@@ -172,6 +173,7 @@ jobs:
         run: |
           (cd gui && npm ci --no-audit --no-fund && npm run build)
           cargo build --release --locked -p bragd-gui -p bragd-helper
+          cargo build --release --locked -p bragd-online --features fake --example fake-online
       # Ubuntu's AppArmor keeps unprivileged programs from making namespaces, which bwrap needs.
       # The image's Google Chrome stands in for chromium.
       # The demo home is made first: made by the sandbox on its first start, its Library's build

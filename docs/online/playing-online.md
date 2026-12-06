@@ -31,7 +31,7 @@ Open chess's **Play** and press **Play on Lichess**. The first time, press **Sig
 
 ### Playing
 
-Click a piece, then its square, or drag it. Bragd's rules check the move before it is sent; Lichess decides the rest. The clocks count down for the side to move once both sides have moved.
+Click a piece, then its square, or drag it. Bragd's rules check the move before it is sent; Lichess decides the rest. The clocks count down for the side to move once both sides have moved. The board is fitted to the window, so both clocks stay in sight on a large or maximised window too.
 
 | Button | What it does |
 |---|---|

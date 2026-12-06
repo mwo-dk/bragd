@@ -152,6 +152,15 @@
   const variantName = (/** @type {any} */ c) => (c.variant ? t(`variant.${c.variant}`) : c.variantName);
   /** The Game has a clock: a Game on the Bragd server may have none. */
   const timed = $derived(!!game && (game.running !== null || game.clocks.some((/** @type {number} */ c) => c > 0)));
+  // The board fits the window's height as well as its width, as on Play: the height of the Game
+  // less the names, clocks and trays above and below the board, times the board's width to height.
+  let gameH = $state(0);
+  let sideH = $state(0);
+  let wrapH = $state(0);
+  let innerWidth = $state(window.innerWidth);
+  const fill = $derived(!embedded && !!game);
+  const aspect = $derived(st ? (st.board.files + 0.16) / (st.board.ranks + 0.16) : 1);
+  const fit = $derived(fill && innerWidth > 760 && gameH && wrapH ? `${Math.max(180, (gameH - (sideH - wrapH)) * aspect)}px` : null);
   /** The seats from the top of the board down: the opponent's first. */
   const seats = $derived(game ? (game.seat === 1 ? [0, 1] : [1, 0]) : []);
 </script>
@@ -171,9 +180,9 @@
   {/if}
 {/snippet}
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} bind:innerWidth />
 
-<section class="online">
+<section class="online" class:fill>
   {#if !embedded}<header class="bar">
     <h1>{t("online.title", { server: name })}</h1>
     {#if view?.signedIn}
@@ -264,12 +273,12 @@
       </div>
     </div>
   {:else if game}
-    <div class="game">
-      <div class="board-side">
+    <div class="game" bind:clientHeight={gameH}>
+      <div class="board-side" style:max-width={fit} bind:offsetHeight={sideH}>
         {#if st}
           <div class="player"><span>{game.names[seats[0]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[0]}>{clock(game.clocks[seats[0]])}{#if game.byoyomi}<small class="byo">+ {game.periods[seats[0]] > 1 ? `${game.periods[seats[0]]} × ` : ""}{game.byoyomi} s</small>{/if}</span>{/if}</div>
           {@render tray(seats[0])}
-          <div class="board-wrap">
+          <div class="board-wrap" bind:offsetHeight={wrapH}>
             {#if (view.gameFamily ?? family.id) === "backgammon"}
               <BackgammonBoard state={st} flipped={game.seat === 1} selected={sel?.from ?? null} {targets} oncell={cell} onpress={press} />
             {:else}
@@ -445,6 +454,15 @@
     flex-direction: column;
     gap: 0.6rem;
   }
+  /* A Game fills the page's height, which the board is fitted to. */
+  .online.fill {
+    height: 100%;
+    min-height: 0;
+  }
+  .fill .game {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
   .bar {
     display: flex;
     flex-wrap: wrap;
@@ -610,8 +628,10 @@
     min-width: 0;
   }
   @media (max-width: 760px) {
-    .game {
+    .game,
+    .fill .game {
       flex-direction: column;
+      flex: none;
     }
     .info,
     .board-side {
