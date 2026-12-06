@@ -83,7 +83,7 @@ No. GNU Backgammon as an Engine Side always takes a double and never offers one.
 
 #### Can I resign?
 
-Yes, against an Engine, on your turn. **Resign…** under the turn line asks which result you give: a single game, a gammon or a backgammon. Against yourself there is no one to resign to, so it does not show. You lose one, two or three points, times the cube. The Game ends at once, and the banner shows the points.
+Yes, against an Engine, on your turn. **Resign…** under the turn line asks which result you give: a single game, a gammon or a backgammon. The keyboard focus moves to the first of them, and **Cancel** puts it back on **Resign…**. Against yourself there is no one to resign to, so it does not show. You lose one, two or three points, times the cube. The Game ends at once, and the banner shows the points.
 
 ---
 [← Previous: Tafl](tafl.md) · [Next: Ur →](ur.md)

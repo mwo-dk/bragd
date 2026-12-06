@@ -13,9 +13,11 @@
   import { movesOf, movesTo, plainMoves } from "./board.js";
   import { guide, actionRan } from "./guide.svelte.js";
   import { playKey } from "./keys.js";
+  import { choice } from "./choice.js";
 
   /** @type {{ server: string, family: any, save: (name: string, value: any) => Promise<any>, embedded?: boolean }} */
   let { server, family, save, embedded = false } = $props();
+  const uid = $props.id();
 
   /** @type {any} */
   let view = $state(null);
@@ -56,6 +58,8 @@
   const grades = $derived(plain.filter((/** @type {any} */ m) => m.wire.startsWith("resign")));
   const resigns = $derived(grades.length > 1 ? grades : []);
   let resigning = $state(false);
+  /** @type {HTMLButtonElement | undefined} */
+  let resignButton = $state();
   const targets = $derived(st && sel ? [...new Set(movesOf(st, sel).map((/** @type {any} */ m) => m.to).filter(Boolean))] : []);
   // A Game on keeps Tips away.
   $effect(() => {
@@ -326,8 +330,8 @@
           </div>
         {/if}
         {#if resigning && resigns.length}
-          <div class="actions">
-            <p>{t("play.resign_ask")}</p>
+          <div class="actions" role="group" aria-labelledby="{uid}-resign" use:choice={() => resignButton}>
+            <p id="{uid}-resign">{t("play.resign_ask")}</p>
             {#each resigns as m}
               <button onclick={() => ((resigning = false), playEntry(m.wire))}>{plainLabel(m)}</button>
             {/each}
@@ -335,8 +339,8 @@
           </div>
         {/if}
         {#if choose.length}
-          <div class="actions">
-            <p>{t("play.choose")}</p>
+          <div class="actions" role="group" aria-labelledby="{uid}-choose" use:choice>
+            <p id="{uid}-choose">{t("play.choose")}</p>
             {#each choose as m}
               <button onclick={() => playEntry(m.wire)}>{m.notation}</button>
             {/each}
@@ -368,7 +372,7 @@
               {/each}
             {/if}
             {#if resigns.length}
-              <button onclick={() => (resigning = !resigning)} disabled={busy} aria-expanded={resigning}>{t("play.resign_menu")}</button>
+              <button bind:this={resignButton} onclick={() => (resigning = !resigning)} disabled={busy} aria-expanded={resigning}>{t("play.resign_menu")}</button>
             {:else}
               <button onclick={() => act("resign")} disabled={busy}>{t("online.resign")}</button>
             {/if}
