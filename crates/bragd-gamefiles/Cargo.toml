@@ -1,7 +1,7 @@
 [package]
 name = "bragd-gamefiles"
 # Its own version, apart from the workspace's: other programs pin it (docs/adr/0008).
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true
@@ -21,7 +21,7 @@ blake3 = { version = "1.8", default-features = false, features = ["pure"] }
 encoding_rs = "0.8.42"
 memchr = "2"
 # Chess boards, moves and legality, for reading games (SAN, FEN, Polyglot keys).
-rules-chess = { path = "../rules-chess", version = "0.1.0" }
+rules-chess = { path = "../rules-chess", version = "0.1.1" }
 # Draughts boards for reading games: PDN FEN, captures with a search budget, and moves played
 # as the file writes them.
 rules-draughts = { path = "../rules-draughts", version = "0.1.0" }

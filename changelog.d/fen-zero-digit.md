@@ -1,0 +1,1 @@
+| **A chess FEN with a 0 in a run of empty squares opens again.** Some programs write `0` for no empty squares; Bragd reads it as nothing, as it did before. | [Analyse](engines/analyse.md#which-positions-can-i-paste) |
