@@ -2,7 +2,7 @@
 name = "rules-chess"
 description = "The rules of chess and its Variants: chess960, shatranj, chaturanga, king of the hill, racing kings and Seirawan. The authority for legal moves in Bragd."
 # Its own version, apart from the workspace's: bragd-gamefiles uses it from crates.io (docs/adr/0008).
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true

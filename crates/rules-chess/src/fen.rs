@@ -392,10 +392,8 @@ fn parse_board(field: &str) -> Result<[Option<Piece>; 64], FenError> {
         let mut file = 0u8;
         for letter in text.chars() {
             if let Some(skip) = letter.to_digit(10) {
-                if skip == 0 {
-                    return Err(FenError::UnknownPiece(letter));
-                }
-                file += skip as u8;
+                // A '0' skips nothing: some writers put one in a run of empty squares.
+                file = file.saturating_add(skip as u8);
             } else {
                 let piece = Piece::from_fen_char(letter).ok_or(FenError::UnknownPiece(letter))?;
                 if file >= 8 {
@@ -459,6 +457,32 @@ mod tests {
         let position = Position::from_fen("4k3/8/8/8/8/8/8/4K3 w - -").unwrap();
         assert_eq!(position.halfmove_clock(), 0);
         assert_eq!(position.fullmove_number(), 1);
+    }
+
+    #[test]
+    fn a_zero_in_the_placement_skips_nothing() {
+        let plain = Position::from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1").unwrap();
+        let zeros = Position::from_fen("04k03/08/8/80/8/8/8/4K30 w - - 0 1").unwrap();
+        assert_eq!(zeros, plain);
+        assert_eq!(
+            Position::from_fen("4k3/8/8/8/8/8/8/4K03 w - - 0 1").unwrap(),
+            plain
+        );
+        // A zero does not make a short rank whole.
+        assert_eq!(
+            Position::from_fen("4k3/8/8/8/8/8/8/4K20 w - - 0 1"),
+            Err(FenError::WrongRankWidth { rank: 7, width: 7 })
+        );
+    }
+
+    #[test]
+    fn a_long_run_of_digits_is_an_error_not_an_overflow() {
+        let rank = "9".repeat(40);
+        let fen = format!("4k3/8/8/8/8/8/8/{rank} w - - 0 1");
+        assert!(matches!(
+            Position::from_fen(&fen),
+            Err(FenError::WrongRankWidth { rank: 7, .. })
+        ));
     }
 
     #[test]
