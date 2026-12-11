@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-gamefiles"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "encoding_rs",
@@ -37,7 +37,9 @@ dependencies = [
  "rules-chess",
  "rules-draughts",
  "rules-go",
+ "rules-senet",
  "rules-shogi",
+ "rules-ur",
  "rules-xiangqi",
  "serde",
 ]
@@ -187,7 +189,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rules-chess"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rules-draughts"
@@ -198,7 +200,15 @@ name = "rules-go"
 version = "0.1.0"
 
 [[package]]
+name = "rules-senet"
+version = "0.1.0"
+
+[[package]]
 name = "rules-shogi"
+version = "0.1.0"
+
+[[package]]
+name = "rules-ur"
 version = "0.1.0"
 
 [[package]]

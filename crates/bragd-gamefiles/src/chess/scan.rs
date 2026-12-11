@@ -27,8 +27,8 @@ pub const VARIATION: usize = 10;
 /// The first moves kept to name the opening.
 const FIRST_MOVES: usize = 24;
 
-/// A game as the pass sees it: where it is, the headers wanted, its length in half-moves and
-/// its first moves.
+/// A game as the pass sees it: where it is, the headers wanted, its length in half-moves (in
+/// throws for Senet and Ur) and its first moves.
 pub struct Head {
     pub offset: u64,
     pub len: u64,
@@ -215,7 +215,10 @@ fn moves(line: &str, head: &mut Head, in_brace: &mut bool, depth: &mut u32, full
                 let mv = match head.format {
                     super::Format::Pdn if crate::draughts::is_move(w) => Word::Move(w, None),
                     super::Format::Xiangqi if crate::xiangqi::is_move(w) => Word::Move(w, None),
-                    super::Format::Pdn | super::Format::Xiangqi => Word::Other,
+                    // A dice game's length is its throws (`3:`): its moves cannot all be told
+                    // from its result by their spelling (`0-1` is an Ur move too).
+                    super::Format::Senet | super::Format::Ur if w.len() > 1 && w.ends_with(':') => Word::Move(w, None),
+                    super::Format::Pdn | super::Format::Xiangqi | super::Format::Senet | super::Format::Ur => Word::Other,
                     _ => pgn::word(w),
                 };
                 if let Word::Move(san, _) = mv {
