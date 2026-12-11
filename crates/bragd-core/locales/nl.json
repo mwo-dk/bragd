@@ -755,6 +755,7 @@
  "common.search": "Zoeken",
  "common.no_match": "Niets komt overeen.",
  "app.no_folder": "Het systeem noemt geen map voor de eigen bestanden van Bragd, zoals een thuismap.",
+ "state.unreadable": "{path} kon niet worden gelezen, dus Bragd overschrijft het niet.",
  "wizard.only": "Alleen {family}",
  "wizard.several": "Meerdere…",
  "wizard.several_lead": "Vink de spellen aan die je speelt. Wat je uitzet verdwijnt uit de zijbalk, Nieuwe partij, het instellen van engines, Wat is er nieuw en Tips. De bestanden blijven openen, en er wordt niets gewist.",

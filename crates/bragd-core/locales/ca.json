@@ -758,6 +758,7 @@
  "common.search": "Cerca",
  "common.no_match": "No hi ha cap coincidència.",
  "app.no_folder": "El sistema no indica cap carpeta per als fitxers propis de Bragd, com la carpeta d'inici.",
+ "state.unreadable": "No s'ha pogut llegir {path}, per això Bragd no el desa per sobre.",
  "wizard.only": "Només {family}",
  "wizard.several": "Diversos…",
  "wizard.several_lead": "Marca els jocs que jugues. El que desactivis surt de la barra lateral, de Nova partida, de la configuració de motors, de Novetats i de Consells. Els seus fitxers segueixen obrint-se, i no s'esborra res.",

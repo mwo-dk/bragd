@@ -761,6 +761,7 @@
  "common.search": "Szukaj",
  "common.no_match": "Nic nie pasuje.",
  "app.no_folder": "System nie podaje folderu na pliki własne Bragda, na przykład folderu domowego.",
+ "state.unreadable": "Nie udało się odczytać {path}, więc Bragd go nie nadpisuje.",
  "wizard.only": "Tylko {family}",
  "wizard.several": "Kilka…",
  "wizard.several_lead": "Zaznacz gry, w które grasz. To, co wyłączysz, znika z paska bocznego, z Nowej gry, z konfiguracji silników, z Co nowego i ze Wskazówek. Pliki tych gier nadal się otwierają i nic nie jest usuwane.",

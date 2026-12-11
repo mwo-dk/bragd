@@ -758,6 +758,7 @@
  "common.search": "Meklēt",
  "common.no_match": "Nekas neatbilst.",
  "app.no_folder": "Sistēma nenorāda mapi Bragd failiem, piemēram, sākuma mapi.",
+ "state.unreadable": "Nevarēja nolasīt {path}, tāpēc Bragd to nepārraksta.",
  "wizard.only": "Tikai {family}",
  "wizard.several": "Vairākas…",
  "wizard.several_lead": "Atzīmējiet spēles, ko spēlējat. Tas, ko izslēdzat, pazūd no sānjoslas, Jaunas partijas, dzinēja iestatīšanas, Kas jauns un Padomi. Šo spēļu faili joprojām atveras, un neko nedzēš.",

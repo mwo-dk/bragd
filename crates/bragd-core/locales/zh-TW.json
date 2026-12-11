@@ -752,6 +752,7 @@
  "common.search": "搜尋",
  "common.no_match": "沒有符合的項目。",
  "app.no_folder": "系統沒有為 Bragd 自己的檔案指定資料夾，例如主資料夾。",
+ "state.unreadable": "無法讀取 {path}，因此 Bragd 不會覆寫它。",
  "wizard.only": "僅 {family}",
  "wizard.several": "多個…",
  "wizard.several_lead": "勾選你玩的遊戲。被關閉的會從側邊欄、新遊戲、引擎設定、新功能和提示中消失。其檔案仍可開啟，什麼都不會被刪除。",

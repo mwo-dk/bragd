@@ -755,6 +755,7 @@
  "common.search": "Sök",
  "common.no_match": "Inget matchar.",
  "app.no_folder": "Systemet anger ingen mapp för Bragds egna filer, till exempel en hemmapp.",
+ "state.unreadable": "{path} kunde inte läsas, så Bragd sparar inte över den.",
  "wizard.only": "Bara {family}",
  "wizard.several": "Flera…",
  "wizard.several_lead": "Bocka i spelen du spelar. Det du stänger av försvinner från sidofältet, Nytt parti, motorinställningen, Nyheter och Tips. Dess filer öppnas fortfarande, och inget tas bort.",

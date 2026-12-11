@@ -752,6 +752,7 @@
  "common.search": "검색",
  "common.no_match": "일치하는 것이 없습니다.",
  "app.no_folder": "시스템이 Bragd 자체 파일을 위한 폴더를 알려 주지 않습니다. 예를 들어 홈 폴더 같은 것입니다.",
+ "state.unreadable": "{path}을(를) 읽을 수 없어서 Bragd가 덮어쓰지 않습니다.",
  "wizard.only": "{family}만",
  "wizard.several": "여럿…",
  "wizard.several_lead": "두는 게임에 체크하세요. 끈 게임은 사이드바, 새 대국, 엔진 설정, 새로운 기능, 팁에서 사라집니다. 파일은 계속 열 수 있고 아무것도 삭제되지 않습니다.",

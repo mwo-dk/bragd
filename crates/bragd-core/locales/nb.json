@@ -755,6 +755,7 @@
  "common.search": "Søk",
  "common.no_match": "Ingenting passer.",
  "app.no_folder": "Systemet oppgir ingen mappe for Bragds egne filer, for eksempel en hjemmemappe.",
+ "state.unreadable": "{path} kunne ikke leses, så Bragd lagrer ikke over den.",
  "wizard.only": "Bare {family}",
  "wizard.several": "Flere…",
  "wizard.several_lead": "Kryss av for spillene du spiller. Det du slår av forsvinner fra sidepanelet, Nytt parti, motoroppsettet, Nytt og Tips. Filene åpnes fortsatt, og ingenting slettes.",

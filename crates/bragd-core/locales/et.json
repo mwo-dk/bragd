@@ -755,6 +755,7 @@
  "common.search": "Otsi",
  "common.no_match": "Miski ei sobi.",
  "app.no_folder": "Süsteem ei nimeta Bragdi enda failidele kausta, näiteks kodukausta.",
+ "state.unreadable": "{path} ei saanud lugeda, seetõttu Bragd ei kirjuta seda üle.",
  "wizard.only": "Ainult {family}",
  "wizard.several": "Mitu…",
  "wizard.several_lead": "Märgi ära mängud, mida mängid. See, mille välja lülitad, kaob külgribalt, Uuelt partiilt, Engine'i seadistusest, jaotisest Mis on uut ja Nõuannetest. Selle failid avanevad ikka ja midagi ei kustutata.",

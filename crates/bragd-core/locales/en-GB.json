@@ -755,6 +755,7 @@
  "common.search": "Search",
  "common.no_match": "Nothing matches.",
  "app.no_folder": "The system names no folder for Bragd's own files, such as a home folder.",
+ "state.unreadable": "{path} could not be read, so Bragd does not save over it.",
  "wizard.only": "Only {family}",
  "wizard.several": "Several…",
  "wizard.several_lead": "Tick the games you play. What you turn off leaves the sidebar, New game, Engine setup, What's new and Tips. Its files still open, and nothing is deleted.",

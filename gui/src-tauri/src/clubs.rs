@@ -112,7 +112,7 @@ pub fn club_pick(app: AppHandle, held: State<'_, Held>, ctx: State<'_, Ctx>) -> 
 /// Where a new Club named `name` is kept: `clubs/<name>.bragd-club` in the data folder.
 fn new_path(name: &str) -> Res<PathBuf> {
     let file: String = name.trim().chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' }).collect();
-    let dir = bragd_core::dirs::app_data().ok_or("no data folder")?.join("clubs");
+    let dir = bragd_core::dirs::app_data().ok_or_else(|| t!("app.no_folder"))?.join("clubs");
     Ok(dir.join(format!("{}.{}", file.trim(), club::EXT)))
 }
 
