@@ -40,6 +40,7 @@ dependencies = [
  "rules-go",
  "rules-senet",
  "rules-shogi",
+ "rules-tafl",
  "rules-ur",
  "rules-xiangqi",
  "serde",
@@ -210,6 +211,10 @@ version = "0.1.0"
 
 [[package]]
 name = "rules-shogi"
+version = "0.1.0"
+
+[[package]]
+name = "rules-tafl"
 version = "0.1.0"
 
 [[package]]

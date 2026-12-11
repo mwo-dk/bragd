@@ -14,6 +14,7 @@ games table and position index that make files of millions of games quick to lis
 | Senet | `.senet`, Bragd's own ([below](#senet-and-ur-files)) | `senet` |
 | Royal Game of Ur | `.ur`, Bragd's own ([below](#senet-and-ur-files)) | `ur` |
 | Backgammon | GNU Backgammon's match text (`.mat`) and SGF ([below](#backgammon-matches)) | `backgammon` |
+| Tafl | OpenTafl's game records (`.otg`, [below](#tafl-game-records)) | `tafl` |
 
 | For many games | Module |
 |---|---|
@@ -208,6 +209,49 @@ the rules refuse with `Error::Refused` and the rules' `PlayError`; a beaver, a v
 (Nackgammon, Hypergammon) or another SGF game with `Error::Unsupported`; a result that is not
 the board's with `Error::Result`. At most `MAX_GAMES` (10,000) games of a match and
 `MAX_ACTIONS` (10,000) actions of a game are read.
+
+## Tafl game records
+
+`tafl::parse` reads an OpenTafl game record (`.otg`), as [OpenTafl's notation
+spec](https://github.com/jslater89/OpenTafl/blob/master/opentafl-notation-spec.txt) defines it,
+and plays its main line with `rules-tafl`. `chess::scan` (with `Format::Tafl`) lists it: one game
+a file, the attackers as White and the defenders as Black, and the ruleset's key in the `Opening`
+tag.
+
+```text
+[attackers:Anna]
+[defenders:Bram]
+[result:-1]
+[rules:dim:7 start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]
+
+1. b4-b6 e4-e6
+2. f4-f6xe6 c4-c6
+3. ---
+```
+
+- **Tags** are `[name:value]`, kept in the file's order. `attackers`, `defenders`, `event`,
+  `site`, `date` and `result` (`1` the attackers won, `-1` the defenders, `0` a draw, `?`) are
+  the usual ones. `position` sets up a position on the rules tag's board.
+- **The rules tag** is OpenTafl Notation's rules string. The reader finds the one of
+  `rules-tafl`'s rulesets (Copenhagen, Fetlar, brandubh, tablut) it describes, by `dim`, `esc`,
+  `ks`, `ka`, `sw`, `efe` and `surf`, with OpenTafl's defaults for those left out. `atkf` says who
+  moves first, and `start` (or `starti`, rank by rank from the top) where the pieces stand. The
+  rest must say what Bragd's rulesets do (the corners and the throne as they are, no speed limit,
+  no berserk moves, no pieces but soldiers and the king), or the game stops with
+  `Error::Unsupported` and the entry. `name`, `tfr` and the rules of pieces Bragd has none of are
+  not looked at: repetition follows the ruleset.
+- **Turns** are a number and a move of each side: `12. d1-d3 h6-h9`. A move is `from-to`, with
+  an optional piece letter before it (`Ke5-e1`), captures after `x` (`f4-f6xe6/g5`) and info
+  symbols after (`+`, `-`, `++`, `--`). Captures written must be the ones the rules take
+  (`Error::Captures`); none written is not checked. `---` is a resignation by the side to move.
+- `[...]` blocks after the first turn are comments, and turns of a variation (`2a.1.1a.`) are
+  skipped: only the main line is read.
+
+For each move it gives who moved, the move, the squares it captured and the position after it
+(`Position::piece_at` for each square, and the side to move). A move the rules refuse stops the
+game with `Error::Refused` and the rules' `MoveError`; a word that is no move with
+`Error::Unreadable`; a `result` tag that the board or a resignation contradicts with
+`Error::Result`. The rules end a game at their ply cap (`rules_tafl::PLY_CAP`, 400).
 
 ## Versions
 

@@ -49,9 +49,9 @@ impl Head {
 
     /// ECO code and opening name: the file's own, else by the moves, else by the code.
     pub fn opening(&self) -> (String, String) {
-        if matches!(self.format, super::Format::Pbn | super::Format::Backgammon) {
-            // A deal's contract stands where a game's opening does, and a backgammon game's
-            // match length in points (`0`: money play).
+        if matches!(self.format, super::Format::Pbn | super::Format::Backgammon | super::Format::Tafl) {
+            // A deal's contract stands where a game's opening does, a backgammon game's match
+            // length in points (`0`: money play), and a tafl game's ruleset (`Ruleset::key`).
             return (String::new(), self.tag(OPENING).to_string());
         }
         if self.format != super::Format::Pgn {
@@ -95,6 +95,9 @@ pub const MAX_GAME: u32 = 16 << 20;
 pub fn scan(r: impl BufRead, stop: &AtomicBool, format: super::Format, full: bool, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
     if format == super::Format::Backgammon {
         return scan_backgammon(r, keep, each);
+    }
+    if format == super::Format::Tafl {
+        return scan_tafl(r, keep, each);
     }
     let mut r = Lexer::new(r);
     if matches!(format, super::Format::Kif | super::Format::Csa) {
@@ -287,6 +290,28 @@ fn scan_backgammon(r: impl BufRead, keep: bool, mut each: impl FnMut(&Head) -> b
             break;
         }
     }
+    Ok(())
+}
+
+/// The game of an OpenTafl record (`crate::tafl`), read whole, up to `MAX_GAME` bytes: one game a
+/// file. White is the attackers, who move first in Bragd's rulesets; Black the defenders.
+fn scan_tafl(r: impl BufRead, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
+    let mut b = Vec::new();
+    r.take(MAX_GAME as u64).read_to_end(&mut b)?;
+    if b.iter().all(u8::is_ascii_whitespace) {
+        return Ok(());
+    }
+    let g = crate::tafl::parse(&text(&b));
+    let mut head = Head { offset: 0, len: b.len() as u64, tags: Default::default(), plies: g.plies.len() as u32, sans: vec![], text: vec![], format: super::Format::Tafl };
+    for (i, name) in [(WHITE, "attackers"), (BLACK, "defenders"), (EVENT, "event"), (SITE, "site"), (DATE, "date")] {
+        head.tags[i] = g.tag(name).unwrap_or_default().to_string();
+    }
+    head.tags[RESULT] = g.result().into();
+    head.tags[OPENING] = g.rules.map_or("", |r| r.key).into();
+    if keep {
+        head.text = b;
+    }
+    each(&head);
     Ok(())
 }
 

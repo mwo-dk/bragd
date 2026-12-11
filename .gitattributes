@@ -4,3 +4,4 @@ tests/fixtures/** -text
 crates/bragd-gamefiles/src/senet-test/** -text
 crates/bragd-gamefiles/src/ur-test/** -text
 crates/bragd-gamefiles/src/backgammon-test/** -text
+crates/bragd-gamefiles/src/tafl-test/** -text

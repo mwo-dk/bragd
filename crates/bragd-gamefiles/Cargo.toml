@@ -7,7 +7,7 @@ rust-version = "1.94"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-description = "Readers for board-game files (PGN, SCID, ChessBase, Polyglot books, SGF, KIF and CSA, xiangqi DhtmlXQ, PDN, bridge PBN, Senet and the Royal Game of Ur, backgammon .mat and SGF), a games table and a position index with its opening tree. Each reads from any Read + Seek source."
+description = "Readers for board-game files (PGN, SCID, ChessBase, Polyglot books, SGF, KIF and CSA, xiangqi DhtmlXQ, PDN, bridge PBN, Senet and the Royal Game of Ur, backgammon .mat and SGF, OpenTafl tafl records), a games table and a position index with its opening tree. Each reads from any Read + Seek source."
 keywords = ["chess", "pgn", "sgf", "shogi", "xiangqi"]
 categories = ["parser-implementations", "games"]
 publish = true
@@ -33,6 +33,8 @@ rules-go = { path = "../rules-go", version = "0.1.0" }
 rules-senet = { path = "../rules-senet", version = "0.1.0" }
 # Shogi positions for reading games: SFEN, hands, and moves played as the file writes them.
 rules-shogi = { path = "../rules-shogi", version = "0.1.0" }
+# Tafl games (`.otg`): moves played under the ruleset the record's rules tag describes.
+rules-tafl = { path = "../rules-tafl", version = "0.1.0" }
 # Xiangqi positions for reading games: FEN, and moves played as the file writes them.
 rules-xiangqi = { path = "../rules-xiangqi", version = "0.1.0" }
 # Royal Game of Ur games (`.ur`): throws and moves played under the file's rule set.
