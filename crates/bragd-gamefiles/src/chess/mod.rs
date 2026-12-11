@@ -49,11 +49,14 @@ pub enum Format {
     /// Backgammon matches: `.mat`, or an SGF file of backgammon games (`crate::backgammon::is_sgf`),
     /// listed by `scan`, read by `crate::backgammon::parse`.
     Backgammon,
+    /// Tafl games: OpenTafl's `.otg` (`crate::tafl`), listed by `scan`, read by `crate::tafl::parse`.
+    Tafl,
 }
 
 /// A game of a games file (`scan`) read and played out by its format's reader. Senet and Ur
 /// games have readers of their own (`crate::senet::parse`, `crate::ur::parse`), as do
-/// backgammon matches (`crate::backgammon::parse`): here, only their tags and result.
+/// backgammon matches (`crate::backgammon::parse`) and tafl games (`crate::tafl::parse`): here,
+/// only their players and result.
 pub fn parse(format: Format, text: &str) -> Game {
     match format {
         Format::Pdn => crate::draughts::parse(text),
@@ -67,6 +70,11 @@ pub fn parse(format: Format, text: &str) -> Game {
             let [white, black] = g.map(|g| g.players.clone()).unwrap_or_default();
             let tags = vec![("White".into(), white), ("Black".into(), black)];
             Game { tags, result: g.map_or("*", |g| g.result()).into(), ..Game::default() }
+        }
+        Format::Tafl => {
+            let g = crate::tafl::parse(text);
+            let tags = ["attackers", "defenders"].into_iter().zip(["White", "Black"]).map(|(k, n)| (n.into(), g.tag(k).unwrap_or_default().into())).collect();
+            Game { tags, result: g.result().into(), ..Game::default() }
         }
         _ => pgn::parse(text),
     }

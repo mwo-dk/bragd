@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use bragd_gamefiles::chess::{self, Format, cbh, cbv, pgn, polyglot, positions, scan, scid, table};
-use bragd_gamefiles::{Files, Source, backgammon, bridge, draughts, go, senet, shogi, ur, xiangqi};
+use bragd_gamefiles::{Files, Source, backgammon, bridge, draughts, go, senet, shogi, tafl, ur, xiangqi};
 use libfuzzer_sys::fuzz_target;
 
-const FORMATS: [Format; 9] = [Format::Pgn, Format::Pdn, Format::Xiangqi, Format::Kif, Format::Csa, Format::Pbn, Format::Senet, Format::Ur, Format::Backgammon];
+const FORMATS: [Format; 10] = [Format::Pgn, Format::Pdn, Format::Xiangqi, Format::Kif, Format::Csa, Format::Pbn, Format::Senet, Format::Ur, Format::Backgammon, Format::Tafl];
 
 /// The bytes cut in three, each a file of a database by its ending.
 fn files(data: &[u8], endings: [&'static str; 3]) -> Box<Files> {
@@ -25,7 +25,7 @@ fuzz_target!(|data: &[u8]| {
     let Some((&pick, rest)) = data.split_first() else { return };
     let text = String::from_utf8_lossy(rest);
     let stop = AtomicBool::new(false);
-    match pick % 16 {
+    match pick % 17 {
         0 => {
             let g = pgn::parse(&text);
             let _ = g.main_line();
@@ -120,6 +120,10 @@ fuzz_target!(|data: &[u8]| {
             for g in &m.games {
                 assert!(g.actions.len() <= backgammon::MAX_ACTIONS && g.offset + g.len <= text.len());
             }
+        }
+        16 => {
+            let g = tafl::parse(&text);
+            let _ = g.result();
         }
         12 => {
             // Rows as any file may hold them, shown and queried.

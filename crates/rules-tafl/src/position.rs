@@ -267,40 +267,51 @@ impl Position {
     /// broken test, and failing at the first one beats a silently different
     /// board.
     pub fn from_picture(layout: &[&str], to_move: Side) -> Position {
+        Position::picture(layout, to_move).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// [`Position::from_picture`] for a picture that came from outside, such as
+    /// a game record's starting position: `None` rather than a panic when it is
+    /// not a board, and `None` unless it has exactly one king.
+    pub fn try_from_picture(layout: &[&str], to_move: Side) -> Option<Position> {
+        Position::picture(layout, to_move)
+            .ok()
+            .filter(|position| position.king.count() == 1)
+    }
+
+    /// The picture read, or what is wrong with it.
+    fn picture(layout: &[&str], to_move: Side) -> Result<Position, String> {
         let size = layout.len() as u8;
-        assert!(
-            crate::board::SIZES.contains(&size),
-            "{size} is not a tafl board"
-        );
+        if layout.len() > usize::from(crate::board::MAX_SIZE) || !crate::board::SIZES.contains(&size) {
+            return Err(format!("{} is not a tafl board", layout.len()));
+        }
         let mut by_side = [Bitboard::EMPTY; 2];
         let mut king = Bitboard::EMPTY;
         for (row, line) in layout.iter().enumerate() {
-            assert_eq!(
-                line.chars().count(),
-                size as usize,
-                "row {row} is the wrong width"
-            );
+            if line.chars().count() != size as usize {
+                return Err(format!("row {row} is the wrong width"));
+            }
             let rank = size - 1 - row as u8;
             for (file, character) in line.chars().enumerate() {
-                let square = Square::from_file_rank(file as u8, rank).expect("on the board");
+                let square = Square::from_file_rank(file as u8, rank).ok_or("off the board")?;
                 match character {
                     'X' => by_side[Side::Attackers.index()] |= Bitboard::from_square(square),
                     'O' => by_side[Side::Defenders.index()] |= Bitboard::from_square(square),
                     'K' => {
                         by_side[Side::Defenders.index()] |= Bitboard::from_square(square);
-                        king = Bitboard::from_square(square);
+                        king |= Bitboard::from_square(square);
                     }
                     '.' => {}
-                    other => panic!("{other:?} is not a piece"),
+                    other => return Err(format!("{other:?} is not a piece")),
                 }
             }
         }
-        Position {
+        Ok(Position {
             by_side,
             king,
             to_move,
             size,
-        }
+        })
     }
 
     /// A position from lists of squares, for tests that build a shape rather

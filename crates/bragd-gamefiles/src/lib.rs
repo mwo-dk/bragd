@@ -1,7 +1,7 @@
 //! Readers for board-game files: chess (`chess`: PGN, SCID, ChessBase, Polyglot books, EPD),
 //! Go (`go`: SGF), shogi (`shogi`: KIF, CSA), xiangqi (`xiangqi`: PGN, DhtmlXQ), draughts
 //! (`draughts`: PDN), bridge (`bridge`: PBN), Senet (`senet`) and the Royal Game of Ur (`ur`) in
-//! Bragd's own formats, and backgammon matches (`backgammon`: `.mat`, SGF). Board logic comes
+//! Bragd's own formats, backgammon matches (`backgammon`: `.mat`, SGF) and tafl games (`tafl`: OpenTafl's `.otg`). Board logic comes
 //! from the `rules-*` crates.
 //!
 //! Beside the readers, what a program needs to list and search files of millions of games: the
@@ -28,6 +28,7 @@ pub mod draughts;
 pub mod go;
 pub mod senet;
 pub mod shogi;
+pub mod tafl;
 mod throws;
 pub mod ur;
 pub mod xiangqi;

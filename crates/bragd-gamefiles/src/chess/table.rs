@@ -314,8 +314,9 @@ pub fn row(i: u32, r: &Rec, format: Format, name: &dyn Fn(u32) -> String) -> Row
         eco: eco_text(r.eco),
         opening: name(r.opening),
         // Shogi counts every move; chess, draughts and xiangqi a move of each side as one.
-        // Bridge counts the tricks played; backgammon its actions (turns and cube actions).
-        moves: if matches!(format, Format::Kif | Format::Csa | Format::Pbn | Format::Senet | Format::Ur | Format::Backgammon) { r.plies as u32 } else { (r.plies as u32).div_ceil(2) },
+        // Bridge counts the tricks played; backgammon its actions (turns and cube actions); tafl
+        // each side's move as one.
+        moves: if matches!(format, Format::Kif | Format::Csa | Format::Pbn | Format::Senet | Format::Ur | Format::Backgammon | Format::Tafl) { r.plies as u32 } else { (r.plies as u32).div_ceil(2) },
     }
 }
 
