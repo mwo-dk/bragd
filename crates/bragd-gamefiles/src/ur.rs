@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn the_examples_read() {
         let readme = include_str!("../README.md");
-        let examples: Vec<&str> = readme.split("```text\n").skip(2).map(|b| b.split("```").next().unwrap()).collect();
+        let examples: Vec<&str> = readme.split("```text").skip(2).map(|b| b.split("```").next().unwrap_or_default()).collect();
         let (senet, ur) = (crate::senet::parse(examples[0]), parse(examples[1]));
         assert_eq!((senet.error, senet.turns.len()), (None, 9));
         assert_eq!((ur.error, ur.turns.len(), ur.turns[5].side), (None, 6, Side::White));
