@@ -175,6 +175,18 @@ test("a modal dialog keeps the focus while it is open, and gives it back when it
   }
 });
 
+test("a button that shows only a symbol has a name a screen reader can say", () => {
+  let seen = 0;
+  for (const f of pages.filter((f) => f.endsWith(".svelte"))) {
+    for (const line of src(f).split("\n")) {
+      if (!/<button[^\n]*>\s*[↺×✕▶◀]\s*<\/button>/.test(line)) continue;
+      seen++;
+      assert.ok(/aria-label=/.test(line), `${f}: ${line.trim()}`);
+    }
+  }
+  assert.ok(seen >= 8, `the check found the symbol buttons (${seen})`);
+});
+
 test("a modal is a <dialog> shown modal, not a div that leaves the keyboard on the page behind", () => {
   for (const f of pages.filter((f) => f.endsWith(".svelte"))) {
     assert.ok(!/aria-modal="true"/.test(src(f)), `${f}: a div with aria-modal`);

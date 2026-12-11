@@ -200,7 +200,7 @@
               {/if}
             {/if}
             {#if o.value !== null && o.value !== undefined}
-              <button class="small" onclick={() => setOption(o.name, null)} title={t("engines.default_value")}>↺</button>
+              <button class="small" onclick={() => setOption(o.name, null)} title={t("engines.default_value")} aria-label={t("engines.default_value")}>↺</button>
             {/if}
           </div>
         {/each}
