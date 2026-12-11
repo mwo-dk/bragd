@@ -176,9 +176,9 @@ test("a modal dialog keeps the focus while it is open, and gives it back when it
 });
 
 test("a modal is a <dialog> shown modal, not a div that leaves the keyboard on the page behind", () => {
-  // shortcut: the install wizard is still a div with aria-modal; it is an issue of its own.
-  for (const f of pages.filter((f) => f.endsWith(".svelte") && f !== "Wizard.svelte")) {
+  for (const f of pages.filter((f) => f.endsWith(".svelte"))) {
     assert.ok(!/aria-modal="true"/.test(src(f)), `${f}: a div with aria-modal`);
   }
   assert.equal(src("Engines.svelte").match(/<dialog[^>]*\{@attach modal\}/g)?.length, 2, "Engines.svelte: both dialogs");
+  assert.match(src("Wizard.svelte"), /<dialog[^>]*\{@attach modal\}/, "Wizard.svelte: the install wizard and tour cards");
 });

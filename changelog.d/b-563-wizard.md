@@ -1,0 +1,1 @@
+| **The install wizard and the tour cards take the keyboard while they are open.** The focus starts on the step, Tab stays in the wizard instead of reaching the page behind it, and a screen reader reads only the wizard. | [The install wizard](getting-started/first-start.md#how-to-reach-it) |

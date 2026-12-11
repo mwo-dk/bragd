@@ -32,6 +32,7 @@ Choices in steps 1, 2 and 6 are saved at once, as in Settings. Nothing is downlo
 - It opens by itself on the first start, when Bragd finds no record that you have seen it.
 - *Settings → Overview → Run the install wizard again* opens it once more.
 - In the wizard: **Next** and **Back** move between steps, **Skip** goes on without the step's choices, **Done** on the last step finishes, and **×** or **Esc** closes it.
+- The keyboard stays in the wizard while it is open: it starts on the step's text, and **Tab** goes round the wizard's own buttons and fields only. A click beside the wizard closes nothing.
 - Each step's *You can change this later in Settings → …* link closes the wizard and opens that area.
 
 ## What it needs
