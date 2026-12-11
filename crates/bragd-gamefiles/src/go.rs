@@ -35,7 +35,7 @@ pub const MAX_SIZE: u8 = 52;
 
 /// A value as text: escapes undone, a soft line break (`\` before it) taken out, UTF-8 or the
 /// file's `CA` charset (else Windows-1252). `simple`: line breaks become spaces.
-fn text(raw: &[u8], charset: &str, simple: bool) -> String {
+pub(crate) fn text(raw: &[u8], charset: &str, simple: bool) -> String {
     let mut b = Vec::with_capacity(raw.len().min(MAX_TEXT));
     let mut i = 0;
     while i < raw.len() && b.len() < MAX_TEXT {

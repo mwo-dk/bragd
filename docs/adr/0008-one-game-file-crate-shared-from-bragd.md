@@ -29,11 +29,11 @@ The crate reads and indexes. It returns typed data and `std::io::Error`s by kind
 
 The index's files carry no header. Their form is `chess::positions::FORM` (1), which the app keeps with them. A test keeps the files of a few games (`src/chess/positions/form-1`) and fails when they change while `FORM` does not. The form is the one coxswain wrote before: a xiangqi position is keyed by the BLAKE3 hash of its FEN, and a chess move's code stores castling as the king going to its rook's square.
 
-Senet and the Royal Game of Ur have no common saved-game format, so Bragd defined one ([#544](https://github.com/mwo-dk/bragd/issues/544)): `.senet` and `.ur` files, read and written by the crate's `senet` and `ur` modules (format in [its README](../../crates/bragd-gamefiles/README.md#senet-and-ur-files)). Shatranj by a `[Variant "Shatranj"]` tag is [#543](https://github.com/mwo-dk/bragd/issues/543).
+Senet and the Royal Game of Ur have no common saved-game format, so Bragd defined one ([#544](https://github.com/mwo-dk/bragd/issues/544)): `.senet` and `.ur` files, read and written by the crate's `senet` and `ur` modules (format in [its README](../../crates/bragd-gamefiles/README.md#senet-and-ur-files)). Backgammon matches are read from GNU Backgammon's match text (`.mat`) and SGF by the crate's `backgammon` module ([#553](https://github.com/mwo-dk/bragd/issues/553)). Shatranj by a `[Variant "Shatranj"]` tag is [#543](https://github.com/mwo-dk/bragd/issues/543).
 
 ## Publishing and versions
 
-Coxswain is published on crates.io and cannot depend on a git repository, so the shared crates are published there too. `bragd-gamefiles` and the `rules-*` crates it uses (`rules-chess`, `rules-draughts`, `rules-go`, `rules-senet`, `rules-shogi`, `rules-ur`, `rules-xiangqi`) have versions of their own, apart from Bragd's, starting at 0.1.0. Only the owner publishes, rules crates first. Coxswain pins each with `=X.Y.Z`, so a new version reaches it only when it bumps the pin.
+Coxswain is published on crates.io and cannot depend on a git repository, so the shared crates are published there too. `bragd-gamefiles` and the `rules-*` crates it uses (`rules-backgammon`, `rules-chess`, `rules-draughts`, `rules-go`, `rules-senet`, `rules-shogi`, `rules-ur`, `rules-xiangqi`) have versions of their own, apart from Bragd's, starting at 0.1.0. Only the owner publishes, rules crates first. Coxswain pins each with `=X.Y.Z`, so a new version reaches it only when it bumps the pin.
 
 Once a step's crate exists, the code it holds changes only there: a fix to game-file reading is made in `bragd-gamefiles`, published, and taken up by coxswain through its pin. Coxswain's own copy is deleted, not kept beside the crate.
 

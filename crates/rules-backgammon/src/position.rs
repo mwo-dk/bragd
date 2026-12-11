@@ -317,6 +317,29 @@ impl Position {
         turns_of(&self.sequences_with_dice(roll))
     }
 
+    /// The legal turn for `roll` that a record's `written` names, in the
+    /// engine's own spelling.
+    ///
+    /// Match files do not always write a turn one die at a time: `13/6` is a
+    /// 6-1 played by one checker, `13/7(2)` a 3-3 played by two. So a turn with
+    /// the same plays is taken first, and else the legal turn that moves the
+    /// same checkers from the same points to the same points. When several do —
+    /// a checker can pass a blot on the way or hit it — the one that hits least
+    /// is taken, since a writer who hit would have marked it. `None` when no
+    /// legal turn is the one written.
+    pub fn turn_as_written(&self, roll: Roll, written: &Turn) -> Option<Turn> {
+        let turns = self.turns_for(roll);
+        let placements = written.placements();
+        if let Some(exact) = turns.iter().find(|turn| turn.placements() == placements) {
+            return Some(exact.clone());
+        }
+        let net = net_movement(written);
+        turns
+            .into_iter()
+            .filter(|turn| net_movement(turn) == net)
+            .min_by_key(|turn| turn.plays().iter().filter(|play| play.hit).count())
+    }
+
     /// What may be played next, given what has been played so far.
     ///
     /// **The call a board needs and `turns_for` cannot answer.** A player
@@ -536,6 +559,26 @@ fn dice_left_of(roll: Roll, sequences: &[Vec<(Play, u8)>], played: &[Play]) -> O
         left.remove(used);
     }
     Some(left)
+}
+
+/// Where a turn takes checkers from and puts them, a checker passing through a
+/// point cancelled out: per point (the bar 25, the tray 0), arrivals less
+/// departures.
+fn net_movement(turn: &Turn) -> [i8; 26] {
+    let mut net = [0i8; 26];
+    for play in turn.plays() {
+        let from = match play.from {
+            Origin::Bar => BAR_POINT,
+            Origin::Point(number) => number,
+        };
+        let to = match play.to {
+            Destination::Off => 0,
+            Destination::Point(number) => number,
+        };
+        net[usize::from(from)] -= 1;
+        net[usize::from(to)] += 1;
+    }
+    net
 }
 
 #[cfg(test)]

@@ -23,8 +23,11 @@
 //!   doubles it.
 //!
 //! Match play adds the Crawford rule, automatic doubles and the Jacoby rule.
-//! None of them are here: each is a property of a *match* rather than of a game,
-//! and a match is not something this crate models.
+//! Each is a property of a *match* rather than of a game, and a match is not
+//! something this crate models. What a game needs of them is here and no more:
+//! a cube set up at a value and owner ([`Cube::new`], which automatic doubles
+//! need), and a cube **out of play** ([`Cube::out_of_play`]) for the Crawford
+//! game, which the match decides and the cube merely obeys.
 
 use crate::board::Side;
 
@@ -40,6 +43,9 @@ pub struct Cube {
     owner: Option<Side>,
     /// A double on the table, from this side, waiting to be taken or dropped.
     offer: Option<Side>,
+    /// False in the Crawford game, or a game played without the cube: nobody
+    /// may double.
+    in_play: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,6 +61,8 @@ pub enum CubeError {
     NotYoursToAnswer,
     /// The cube is at [`MAX_CUBE`].
     AtMaximum,
+    /// The cube is out of play: the Crawford game, or a game without it.
+    OutOfPlay,
 }
 
 impl Default for Cube {
@@ -69,7 +77,26 @@ impl Cube {
             value: 1,
             owner: None,
             offer: None,
+            in_play: true,
         }
+    }
+
+    /// A cube as a record sets it up: a power of two up to [`MAX_CUBE`], and an
+    /// owner only once it has been doubled. A cube centred above 1 is allowed,
+    /// because automatic doubles turn it before anybody owns it.
+    pub fn new(value: u16, owner: Option<Side>) -> Option<Cube> {
+        let fits = value.is_power_of_two() && value <= MAX_CUBE && (owner.is_none() || value > 1);
+        fits.then_some(Cube { value, owner, offer: None, in_play: true })
+    }
+
+    /// The cube of the Crawford game, or of a game played without one: at 1,
+    /// centred, and nobody may double.
+    pub const fn out_of_play() -> Cube {
+        Cube { value: 1, owner: None, offer: None, in_play: false }
+    }
+
+    pub const fn in_play(self) -> bool {
+        self.in_play
     }
 
     pub const fn value(self) -> u16 {
@@ -107,12 +134,16 @@ impl Cube {
     /// Whether `side` may double now: the cube is theirs or centred, nothing is
     /// already offered, and there is somewhere left to go.
     pub fn may_double(self, side: Side) -> bool {
-        self.offer.is_none()
+        self.in_play
+            && self.offer.is_none()
             && self.value < MAX_CUBE
             && self.owner.is_none_or(|owner| owner == side)
     }
 
     pub fn offer_by(&mut self, side: Side) -> Result<(), CubeError> {
+        if !self.in_play {
+            return Err(CubeError::OutOfPlay);
+        }
         if self.offer.is_some() {
             return Err(CubeError::AlreadyOffered);
         }
@@ -164,6 +195,7 @@ impl core::fmt::Display for CubeError {
             CubeError::NoOffer => "nothing has been doubled",
             CubeError::NotYoursToAnswer => "that double is not yours to answer",
             CubeError::AtMaximum => "the cube is already at sixty-four",
+            CubeError::OutOfPlay => "the cube is out of play in this game",
         })
     }
 }

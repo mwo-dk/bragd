@@ -46,11 +46,14 @@ pub enum Format {
     Senet,
     /// Royal Game of Ur games: `.ur` (`crate::ur`), listed by `scan`, read by `crate::ur::parse`.
     Ur,
+    /// Backgammon matches: `.mat`, or an SGF file of backgammon games (`crate::backgammon::is_sgf`),
+    /// listed by `scan`, read by `crate::backgammon::parse`.
+    Backgammon,
 }
 
 /// A game of a games file (`scan`) read and played out by its format's reader. Senet and Ur
-/// games have readers of their own (`crate::senet::parse`, `crate::ur::parse`): here, only
-/// their tags.
+/// games have readers of their own (`crate::senet::parse`, `crate::ur::parse`), as do
+/// backgammon matches (`crate::backgammon::parse`): here, only their tags and result.
 pub fn parse(format: Format, text: &str) -> Game {
     match format {
         Format::Pdn => crate::draughts::parse(text),
@@ -58,6 +61,13 @@ pub fn parse(format: Format, text: &str) -> Game {
         Format::Kif | Format::Csa => crate::shogi::parse(text, format),
         Format::Pbn => crate::bridge::parse(text),
         Format::Senet | Format::Ur => Game { tags: pgn::tags(text).0, result: "*".into(), ..Game::default() },
+        Format::Backgammon => {
+            let m = crate::backgammon::parse(text);
+            let g = m.games.first();
+            let [white, black] = g.map(|g| g.players.clone()).unwrap_or_default();
+            let tags = vec![("White".into(), white), ("Black".into(), black)];
+            Game { tags, result: g.map_or("*", |g| g.result()).into(), ..Game::default() }
+        }
         _ => pgn::parse(text),
     }
 }
