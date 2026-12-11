@@ -752,6 +752,7 @@
  "common.search": "検索",
  "common.no_match": "一致するものはありません。",
  "app.no_folder": "システムは Bragd 自身のファイル用のフォルダーを示していません。たとえばホームフォルダーなどです。",
+ "state.unreadable": "{path} を読み取れなかったため、Bragd は上書きしません。",
  "wizard.only": "{family} のみ",
  "wizard.several": "複数…",
  "wizard.several_lead": "遊ぶゲームにチェックを入れてください。オフにしたものは、サイドバー、新しい対局、エンジンの設定、新機能、ヒントから消えます。ファイルは開けたままで、何も削除されません。",

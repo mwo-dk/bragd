@@ -76,7 +76,7 @@ pub fn comment_view(text: String, ctx: State<'_, Ctx>, k: State<'_, Knowledge>) 
 /// this machine's model, else of a Peer's through the shared queue.
 #[tauri::command(async)]
 pub fn comment_translate(text: String, ctx: State<'_, Ctx>, k: State<'_, Knowledge>) -> Result<Translation, String> {
-    let path = Translations::path().ok_or("no data folder")?;
+    let path = Translations::path().ok_or_else(|| t!("app.no_folder"))?;
     let store = Translations::open(&path).map_err(|e| e.to_string())?;
     let m = ctx.cfg().model;
     let t = if bragd_model::ready(&m) {

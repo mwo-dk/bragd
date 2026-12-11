@@ -758,6 +758,7 @@
  "common.search": "Ieškoti",
  "common.no_match": "Nieko neatitinka.",
  "app.no_folder": "Sistema nenurodo aplanko Bragd failams, pavyzdžiui, namų aplanko.",
+ "state.unreadable": "Nepavyko perskaityti {path}, todėl Bragd jo neperrašo.",
  "wizard.only": "Tik {family}",
  "wizard.several": "Kelios…",
  "wizard.several_lead": "Pažymėkite žaidimus, kuriuos žaidžiate. Tai, ką išjungsite, pasišalins iš šoninės juostos, Naujos partijos, variklių nustatymo, Kas naujo ir Patarimai. Tų žaidimų failai vis dar atsidarys, ir nieko neištrinama.",

@@ -758,6 +758,7 @@
  "common.search": "Rechercher",
  "common.no_match": "Rien ne correspond.",
  "app.no_folder": "Le système ne désigne aucun dossier pour les fichiers propres à Bragd, comme le dossier personnel.",
+ "state.unreadable": "Impossible de lire {path}, Bragd ne l’écrase donc pas.",
  "wizard.only": "Seulement {family}",
  "wizard.several": "Plusieurs…",
  "wizard.several_lead": "Cochez les jeux que vous pratiquez. Ce que vous désactivez disparaît de la barre latérale, de Nouvelle partie, de la configuration des moteurs, de Nouveautés et des Astuces. Ses fichiers restent ouvrables, et rien n’est supprimé.",

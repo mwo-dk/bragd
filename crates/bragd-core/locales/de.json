@@ -755,6 +755,7 @@
  "common.search": "Suchen",
  "common.no_match": "Nichts passt.",
  "app.no_folder": "Das System nennt keinen Ordner für Bragds eigene Dateien, etwa einen Benutzerordner.",
+ "state.unreadable": "{path} konnte nicht gelesen werden, daher überschreibt Bragd die Datei nicht.",
  "wizard.only": "Nur {family}",
  "wizard.several": "Mehrere…",
  "wizard.several_lead": "Haken Sie die Spiele an, die Sie spielen. Was Sie abschalten, verschwindet aus der Seitenleiste, aus Neue Partie, der Engine-Einrichtung, aus Neuigkeiten und aus Tipps. Seine Dateien öffnen sich weiter, und nichts wird gelöscht.",

@@ -755,6 +755,7 @@
  "common.search": "Hae",
  "common.no_match": "Mikään ei täsmää.",
  "app.no_folder": "Järjestelmä ei nimeä kansiota Bragd-in omille tiedostoille, esimerkiksi kotikansiota.",
+ "state.unreadable": "{path} ei voitu lukea, joten Bragd ei korvaa sitä.",
  "wizard.only": "Vain {family}",
  "wizard.several": "Useita…",
  "wizard.several_lead": "Valitse pelilajit, joita pelaat. Pois kytketty poistuu sivupalkista, Uusi peli -valikosta, Enginet-asetuksista, Uutta-kohdasta ja Vihjeistä. Sen tiedostot aukeavat edelleen, eikä mitään poisteta.",

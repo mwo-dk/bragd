@@ -93,10 +93,7 @@ impl AppState {
         if self.unreadable {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                format!(
-                    "{}: could not be read, so it is not saved over",
-                    path.display()
-                ),
+                crate::t!("state.unreadable", "path" => path.display()),
             ));
         }
         let mut v = serde_json::to_value(self)?;
@@ -116,7 +113,7 @@ impl AppState {
     pub fn update<R>(f: impl FnOnce(&mut AppState) -> R) -> (R, io::Result<()>) {
         match AppState::path() {
             Some(p) => AppState::update_at(&p, f),
-            None => (f(&mut AppState::default()), Err(io::Error::new(io::ErrorKind::NotFound, "no data folder"))),
+            None => (f(&mut AppState::default()), Err(io::Error::new(io::ErrorKind::NotFound, crate::t!("app.no_folder")))),
         }
     }
 
@@ -184,7 +181,9 @@ mod tests {
         std::fs::write(&p, &newer).unwrap();
         let st = AppState::load_from(&p);
         assert_eq!((st.unreadable, st.seen_version.as_str()), (true, ""));
-        assert!(st.save_to(&p).is_err());
+        let e = st.save_to(&p).unwrap_err().to_string();
+        assert_eq!(e, crate::t!("state.unreadable", "path" => p.display()));
+        assert!(!e.contains("state.unreadable"), "a translated text, not its key: {e}");
         assert_eq!(std::fs::read_to_string(&p).unwrap(), newer);
     }
 

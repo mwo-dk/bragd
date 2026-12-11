@@ -247,25 +247,41 @@ fn turn_on(ids: &[String], offline: bool) -> Result<(), String> {
         return Err(t!("common.offline"));
     }
     let mut c = line::program().and_then(|p| line::connect_or_start(&p)).map_err(|e| e.to_string())?;
-    let Ok(Reply::Sources { sources }) = c.ask(&Request::Sources) else {
-        return Err("the Helper did not list its Sources".into());
+    let sources = match c.ask(&Request::Sources) {
+        Ok(Reply::Sources { sources }) => sources,
+        other => return Err(refusal(other)),
     };
     for id in ids {
         let Some((_, mut options, _)) = sources.iter().find(|(a, ..)| &a.id == id).cloned() else { continue };
         options.enabled = true;
         match c.ask(&Request::SetSource { source: id.clone(), options }) {
             Ok(Reply::Done) => {}
-            Ok(Reply::Error { error }) => return Err(error),
-            Ok(other) => return Err(format!("{other:?}")),
-            Err(e) => return Err(e.to_string()),
+            other => return Err(refusal(other)),
         }
     }
     Ok(())
 }
 
+/// Why the Helper's answer is not the one asked for, as a text for the page.
+fn refusal(reply: std::io::Result<Reply>) -> String {
+    match reply {
+        Ok(Reply::Error { error }) => error,
+        Ok(_) => t!("helper.odd_reply"),
+        Err(e) => e.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An answer the wizard did not ask for reaches the page as a text, not as Rust's Debug form.
+    #[test]
+    fn the_wizard_names_an_unexpected_helper_answer_in_words() {
+        let e = refusal(Ok(Reply::Hello { same: true, newer: None }));
+        assert_eq!(e, t!("helper.odd_reply"));
+        assert!(!e.contains("Hello") && !e.contains("helper.odd_reply"), "{e}");
+    }
 
     /// An engine whose path is set in Settings is installed, even when the PATH lacks it.
     #[test]

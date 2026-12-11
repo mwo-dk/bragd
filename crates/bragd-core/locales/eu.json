@@ -755,6 +755,7 @@
  "common.search": "Bilatu",
  "common.no_match": "Ez dago bat datorrenik.",
  "app.no_folder": "Sistemak ez du Bragd-en fitxategietarako karpetarik izendatzen, adibidez etxeko karpeta.",
+ "state.unreadable": "Ezin izan da {path} irakurri, beraz Bragd-ek ez du gainidazten.",
  "wizard.only": "{family} bakarrik",
  "wizard.several": "Hainbat…",
  "wizard.several_lead": "Markatu jokatzen dituzun jokoak. Desaktibatzen duzuna alboko barratik, Partida berria atalatik, motor-konfiguraziotik, Berritasunetatik eta Aholkuetatik desagertzen da. Haren fitxategiak irekitzen jarraitzen dute, eta ez da ezer ezabatzen.",

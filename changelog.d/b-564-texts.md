@@ -1,0 +1,1 @@
+| **A few more errors show in your language.** Turning on Sources in the first-start wizard, making a Club, saving a translated comment, showing a Round's pairings and forgetting a Club now explain a failure in your language, and an answer from the Helper that this Bragd does not expect is named in words. | [Docs](look/languages.md#why-are-some-texts-in-english-in-my-language) |

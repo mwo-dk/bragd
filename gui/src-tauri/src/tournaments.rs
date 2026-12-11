@@ -343,7 +343,7 @@ const SHOW: &str = "pairings";
 #[tauri::command(async)]
 pub fn tournament_show(id: i64, round: usize, app: AppHandle, held: State<'_, Held>) -> Res<()> {
     let t = on(&held, |c| c.tournament(id))?;
-    let dir = bragd_core::dirs::app_cache().ok_or("no cache folder")?;
+    let dir = bragd_core::dirs::app_cache().ok_or_else(|| t!("app.no_folder"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("pairings.html");
     bragd_core::fs::replace(&path, export::pairings_html(&t, round).as_bytes(), false).map_err(|e| e.to_string())?;

@@ -758,6 +758,7 @@
  "common.search": "Hledat",
  "common.no_match": "Nic neodpovídá.",
  "app.no_folder": "Systém neuvádí žádnou složku pro vlastní soubory Bragdu, například domovskou složku.",
+ "state.unreadable": "{path} nelze přečíst, Bragd ho proto nepřepíše.",
  "wizard.only": "Jen {family}",
  "wizard.several": "Více…",
  "wizard.several_lead": "Zaškrtněte hry, které hrajete. Co vypnete, zmizí z postranního panelu, z Nové hry, z nastavení enginů, z Co je nového a z Tipů. Jejich soubory se dál otevírají a nic se nemaže.",

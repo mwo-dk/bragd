@@ -758,6 +758,7 @@
  "common.search": "Cerca",
  "common.no_match": "Nessuna corrispondenza.",
  "app.no_folder": "Il sistema non indica nessuna cartella per i file di Bragd, come la cartella personale.",
+ "state.unreadable": "Impossibile leggere {path}, quindi Bragd non lo sovrascrive.",
  "wizard.only": "Solo {family}",
  "wizard.several": "Più di uno…",
  "wizard.several_lead": "Spunta i giochi che fai. Ciò che disattivi scompare dalla barra laterale, da Nuova partita, dalla configurazione dei motori, da Novità e dai Suggerimenti. I suoi file restano apribili e non si cancella nulla.",

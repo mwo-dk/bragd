@@ -758,6 +758,7 @@
  "common.search": "Buscar",
  "common.no_match": "No hay coincidencias.",
  "app.no_folder": "El sistema no indica ninguna carpeta para los archivos propios de Bragd, como una carpeta personal.",
+ "state.unreadable": "No se pudo leer {path}, así que Bragd no lo sobrescribe.",
  "wizard.only": "Solo {family}",
  "wizard.several": "Varios…",
  "wizard.several_lead": "Marcá los juegos que jugás. Lo que desactivés sale de la barra lateral, de Nuevo juego, de la configuración de motores, de Novedades y de Consejos. Sus archivos siguen abriéndose, y no se borra nada.",
