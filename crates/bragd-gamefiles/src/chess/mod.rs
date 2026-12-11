@@ -42,15 +42,22 @@ pub enum Format {
     Csa,
     /// Bridge deals: `.pbn` (`crate::bridge`).
     Pbn,
+    /// Senet games: `.senet` (`crate::senet`), listed by `scan`, read by `crate::senet::parse`.
+    Senet,
+    /// Royal Game of Ur games: `.ur` (`crate::ur`), listed by `scan`, read by `crate::ur::parse`.
+    Ur,
 }
 
-/// A game of a games file (`scan`) read and played out by its format's reader.
+/// A game of a games file (`scan`) read and played out by its format's reader. Senet and Ur
+/// games have readers of their own (`crate::senet::parse`, `crate::ur::parse`): here, only
+/// their tags.
 pub fn parse(format: Format, text: &str) -> Game {
     match format {
         Format::Pdn => crate::draughts::parse(text),
         Format::Xiangqi => crate::xiangqi::parse(text),
         Format::Kif | Format::Csa => crate::shogi::parse(text, format),
         Format::Pbn => crate::bridge::parse(text),
+        Format::Senet | Format::Ur => Game { tags: pgn::tags(text).0, result: "*".into(), ..Game::default() },
         _ => pgn::parse(text),
     }
 }

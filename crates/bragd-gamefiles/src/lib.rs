@@ -1,6 +1,7 @@
 //! Readers for board-game files: chess (`chess`: PGN, SCID, ChessBase, Polyglot books, EPD),
 //! Go (`go`: SGF), shogi (`shogi`: KIF, CSA), xiangqi (`xiangqi`: PGN, DhtmlXQ), draughts
-//! (`draughts`: PDN) and bridge (`bridge`: PBN). Board logic comes from the `rules-*` crates.
+//! (`draughts`: PDN), bridge (`bridge`: PBN), Senet (`senet`) and the Royal Game of Ur (`ur`) in
+//! Bragd's own formats. Board logic comes from the `rules-*` crates.
 //!
 //! Beside the readers, what a program needs to list and search files of millions of games: the
 //! games table's rows (`chess::table`), and the position index with its opening tree
@@ -23,7 +24,10 @@ pub mod bridge;
 pub mod chess;
 pub mod draughts;
 pub mod go;
+pub mod senet;
 pub mod shogi;
+mod throws;
+pub mod ur;
 pub mod xiangqi;
 
 use std::io::{self, Read, Seek, SeekFrom};

@@ -484,27 +484,31 @@ pub fn parse(text: &str) -> Game {
     parse_with(text, &Chess)
 }
 
+/// A game's tags, every `[` line before its moves, and the text after them.
+pub(crate) fn tags(text: &str) -> (Vec<(String, String)>, &str) {
+    let (mut tags, mut rest) = (vec![], text);
+    loop {
+        let t = rest.trim_start_matches(['\u{feff}']).trim_start();
+        if !t.starts_with('[') {
+            return (tags, t);
+        }
+        let end = t.find('\n').unwrap_or(t.len());
+        if let Some(pair) = tag_pair(&t[..end]) {
+            tags.push(pair);
+        }
+        rest = &t[end..];
+        if rest.is_empty() {
+            return (tags, rest);
+        }
+    }
+}
+
 /// A game of the PGN family, read and played out by `rules`. Without recursion, and with no
 /// more than `MAX_MOVES` moves and `MAX_DEPTH` levels of variations, whatever the text.
 pub(crate) fn parse_with<R: Rules>(text: &str, rules: &R) -> Game {
     let mut g = Game::default();
-    // The tags: every `[` line before the moves.
-    let mut rest = text;
-    loop {
-        let t = rest.trim_start_matches(['\u{feff}']).trim_start();
-        if !t.starts_with('[') {
-            rest = t;
-            break;
-        }
-        let end = t.find('\n').unwrap_or(t.len());
-        if let Some(pair) = tag_pair(&t[..end]) {
-            g.tags.push(pair);
-        }
-        rest = &t[end..];
-        if rest.is_empty() {
-            break;
-        }
-    }
+    let (tags, rest) = tags(text);
+    g.tags = tags;
     let (first, start) = rules.start(&g.tags, rest);
     g.start = start;
     // Per node: its board, when its line could be played so far.
