@@ -8,6 +8,7 @@
   import Picker from "./Picker.svelte";
   import { guide } from "./guide.svelte.js";
   import FamilyToggles from "./FamilyToggles.svelte";
+  import { modal } from "./choice.js";
 
   /** @type {{ snap: any, save: (name: string, value: any) => Promise<any>, only: (family: string) => Promise<any>, go: (page: any) => void }} */
   let { snap, save, only, go } = $props();
@@ -90,201 +91,200 @@
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && close()} />
 
-<div class="backdrop">
-  <div class="wizard panel" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
-    <header>
-      <h2 id="wizard-title">
-        {#if tour}{t("sidebar.whats_new")} · {t("whats_new.card", { n: step + 1, of: count })}{:else}{current?.title ?? ""}{/if}
-      </h2>
-      <button class="x" onclick={close} title={t("wizard.close")} aria-label={t("wizard.close")}>×</button>
-    </header>
+<!-- Escape closes it through the window's keys above; a click beside it closes nothing, so a stray
+     click does not end the setup. -->
+<dialog class="wizard panel" aria-labelledby="wizard-title" {@attach modal} oncancel={(e) => e.preventDefault()}>
+  <header>
+    <h2 id="wizard-title">
+      {#if tour}{t("sidebar.whats_new")} · {t("whats_new.card", { n: step + 1, of: count })}{:else}{current?.title ?? ""}{/if}
+    </h2>
+    <button class="x" onclick={close} title={t("wizard.close")} aria-label={t("wizard.close")}>×</button>
+  </header>
 
-    <!-- Focusable, so a step with nothing to press (Engines, all found or counted) still scrolls by keys. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="body" tabindex="0" role="region" aria-labelledby="wizard-title">
-      {#if tour}
-        {@const c = guide.cards[step]}
-        <p class="version">{t("whats_new.version", { version: c.version })}</p>
-        <h3>{c.title}</h3>
-        <p class="lead">{c.text}</p>
-      {:else if current?.id === "welcome"}
-        <p class="lead">{t("wizard.welcome")}</p>
-        <div class="welcome">
-          <div class="col">
-            <span>{t("wizard.languages")}</span>
-            <Picker value={opt("language").value} choices={opt("language").choices} label={t("wizard.languages")} onchange={(v) => save("language", v).then(() => open())} />
+  <!-- Focusable, so a step with nothing to press (Engines, all found or counted) still scrolls by keys. -->
+  <!-- The focus starts on the step, so a screen reader reads it before the buttons. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_autofocus -->
+  <div class="body" tabindex="0" autofocus role="region" aria-labelledby="wizard-title">
+    {#if tour}
+      {@const c = guide.cards[step]}
+      <p class="version">{t("whats_new.version", { version: c.version })}</p>
+      <h3>{c.title}</h3>
+      <p class="lead">{c.text}</p>
+    {:else if current?.id === "welcome"}
+      <p class="lead">{t("wizard.welcome")}</p>
+      <div class="welcome">
+        <div class="col">
+          <span>{t("wizard.languages")}</span>
+          <Picker value={opt("language").value} choices={opt("language").choices} label={t("wizard.languages")} onchange={(v) => save("language", v).then(() => open())} />
+        </div>
+        <div class="col">
+          <span>{t("setting.theme")}</span>
+          <div class="swatches" role="radiogroup" aria-label={t("setting.theme")}>
+            {#each data.themes as s (s.id)}
+              <button class="sw" role="radio" aria-checked={opt("theme").value === s.id} class:on={opt("theme").value === s.id} style:background={s.bg} style:color={s.fg} onclick={() => theme("theme", s.id)}>
+                <b style:color={s.accent}>Aa</b><small>{s.label}</small>
+              </button>
+            {/each}
           </div>
-          <div class="col">
-            <span>{t("setting.theme")}</span>
-            <div class="swatches" role="radiogroup" aria-label={t("setting.theme")}>
-              {#each data.themes as s (s.id)}
-                <button class="sw" role="radio" aria-checked={opt("theme").value === s.id} class:on={opt("theme").value === s.id} style:background={s.bg} style:color={s.fg} onclick={() => theme("theme", s.id)}>
-                  <b style:color={s.accent}>Aa</b><small>{s.label}</small>
-                </button>
-              {/each}
-            </div>
-            <Picker value={opt("theme").value} choices={opt("theme").choices} label={t("setting.theme")} onchange={(v) => theme("theme", v)} />
-            <span>{t("setting.board_theme")}</span>
-            <div class="swatches" role="radiogroup" aria-label={t("setting.board_theme")}>
-              {#each data.boards as s (s.id)}
-                <button class="sw board" role="radio" aria-checked={opt("board_theme").value === s.id} class:on={opt("board_theme").value === s.id} onclick={() => theme("board_theme", s.id)}>
-                  <span class="mini" aria-hidden="true">
-                    {#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as i}<i style:background={i % 2 ? s.fg : s.bg}></i>{/each}
-                  </span>
-                  <small>{s.label}</small>
-                </button>
-              {/each}
-            </div>
-          </div>
-          <div class="col preview" aria-label={t("wizard.preview")}>
-            <span>{t("wizard.preview")}</span>
-            <div class="sample">
-              <b>Bragd</b>
-              <span class="dim">{t("tour.families.title")}</span>
-              <span class="board" aria-hidden="true">
-                {#each Array(16) as _, i}<i class:dark={(i + Math.floor(i / 4)) % 2 === 1}></i>{/each}
-              </span>
-              <i class="accent" aria-hidden="true"></i>
-            </div>
+          <Picker value={opt("theme").value} choices={opt("theme").choices} label={t("setting.theme")} onchange={(v) => theme("theme", v)} />
+          <span>{t("setting.board_theme")}</span>
+          <div class="swatches" role="radiogroup" aria-label={t("setting.board_theme")}>
+            {#each data.boards as s (s.id)}
+              <button class="sw board" role="radio" aria-checked={opt("board_theme").value === s.id} class:on={opt("board_theme").value === s.id} onclick={() => theme("board_theme", s.id)}>
+                <span class="mini" aria-hidden="true">
+                  {#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as i}<i style:background={i % 2 ? s.fg : s.bg}></i>{/each}
+                </span>
+                <small>{s.label}</small>
+              </button>
+            {/each}
           </div>
         </div>
-      {:else if current?.id === "families"}
-        <p class="lead">{t("wizard.families")}</p>
-        {#if several}
-          <p>{t("wizard.several_lead")}</p>
-          <FamilyToggles {snap} save={(n, v) => save(n, v).then(() => open(true))} />
-        {:else}
-          <div class="only">
-            {#each snap.families as f (f.id)}
-              <button aria-pressed={shownIds.length === 1 && shownIds[0] === f.id} onclick={() => pickOnly(f.id)}>{t("wizard.only", { family: f.name })}</button>
-            {/each}
-            <button aria-pressed={!guide.first && shownIds.length > 1} onclick={() => (several = true)}>{t("wizard.several")}</button>
+        <div class="col preview" aria-label={t("wizard.preview")}>
+          <span>{t("wizard.preview")}</span>
+          <div class="sample">
+            <b>Bragd</b>
+            <span class="dim">{t("tour.families.title")}</span>
+            <span class="board" aria-hidden="true">
+              {#each Array(16) as _, i}<i class:dark={(i + Math.floor(i / 4)) % 2 === 1}></i>{/each}
+            </span>
+            <i class="accent" aria-hidden="true"></i>
           </div>
-        {/if}
-      {:else if current?.id === "engines"}
-        <p class="lead">{t("wizard.engines")}</p>
-        {#each data.engines as f}
-          {@const found = f.engines.filter((/** @type {any} */ e) => e.installed)}
-          {@const images = f.engines.filter((/** @type {any} */ e) => !e.installed && e.image).length}
-          {@const byHand = f.engines.filter((/** @type {any} */ e) => !e.installed && !e.image).length}
-          <h3>{f.name}</h3>
-          {#if !f.engines.length}<p class="dim">{t("wizard.bot")}</p>{/if}
-          {#if found.length}
-            <ul>
-              {#each found as e}
-                <li><b>{e.name}</b>: <span class="ok">{t("wizard.engine_found", { path: e.installed })}</span></li>
-              {/each}
-            </ul>
-          {/if}
-          {#if images}<p class="dim">{tn("wizard.engines_images", images, { family: f.name })}</p>{/if}
-          {#if byHand}<p class="dim">{tn("wizard.engines_by_hand", byHand, { family: f.name })}</p>{/if}
-        {:else}
-          <p>{t("wizard.engines_none")}</p>
-        {/each}
-      {:else if current?.id === "knowledge"}
-        <p class="lead">{t("wizard.knowledge")}</p>
-        {#snippet offer(/** @type {any} */ o)}
-          <li>
-            <label>
-              <input type="checkbox" checked={chosen.includes(o.id)} onchange={(e) => tick(o.id, e.currentTarget.checked)} />
-              <b>{o.name}</b>
-              {#if o.recommended}<span class="badge">{t("wizard.recommended")}</span>{/if}
-              <span class="dim">{o.size}</span>
-            </label>
-            {#if o.note}<p class:warn={o.big} class="note">{o.note}</p>{/if}
-          </li>
-        {/snippet}
-        <ul class="offers">
-          {#each data.offers.filter((/** @type {any} */ o) => !o.list) as o (o.id)}{@render offer(o)}{/each}
-        </ul>
-        <!-- Under the Sources it is about, not under the rating lists. -->
-        {#if data.coming}<p class="dim">{data.coming}</p>{/if}
-        {#if opt("tablebases_online")?.listed}
-          <label class="check"><input type="checkbox" checked={opt("tablebases_online").value} onchange={(e) => save("tablebases_online", e.currentTarget.checked)} /> {opt("tablebases_online").label}</label>
-          <p class="dim">{opt("tablebases_online").hint}</p>
-        {/if}
-        {#if data.offers.some((/** @type {any} */ o) => o.list)}
-          <h4>{t("clubs.lists")}</h4>
-          <ul class="offers">
-            {#each data.offers.filter((/** @type {any} */ o) => o.list && !o.more) as o (o.id)}{@render offer(o)}{/each}
+        </div>
+      </div>
+    {:else if current?.id === "families"}
+      <p class="lead">{t("wizard.families")}</p>
+      {#if several}
+        <p>{t("wizard.several_lead")}</p>
+        <FamilyToggles {snap} save={(n, v) => save(n, v).then(() => open(true))} />
+      {:else}
+        <div class="only">
+          {#each snap.families as f (f.id)}
+            <button aria-pressed={shownIds.length === 1 && shownIds[0] === f.id} onclick={() => pickOnly(f.id)}>{t("wizard.only", { family: f.name })}</button>
+          {/each}
+          <button aria-pressed={!guide.first && shownIds.length > 1} onclick={() => (several = true)}>{t("wizard.several")}</button>
+        </div>
+      {/if}
+    {:else if current?.id === "engines"}
+      <p class="lead">{t("wizard.engines")}</p>
+      {#each data.engines as f}
+        {@const found = f.engines.filter((/** @type {any} */ e) => e.installed)}
+        {@const images = f.engines.filter((/** @type {any} */ e) => !e.installed && e.image).length}
+        {@const byHand = f.engines.filter((/** @type {any} */ e) => !e.installed && !e.image).length}
+        <h3>{f.name}</h3>
+        {#if !f.engines.length}<p class="dim">{t("wizard.bot")}</p>{/if}
+        {#if found.length}
+          <ul>
+            {#each found as e}
+              <li><b>{e.name}</b>: <span class="ok">{t("wizard.engine_found", { path: e.installed })}</span></li>
+            {/each}
           </ul>
         {/if}
-        {#if data.offers.some((/** @type {any} */ o) => o.more)}
-          <details>
-            <summary>{t("source.more_lists")}</summary>
-            <ul class="offers">
-              {#each data.offers.filter((/** @type {any} */ o) => o.more) as o (o.id)}{@render offer(o)}{/each}
-            </ul>
-          </details>
-        {/if}
-        {#if data.offers.length === 0}
-          <p><b>{t("wizard.no_offers")}</b></p>
-        {:else if info}
-          <p><b>{info.totals.text}</b></p>
-          {#if info.totals.warning}<p class="warn" role="alert">{info.totals.warning}</p>{/if}
-        {/if}
-      {:else if current?.id === "online"}
-        <p class="lead">{data.online.length ? t("wizard.online", { servers: data.online.map((/** @type {any} */ o) => o.name).join(", ") }) : t("wizard.online_none")}</p>
-        {#each data.online as o}
-          {#if !o.ready}
-            <p class="dim">{t("online.error.not_registered", { server: o.name })}</p>
-          {:else if signedIn[o.id]}
-            <p>{o.name}: {t("online.signed_in_as", { name: signedIn[o.id] })}</p>
-          {:else}
-            <p><button onclick={() => signIn(o.id)} disabled={!!signingIn}>{signingIn === o.id ? t("online.signing_in") : t("online.sign_in", { server: o.name })}</button></p>
-          {/if}
-        {/each}
-        {#if signInError}<p class="warn" role="alert">{signInError}</p>{/if}
-        {#if data.servers.length}<p>{t("wizard.online_sites")}</p>{/if}
-        <ul>
-          {#each data.servers as url}<li><button class="link" onclick={() => api.openUrl(url)}>{url.replace(/^https:\/\/(www\.)?|\/$/g, "")}</button></li>{/each}
-        </ul>
-      {:else if current?.id === "helper"}
-        <p class="lead">{t("wizard.helper")}</p>
-        <label class="check"><input type="checkbox" checked={opt("start_with_session").value} onchange={(e) => save("start_with_session", e.currentTarget.checked)} /> {opt("start_with_session").label}</label>
-        <p class="dim">{opt("start_with_session").hint}</p>
-        {#if info}
-          <p><b>{t("wizard.summary")}</b></p>
-          <ul>{#each info.summary as line}<li>{line}</li>{/each}</ul>
-          {#if info.totals.warning}<p class="warn" role="alert">{info.totals.warning}</p>{/if}
-        {/if}
+        {#if images}<p class="dim">{tn("wizard.engines_images", images, { family: f.name })}</p>{/if}
+        {#if byHand}<p class="dim">{tn("wizard.engines_by_hand", byHand, { family: f.name })}</p>{/if}
+      {:else}
+        <p>{t("wizard.engines_none")}</p>
+      {/each}
+    {:else if current?.id === "knowledge"}
+      <p class="lead">{t("wizard.knowledge")}</p>
+      {#snippet offer(/** @type {any} */ o)}
+        <li>
+          <label>
+            <input type="checkbox" checked={chosen.includes(o.id)} onchange={(e) => tick(o.id, e.currentTarget.checked)} />
+            <b>{o.name}</b>
+            {#if o.recommended}<span class="badge">{t("wizard.recommended")}</span>{/if}
+            <span class="dim">{o.size}</span>
+          </label>
+          {#if o.note}<p class:warn={o.big} class="note">{o.note}</p>{/if}
+        </li>
+      {/snippet}
+      <ul class="offers">
+        {#each data.offers.filter((/** @type {any} */ o) => !o.list) as o (o.id)}{@render offer(o)}{/each}
+      </ul>
+      <!-- Under the Sources it is about, not under the rating lists. -->
+      {#if data.coming}<p class="dim">{data.coming}</p>{/if}
+      {#if opt("tablebases_online")?.listed}
+        <label class="check"><input type="checkbox" checked={opt("tablebases_online").value} onchange={(e) => save("tablebases_online", e.currentTarget.checked)} /> {opt("tablebases_online").label}</label>
+        <p class="dim">{opt("tablebases_online").hint}</p>
       {/if}
-    </div>
-    <!-- Outside the scrolled body, so it never hides behind the footer on a short window. -->
-    {#if current?.later}
-      <p class="later">{#if current.link}<button class="link" onclick={() => settings(current.area)}>{current.later}</button>{:else}{current.later}{/if}</p>
+      {#if data.offers.some((/** @type {any} */ o) => o.list)}
+        <h4>{t("clubs.lists")}</h4>
+        <ul class="offers">
+          {#each data.offers.filter((/** @type {any} */ o) => o.list && !o.more) as o (o.id)}{@render offer(o)}{/each}
+        </ul>
+      {/if}
+      {#if data.offers.some((/** @type {any} */ o) => o.more)}
+        <details>
+          <summary>{t("source.more_lists")}</summary>
+          <ul class="offers">
+            {#each data.offers.filter((/** @type {any} */ o) => o.more) as o (o.id)}{@render offer(o)}{/each}
+          </ul>
+        </details>
+      {/if}
+      {#if data.offers.length === 0}
+        <p><b>{t("wizard.no_offers")}</b></p>
+      {:else if info}
+        <p><b>{info.totals.text}</b></p>
+        {#if info.totals.warning}<p class="warn" role="alert">{info.totals.warning}</p>{/if}
+      {/if}
+    {:else if current?.id === "online"}
+      <p class="lead">{data.online.length ? t("wizard.online", { servers: data.online.map((/** @type {any} */ o) => o.name).join(", ") }) : t("wizard.online_none")}</p>
+      {#each data.online as o}
+        {#if !o.ready}
+          <p class="dim">{t("online.error.not_registered", { server: o.name })}</p>
+        {:else if signedIn[o.id]}
+          <p>{o.name}: {t("online.signed_in_as", { name: signedIn[o.id] })}</p>
+        {:else}
+          <p><button onclick={() => signIn(o.id)} disabled={!!signingIn}>{signingIn === o.id ? t("online.signing_in") : t("online.sign_in", { server: o.name })}</button></p>
+        {/if}
+      {/each}
+      {#if signInError}<p class="warn" role="alert">{signInError}</p>{/if}
+      {#if data.servers.length}<p>{t("wizard.online_sites")}</p>{/if}
+      <ul>
+        {#each data.servers as url}<li><button class="link" onclick={() => api.openUrl(url)}>{url.replace(/^https:\/\/(www\.)?|\/$/g, "")}</button></li>{/each}
+      </ul>
+    {:else if current?.id === "helper"}
+      <p class="lead">{t("wizard.helper")}</p>
+      <label class="check"><input type="checkbox" checked={opt("start_with_session").value} onchange={(e) => save("start_with_session", e.currentTarget.checked)} /> {opt("start_with_session").label}</label>
+      <p class="dim">{opt("start_with_session").hint}</p>
+      {#if info}
+        <p><b>{t("wizard.summary")}</b></p>
+        <ul>{#each info.summary as line}<li>{line}</li>{/each}</ul>
+        {#if info.totals.warning}<p class="warn" role="alert">{info.totals.warning}</p>{/if}
+      {/if}
     {/if}
-
-    <footer>
-      <ol class="dots" aria-hidden="true">
-        {#each Array(count) as _, i}<li class:on={i === step}></li>{/each}
-      </ol>
-      {#if step > 0}<button onclick={() => step--}>{t("wizard.back")}</button>{/if}
-      {#if !tour}<button onclick={skip} disabled={busy}>{t("wizard.skip")}</button>{/if}
-      <button class="primary" onclick={next} disabled={busy || (!tour && !data)}>
-        {busy ? t("wizard.starting") : last ? t("wizard.done") : t("wizard.next")}
-      </button>
-    </footer>
   </div>
-</div>
+  <!-- Outside the scrolled body, so it never hides behind the footer on a short window. -->
+  {#if current?.later}
+    <p class="later">{#if current.link}<button class="link" onclick={() => settings(current.area)}>{current.later}</button>{:else}{current.later}{/if}</p>
+  {/if}
+
+  <footer>
+    <ol class="dots" aria-hidden="true">
+      {#each Array(count) as _, i}<li class:on={i === step}></li>{/each}
+    </ol>
+    {#if step > 0}<button onclick={() => step--}>{t("wizard.back")}</button>{/if}
+    {#if !tour}<button onclick={skip} disabled={busy}>{t("wizard.skip")}</button>{/if}
+    <button class="primary" onclick={next} disabled={busy || (!tour && !data)}>
+      {busy ? t("wizard.starting") : last ? t("wizard.done") : t("wizard.next")}
+    </button>
+  </footer>
+</dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: grid;
-    place-items: center;
-    background: rgb(0 0 0 / 0.45);
-  }
   .wizard {
-    display: flex;
+    color: var(--fg);
     flex-direction: column;
     width: min(46rem, calc(100vw - 1.2rem));
     max-height: calc(100vh - 1.2rem);
     padding: 0;
     box-shadow: var(--shadow);
     overflow: hidden;
+  }
+  .wizard[open] {
+    display: flex;
+  }
+  .wizard::backdrop {
+    background: rgb(0 0 0 / 0.45);
   }
   @media (prefers-reduced-motion: no-preference) {
     .wizard {

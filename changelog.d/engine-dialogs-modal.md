@@ -1,0 +1,1 @@
+| **An Engine's Options and a network's licence take the keyboard while they are open.** The keyboard goes into the window and stays there, Escape closes it from the start, and the focus goes back to the button that opened it. In the licence window Cancel has the focus, so Enter downloads nothing. | [The Engines page](engines/engines.md#how-to-reach-it) |

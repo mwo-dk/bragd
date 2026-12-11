@@ -6,6 +6,7 @@
   import * as api from "./api.js";
   import { t, i18n } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
+  import { modal } from "./choice.js";
   import UrTables from "./UrTables.svelte";
 
   /** @type {{ family: any, go: (page: any) => void }} */
@@ -167,23 +168,22 @@
     </div>
 
     {#if licence}
-      <div class="veil" role="presentation" onclick={(ev) => ev.target === ev.currentTarget && (licence = null)} onkeydown={(ev) => ev.key === "Escape" && (licence = null)}>
-        <div class="panel consent" role="dialog" aria-modal="true" aria-labelledby="consent-title">
-          <h2 id="consent-title">{t("engines.network.title", { name: licence.name })}</h2>
-          <p>{t("engines.network.intro", { name: licence.name, size: licence.network.size })}</p>
-          <pre class="licence">{licence.network.licence}</pre>
-          <p class="dim">{t("engines.network.from", { url: licence.network.from })}</p>
-          <div class="actions">
-            <button class="primary" onclick={() => (act(api.engineNetworkDownload(licence.key)), (licence = null))}>{t("engines.network.agree", { size: licence.network.size })}</button>
-            <button onclick={() => (licence = null)}>{t("common.cancel")}</button>
-          </div>
+      <dialog class="panel consent" aria-labelledby="consent-title" {@attach modal} oncancel={(ev) => (ev.preventDefault(), (licence = null))}>
+        <h2 id="consent-title">{t("engines.network.title", { name: licence.name })}</h2>
+        <p>{t("engines.network.intro", { name: licence.name, size: licence.network.size })}</p>
+        <pre class="licence">{licence.network.licence}</pre>
+        <p class="dim">{t("engines.network.from", { url: licence.network.from })}</p>
+        <div class="actions">
+          <button class="primary" onclick={() => (act(api.engineNetworkDownload(licence.key)), (licence = null))}>{t("engines.network.agree", { size: licence.network.size })}</button>
+          <!-- Cancel has the focus, so Enter downloads nothing. -->
+          <!-- svelte-ignore a11y_autofocus -->
+          <button autofocus onclick={() => (licence = null)}>{t("common.cancel")}</button>
         </div>
-      </div>
+      </dialog>
     {/if}
 
     {#if opts}
-      <div class="veil" role="presentation" onclick={(ev) => ev.target === ev.currentTarget && (opts = null)} onkeydown={(ev) => ev.key === "Escape" && (opts = null)}>
-      <div class="panel consent options" role="dialog" aria-modal="true" aria-labelledby="options-title">
+      <dialog class="panel consent options" aria-labelledby="options-title" {@attach modal} oncancel={(ev) => (ev.preventDefault(), (opts = null))}>
         <h2 id="options-title">{t("engines.options_of", { name: opts.info.name })}</h2>
         {#each opts.info.options as o (o.name)}
           <div class="row">
@@ -211,8 +211,7 @@
           <button onclick={async () => opts && (opts.info = await api.engineResetOptions(opts.key))}>{t("engines.reset")}</button>
           <button onclick={() => (opts = null)}>{t("common.close")}</button>
         </div>
-      </div>
-      </div>
+      </dialog>
     {/if}
 
     <h2>{t("engines.add")}</h2>
@@ -291,23 +290,19 @@
   .error {
     color: var(--red);
   }
-  .veil {
-    position: fixed;
-    inset: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    background: rgb(0 0 0 / 0.35);
-  }
   .consent {
-    max-width: 40rem;
-    max-height: 100%;
+    color: var(--fg);
+    max-width: min(40rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
     overflow: auto;
-    display: flex;
     flex-direction: column;
     gap: 0.4rem;
+  }
+  .consent[open] {
+    display: flex;
+  }
+  .consent::backdrop {
+    background: rgb(0 0 0 / 0.35);
   }
   .licence {
     white-space: pre-wrap;

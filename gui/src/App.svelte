@@ -115,7 +115,7 @@
   }
 
   /** The wizard, tour cards or a dialog is open: they keep their own keys. */
-  const overlay = () => guide.wizard || guide.cards.length > 0 || !!document.querySelector("dialog[open], .veil");
+  const overlay = () => guide.wizard || guide.cards.length > 0 || !!document.querySelector("dialog[open]");
   /** Typing in a field (not a search) is input Back must not drop without asking. */
   const typed = (/** @type {Event} */ e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
