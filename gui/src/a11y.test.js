@@ -128,3 +128,57 @@ test("the resign and move choices on both Play pages are named groups that take 
     }
   }
 });
+
+test("a modal dialog keeps the focus while it is open, and gives it back when it goes", async () => {
+  const { modal } = await import("./choice.js");
+  /** @type {string[]} */
+  const log = [];
+  const body = {};
+  /** @type {any} */
+  const doc = { body, activeElement: null };
+  const opener = { isConnected: true, focus() { log.push("opener"); doc.activeElement = this; } };
+  doc.activeElement = opener;
+  globalThis.document = doc;
+  try {
+    /** @type {any} */
+    let onclick = null;
+    const box = { left: 100, right: 300, top: 100, bottom: 200 };
+    const d = {
+      showModal: () => log.push("modal"),
+      addEventListener: (/** @type {string} */ _, /** @type {any} */ f) => (onclick = f),
+      getBoundingClientRect: () => box,
+      dispatchEvent: (/** @type {Event} */ e) => log.push(e.type),
+    };
+    const gone = modal(/** @type {any} */ (d));
+    assert.deepEqual(log, ["modal"]);
+    onclick({ target: d, clientX: 150, clientY: 150 }); // on the dialog's own padding
+    onclick({ target: {}, clientX: 50, clientY: 50 }); // on something in it
+    assert.deepEqual(log, ["modal"], "a click in the dialog closes nothing");
+    onclick({ target: d, clientX: 50, clientY: 150 });
+    assert.deepEqual(log, ["modal", "cancel"], "a click beside it cancels");
+    log.length = 1;
+    doc.activeElement = body; // the dialog went with the focus in it
+    gone();
+    await settle();
+    assert.deepEqual(log, ["modal", "opener"], "back on the button that opened it");
+
+    log.length = 0;
+    doc.activeElement = opener;
+    const again = modal(/** @type {any} */ (d));
+    doc.activeElement = {}; // the user clicked elsewhere first
+    again();
+    await settle();
+    assert.deepEqual(log, ["modal"], "a focus the user moved stays where it is");
+  } finally {
+    // @ts-ignore
+    delete globalThis.document;
+  }
+});
+
+test("a modal is a <dialog> shown modal, not a div that leaves the keyboard on the page behind", () => {
+  // shortcut: the install wizard is still a div with aria-modal; it is an issue of its own.
+  for (const f of pages.filter((f) => f.endsWith(".svelte") && f !== "Wizard.svelte")) {
+    assert.ok(!/aria-modal="true"/.test(src(f)), `${f}: a div with aria-modal`);
+  }
+  assert.equal(src("Engines.svelte").match(/<dialog[^>]*\{@attach modal\}/g)?.length, 2, "Engines.svelte: both dialogs");
+});

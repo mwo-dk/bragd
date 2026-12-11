@@ -103,7 +103,7 @@
   }
   /** T throws, as on Play, when the button is there. */
   function onKey(/** @type {KeyboardEvent} */ e) {
-    if (playKey(e) !== "throw" || !throwMove || busy || guide.wizard || guide.cards.length || document.querySelector("dialog[open], .veil")) return;
+    if (playKey(e) !== "throw" || !throwMove || busy || guide.wizard || guide.cards.length || document.querySelector("dialog[open]")) return;
     e.preventDefault();
     playEntry("throw");
     api.keyUsed();

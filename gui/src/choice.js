@@ -20,3 +20,24 @@ export function choice(node, back) {
     },
   };
 }
+
+// A <dialog> shown modal for as long as it is in the page ({@attach modal}): the keyboard stays
+// in it, and Escape or a click beside it fires its `oncancel`. When it goes, the focus goes back
+// where it was.
+
+/** @param {HTMLDialogElement} d */
+export function modal(d) {
+  const back = /** @type {HTMLElement | null} */ (document.activeElement);
+  d.showModal();
+  // A click on the backdrop reaches the dialog itself, at a point outside its box.
+  d.addEventListener("click", (e) => {
+    const r = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.dispatchEvent(new Event("cancel"));
+  });
+  return () =>
+    setTimeout(() => {
+      const now = document.activeElement;
+      if (now && now !== document.body) return;
+      if (back?.isConnected) back.focus();
+    }, 0);
+}

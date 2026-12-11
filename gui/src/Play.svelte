@@ -359,7 +359,7 @@
   function onKey(/** @type {KeyboardEvent} */ e) {
     const action = playKey(e);
     // The wizard, tour cards or a dialog keep their own keys.
-    if (!action || guide.wizard || guide.cards.length || document.querySelector("dialog[open], .veil")) return;
+    if (!action || guide.wizard || guide.cards.length || document.querySelector("dialog[open]")) return;
     const run = /** @type {Record<string, (() => any) | false>} */ ({
       new: () => newGame(),
       undo: entries.length > 0 && undo,
