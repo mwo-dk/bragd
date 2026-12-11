@@ -49,8 +49,9 @@ impl Head {
 
     /// ECO code and opening name: the file's own, else by the moves, else by the code.
     pub fn opening(&self) -> (String, String) {
-        if self.format == super::Format::Pbn {
-            // A deal's contract stands where a game's opening does.
+        if matches!(self.format, super::Format::Pbn | super::Format::Backgammon) {
+            // A deal's contract stands where a game's opening does, and a backgammon game's
+            // match length in points (`0`: money play).
             return (String::new(), self.tag(OPENING).to_string());
         }
         if self.format != super::Format::Pgn {
@@ -92,6 +93,9 @@ pub const MAX_GAME: u32 = 16 << 20;
 /// comments start and end is looked at, to know where the next game starts. `keep`: each game's
 /// bytes kept in `Head::text` (PGN, PDN and xiangqi), its moves not looked at unless `full`.
 pub fn scan(r: impl BufRead, stop: &AtomicBool, format: super::Format, full: bool, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
+    if format == super::Format::Backgammon {
+        return scan_backgammon(r, keep, each);
+    }
     let mut r = Lexer::new(r);
     if matches!(format, super::Format::Kif | super::Format::Csa) {
         return scan_shogi(&mut r, stop, format, each);
@@ -246,6 +250,44 @@ fn moves(line: &str, head: &mut Head, in_brace: &mut bool, depth: &mut u32, full
         }
     }
     *in_brace = open;
+}
+
+/// The games of a backgammon match (`crate::backgammon`), read whole, up to `MAX_GAME` bytes:
+/// a game's players, its result, its actions, and the match length in the `Opening` tag.
+fn scan_backgammon(r: impl BufRead, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
+    let mut b = Vec::new();
+    r.take(MAX_GAME as u64).read_to_end(&mut b)?;
+    let t = text(&b);
+    let m = crate::backgammon::parse(&t);
+    // Offsets in the text read are bytes of the file: the same when it is UTF-8, else one
+    // byte a character (Windows-1252).
+    let utf8 = matches!(t, std::borrow::Cow::Borrowed(_));
+    let (mut char_at, mut chars) = (0, 0u64);
+    let mut byte = |i: usize| {
+        if utf8 {
+            return i as u64;
+        }
+        chars += t[char_at..i].chars().count() as u64;
+        char_at = i;
+        chars
+    };
+    for g in &m.games {
+        let (start, end) = (byte(g.offset), byte(g.offset + g.len));
+        let mut head = Head { offset: start, len: end - start, tags: Default::default(), plies: g.actions.len() as u32, sans: vec![], text: vec![], format: super::Format::Backgammon };
+        [head.tags[WHITE], head.tags[BLACK]] = g.players.clone();
+        head.tags[RESULT] = g.result().into();
+        head.tags[OPENING] = m.length.to_string();
+        for (i, names) in [(EVENT, &["Event"][..]), (SITE, &["Site"]), (DATE, &["EventDate", "Date"])] {
+            head.tags[i] = names.iter().find_map(|n| m.tag(n)).unwrap_or_default().to_string();
+        }
+        if keep {
+            head.text = b[start as usize..end as usize].to_vec();
+        }
+        if !each(&head) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// The deals of a PBN file (`crate::bridge`), read as they stream by: a deal ends at an empty

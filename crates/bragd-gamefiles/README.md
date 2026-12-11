@@ -13,6 +13,7 @@ games table and position index that make files of millions of games quick to lis
 | Bridge | PBN | `bridge` |
 | Senet | `.senet`, Bragd's own ([below](#senet-and-ur-files)) | `senet` |
 | Royal Game of Ur | `.ur`, Bragd's own ([below](#senet-and-ur-files)) | `ur` |
+| Backgammon | GNU Backgammon's match text (`.mat`) and SGF ([below](#backgammon-matches)) | `backgammon` |
 
 | For many games | Module |
 |---|---|
@@ -138,6 +139,75 @@ a 1 throws again, as does the 5 after it.
 
 White enters a piece two steps; Black enters one; White's 2-4 lands on a rosette and throws
 again. After Black's four, White throws nought, which moves nothing.
+
+## Backgammon matches
+
+`backgammon::parse` reads a match: GNU Backgammon's match text (`.mat`, as Jellyfish and other
+programs write it too), or an SGF file of backgammon games (`GM[6]`, as GNU Backgammon saves
+them; `backgammon::is_sgf` tells one from a Go file). An SGF text starts with `(`; anything else
+is read as match text. Each game is played by `rules-backgammon`, and `chess::scan` (with
+`Format::Backgammon`) lists a file's games.
+
+For each game it gives the players, the scores before it, the match length, whether it is the
+Crawford game, and its outcome (winner, how, and the points). For each action it gives who
+acted, what they did, the position after it (checkers on each point of each side, on the bar,
+borne off, and the side to move) and the cube (value, and its owner or centred):
+
+| Action | `.mat` | SGF |
+|---|---|---|
+| A roll and the turn played with it | `52: 13/11 13/8` | `W[52mkmh]` |
+| A roll that moves nothing | `66:` | `B[66]` |
+| A roll, then a resignation | `52:` with no move, then `Wins` | `RE[W+2R]` |
+| A double, a take, a drop | `Doubles => 2`, `Takes`, `Drops` | `W[double]`, `B[take]`, `B[drop]` |
+
+White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand player and `B`.
+
+### Match text
+
+```text
+; [Event "Winter cup"]
+
+ 3 point match
+
+ Game 1
+ Anna : 0                       Bram : 0
+  1) 31: 8/5 6/5                    42: 8/4 6/4
+  2)  Doubles => 2                  Drops
+      Wins 1 point
+```
+
+- `;` and `#` lines before the first game are comments; a `[Name "value"]` comment is a tag.
+  `[Variation]` other than `Backgammon` is refused with `Error::Unsupported`; `[Crawford "Off"]`
+  turns the Crawford rule off.
+- `N point match` gives the match length (0, or none, for money play).
+- Each game starts at a `Game N` line. The next line has the players and their scores.
+- Each numbered line has White's entry on the left and Black's on the right. An entry alone on a
+  line is told by its column: from column 20 on, it is Black's. Tabs stop every 8 columns.
+- Moves are in the mover's own point numbers, `25` or `bar` for the bar, `0` or `off` for borne
+  off, `*` for a hit. A checker's steps may be written as one (`24/13` for 6-5) and the same move
+  twice as `13/7(2)`: the reader plays the legal turn they name, taking the one that hits least
+  when they name several.
+- `Wins N points` must agree with how the game ended. When it has not ended, the other player
+  resigned: `N` is the cube times one, two or three.
+- The Crawford game is the first in which one player, not both, is a point from winning the
+  match. Its cube is out of play (`Cube::in_play`).
+
+### SGF
+
+As in [the SGF backgammon spec](https://www.red-bean.com/sgf/backgammon.html): points `a` (White's
+1-point, Black's 24-point) to `x`, `y` the bar and `z` borne off. A move is the dice, then each
+checker's from and to. `MI` gives the match length (`length`) and the scores (`ws`, `bs`); `PW`
+and `PB` the players; `RU` the Crawford game (`CrawfordGame`) or no cube (`NoCube`);
+`AE`, `AW`, `AB`, `PL`, `CV` and `CO` (or `CP`) a position and cube set up; `RE` the result,
+checked like `Wins`. Only each game's main line is read; `DI` (dice set without a move) is skipped.
+
+### What stops a game
+
+A word that is not what the format has there stops the game with `Error::Unreadable`; an action
+the rules refuse with `Error::Refused` and the rules' `PlayError`; a beaver, a variant
+(Nackgammon, Hypergammon) or another SGF game with `Error::Unsupported`; a result that is not
+the board's with `Error::Result`. At most `MAX_GAMES` (10,000) games of a match and
+`MAX_ACTIONS` (10,000) actions of a game are read.
 
 ## Versions
 

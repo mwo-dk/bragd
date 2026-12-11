@@ -219,10 +219,16 @@ impl Game {
     }
 
     pub fn from_position(position: Position) -> Game {
+        Game::with_cube(position, Cube::centred())
+    }
+
+    /// A game from `position` with the cube as it stands: a record set up part
+    /// way through, or the Crawford game's cube out of play.
+    pub fn with_cube(position: Position, cube: Cube) -> Game {
         Game {
             initial: position,
             position,
-            cube: Cube::centred(),
+            cube,
             entries: Vec::new(),
             outcome: None,
         }

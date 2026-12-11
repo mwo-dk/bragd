@@ -149,7 +149,8 @@ impl Turn {
     /// Reads backgammon's notation, including the shorthands real match files
     /// use: `8/5(2)` for the same play twice, and `13/7/5` for one checker
     /// moving twice. Both are expanded, so what comes back out is always the
-    /// long form.
+    /// long form. Match files' numbers for the bar and the tray, `25` and `0`,
+    /// are read as `bar` and `off`.
     pub fn parse(text: &str) -> Option<Turn> {
         let text = text.trim();
         if text == NO_PLAY {
@@ -191,6 +192,10 @@ fn parse_token(token: &str, plays: &mut Vec<Play>) -> Option<()> {
     for (position, step) in steps[1..].iter().enumerate() {
         let hit = step.ends_with('*');
         let to = parse_destination(step.strip_suffix('*').unwrap_or(step))?;
+        // Nothing stands in the tray to be hit.
+        if hit && to == Destination::Off {
+            return None;
+        }
         // A checker on the bar re-enters the board. It cannot go from the bar
         // to the tray without ever standing on a point.
         if from == Origin::Bar && to == Destination::Off {
@@ -212,14 +217,14 @@ fn parse_token(token: &str, plays: &mut Vec<Play>) -> Option<()> {
 }
 
 fn parse_origin(text: &str) -> Option<Origin> {
-    if text == "bar" {
+    if text == "bar" || text == "25" {
         return Some(Origin::Bar);
     }
     Some(Origin::Point(parse_number(text)?))
 }
 
 fn parse_destination(text: &str) -> Option<Destination> {
-    if text == "off" {
+    if text == "off" || text == "0" {
         return Some(Destination::Off);
     }
     Some(Destination::Point(parse_number(text)?))
@@ -326,8 +331,8 @@ mod tests {
     #[test]
     fn nonsense_does_not_parse() {
         assert_eq!(Turn::parse("13"), None, "a play needs two ends");
-        assert_eq!(Turn::parse("25/20"), None, "there is no 25-point");
-        assert_eq!(Turn::parse("0/off"), None, "nor a 0-point");
+        assert_eq!(Turn::parse("26/20"), None, "there is no 26-point");
+        assert_eq!(Turn::parse("0/off"), None, "nothing leaves the tray");
         assert_eq!(Turn::parse("6/off/2"), None, "nothing continues from off");
         assert_eq!(Turn::parse("bar/off"), None, "the bar is not the tray");
         assert_eq!(Turn::parse("8/5(0)"), None);

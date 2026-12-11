@@ -7,7 +7,7 @@ rust-version = "1.94"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-description = "Readers for board-game files (PGN, SCID, ChessBase, Polyglot books, SGF, KIF and CSA, xiangqi DhtmlXQ, PDN, bridge PBN, Senet and the Royal Game of Ur), a games table and a position index with its opening tree. Each reads from any Read + Seek source."
+description = "Readers for board-game files (PGN, SCID, ChessBase, Polyglot books, SGF, KIF and CSA, xiangqi DhtmlXQ, PDN, bridge PBN, Senet and the Royal Game of Ur, backgammon .mat and SGF), a games table and a position index with its opening tree. Each reads from any Read + Seek source."
 keywords = ["chess", "pgn", "sgf", "shogi", "xiangqi"]
 categories = ["parser-implementations", "games"]
 publish = true
@@ -25,6 +25,8 @@ rules-chess = { path = "../rules-chess", version = "0.1.1" }
 # Draughts boards for reading games: PDN FEN, captures with a search budget, and moves played
 # as the file writes them.
 rules-draughts = { path = "../rules-draughts", version = "0.1.0" }
+# Backgammon matches (`.mat`, SGF): dice, turns and the cube played as the file writes them.
+rules-backgammon = { path = "../rules-backgammon", version = "0.1.0" }
 # A Go game record's board, any size SGF allows, with stones played as written and captured.
 rules-go = { path = "../rules-go", version = "0.1.0" }
 # Senet games (`.senet`): throws and moves played as the file writes them.

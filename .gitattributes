@@ -3,3 +3,4 @@ tests/fixtures/** -text
 # Game files read and written back byte for byte by bragd-gamefiles' tests.
 crates/bragd-gamefiles/src/senet-test/** -text
 crates/bragd-gamefiles/src/ur-test/** -text
+crates/bragd-gamefiles/src/backgammon-test/** -text
