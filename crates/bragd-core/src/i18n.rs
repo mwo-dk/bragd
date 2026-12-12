@@ -642,7 +642,12 @@ pub fn this_modifier() -> (&'static str, &'static str) {
 /// The text for `key` in the current language, `{name}` placeholders filled from `args`. A
 /// missing key shows as the key itself, so it is easy to spot.
 pub fn tr(key: &str, args: &[(&str, &str)]) -> String {
-    match lookup(language(), key) {
+    tr_lang(language(), key, args)
+}
+
+/// [`tr`] in the language `code`.
+fn tr_lang(code: &str, key: &str, args: &[(&str, &str)]) -> String {
+    match lookup(code, key) {
         Some(serde_json::Value::String(s)) => fill(s, args),
         Some(serde_json::Value::Object(o)) => o
             .get("other")
@@ -653,14 +658,23 @@ pub fn tr(key: &str, args: &[(&str, &str)]) -> String {
 }
 
 /// The move list in words where the record stores a token: Go's proposal `dead:c3,e5` reads
-/// as the dead stones it names. The record keeps its own entries in `history`.
+/// as the dead stones it names, `pass` as *Pass*. The record keeps its own entries in `history`.
 pub fn move_words(state: &mut bragd_games::State) {
+    move_words_in(language(), state);
+}
+
+/// [`move_words`] in the language `code`. An entry off the board reads as its button's text,
+/// or as its own `move.list.*` text where the button gives an order (*Accept the score*).
+pub fn move_words_in(code: &str, state: &mut bragd_games::State) {
     for w in &mut state.written {
         if let Some(stones) = w.strip_prefix("dead:") {
             *w = match stones {
-                "" => tr("move.list.none_dead", &[]),
-                _ => tr("move.list.dead", &[("stones", &stones.replace(',', ", "))]),
+                "" => tr_lang(code, "move.list.none_dead", &[]),
+                _ => tr_lang(code, "move.list.dead", &[("stones", &stones.replace(',', ", "))]),
             };
+        } else if let Some((.., key)) = bragd_games::OFF_BOARD.iter().find(|(n, ..)| n == w) {
+            let own = key.replacen("move.", "move.list.", 1);
+            *w = tr_lang(code, if lookup(code, &own).is_some() { &own } else { key }, &[]);
         }
     }
 }
@@ -786,6 +800,28 @@ macro_rules! tn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every move played off the board reads as words in the move list, in every language,
+    /// while the record keeps its tokens. Danish Go players say *sten*, not *brikker*.
+    #[test]
+    fn i18n_the_move_list_writes_moves_off_the_board_in_words() {
+        let played = ["e5", "c3", "pass", "pass", "dead:c3"].map(String::from);
+        let go = bragd_games::replay("go-9", None, &played).unwrap();
+        for lang in LANGUAGES.iter().map(|l| l.code) {
+            for (token, ..) in bragd_games::OFF_BOARD {
+                let mut st = go.clone();
+                st.written = vec![token.to_string()];
+                move_words_in(lang, &mut st);
+                let word = &st.written[0];
+                assert!(word != token && !word.starts_with("move."), "{lang}: {token} reads {word}");
+                assert_eq!(st.history, go.history, "the record keeps its own entries");
+            }
+        }
+        let mut da = go.clone();
+        move_words_in("da", &mut da);
+        assert_eq!(da.written[2], "Pas");
+        assert!(da.written[4].contains("sten") && !da.written[4].contains("brikker"), "{}", da.written[4]);
+    }
 
     #[test]
     fn i18n_a_cyrillic_system_without_its_own_catalogue_reads_ukrainian() {
