@@ -52,7 +52,7 @@ Board colours: [Board themes](../look/board-themes.md).
 
 #### Why do two passes not end the Game?
 
-Under Go's rules the players must agree which stones are dead before the score counts. Two passes start that step. The record keeps the proposal and the agreement, so the Game replays to the same result.
+Under Go's rules the players must agree which stones are dead before the score counts. Two passes start that step. The record keeps the proposal and the agreement, so the Game replays to the same result. A proposal is written in one order, whichever order the stones were clicked in, so the same Game is never stored twice.
 
 #### What if we cannot agree?
 

@@ -10,9 +10,10 @@
   import Board from "./Board.svelte";
   import BackgammonBoard from "./BackgammonBoard.svelte";
   import Call from "./Call.svelte";
-  import { movesOf, movesTo, plainMoves } from "./board.js";
+  import { drag, holding, movesOf, movesTo, plainMoves, select, tap } from "./board.js";
+  import Tray from "./Tray.svelte";
   import { fresh } from "./online.js";
-  import { guide, actionRan } from "./guide.svelte.js";
+  import { guide, actionRan, overlaid } from "./guide.svelte.js";
   import { playKey } from "./keys.js";
   import { choice } from "./choice.js";
 
@@ -111,7 +112,7 @@
   }
   /** T throws, as on Play, when the button is there. */
   function onKey(/** @type {KeyboardEvent} */ e) {
-    if (playKey(e) !== "throw" || !throwMove || busy || guide.wizard || guide.cards.length || document.querySelector("dialog[open]")) return;
+    if (playKey(e) !== "throw" || !throwMove || busy || overlaid()) return;
     e.preventDefault();
     playEntry("throw");
     api.keyUsed();
@@ -124,29 +125,18 @@
   }
   function cell(/** @type {string} */ square) {
     if (!mine) return;
-    const here = movesTo(st, sel, square);
-    if (sel && here.length) return pick(here);
-    // A placement (go): a move with no start.
-    const placed = st.moves.filter((/** @type {any} */ m) => !m.from && !m.drop && m.to === square);
-    if (placed.length) return pick(placed);
-    sel = movesOf(st, { from: square }).length ? { from: square } : null;
+    const r = tap(st, sel, square);
+    if (r.moves) pick(r.moves);
+    else sel = r.sel;
   }
   /** A piece in hand (shogi): chosen to drop. */
-  function hand(/** @type {any} */ piece) {
-    if (mine && st.moves.some((/** @type {any} */ m) => m.drop === piece.sprite && !m.from)) sel = { drop: piece.sprite };
+  function hand(/** @type {any} */ h, /** @type {any} */ piece) {
+    if (mine) sel = holding(st, sel, h, piece);
   }
-  const hands = (/** @type {number} */ seat) => st?.board.hands.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
   function press(/** @type {string} */ square, /** @type {PointerEvent} */ e) {
     if (!mine || !movesOf(st, { from: square }).length) return;
-    sel = { from: square };
-    const up = (/** @type {PointerEvent} */ u) => {
-      window.removeEventListener("pointerup", up);
-      const el = document.elementFromPoint(u.clientX, u.clientY);
-      const to = el instanceof Element ? el.getAttribute("data-square") : null;
-      if (to && to !== square) pick(movesTo(st, sel, to));
-    };
-    window.addEventListener("pointerup", up);
-    e.preventDefault();
+    sel = select(st, sel, square);
+    drag(square, e, (to) => pick(movesTo(st, sel, to)));
   }
 
   const variantName = (/** @type {any} */ c) => (c.variant ? t(`variant.${c.variant}`) : c.variantName);
@@ -166,18 +156,7 @@
 </script>
 
 {#snippet tray(/** @type {number} */ seat)}
-  {#if hands(seat).length}
-    <div class="tray">
-      {#each hands(seat) as h}
-        {#each h.pieces as p}
-          <button class="hand" class:current={sel?.drop === p.sprite} disabled={!p.count || !mine || seat !== game.seat} onclick={() => hand(p)} aria-label={t("play.in_hand", { piece: t(`piece.${p.sprite}`), count: p.count })}>
-            <svg viewBox="0 0 1 1"><use href="#{p.sprite}" width="1" height="1" /></svg>
-            <span>{p.count}</span>
-          </button>
-        {/each}
-      {/each}
-    </div>
-  {/if}
+  <Tray state={st} {seat} {sel} onhand={hand} locked={!mine || seat !== game.seat} />
 {/snippet}
 
 <svelte:window onkeydown={onKey} bind:innerWidth />
@@ -553,24 +532,6 @@
     justify-content: space-between;
     align-items: center;
     font-weight: 600;
-  }
-  .tray {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-  .hand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 0.1rem 0.35rem;
-  }
-  .hand svg {
-    width: 1.7rem;
-    height: 1.7rem;
-  }
-  .hand.current {
-    outline: 2px solid var(--board-highlight);
   }
   .clock {
     font-variant-numeric: tabular-nums;

@@ -13,7 +13,7 @@
   import Wizard from "./Wizard.svelte";
   import Notices from "./Notices.svelte";
   import Confirm from "./Confirm.svelte";
-  import { guide } from "./guide.svelte.js";
+  import { guide, overlaid } from "./guide.svelte.js";
   import { here, go as visit, replace, back } from "./nav.svelte.js";
   import { wantsBack } from "./back.js";
   import Databases from "./Databases.svelte";
@@ -115,7 +115,6 @@
   }
 
   /** The wizard, tour cards or a dialog is open: they keep their own keys. */
-  const overlay = () => guide.wizard || guide.cards.length > 0 || !!document.querySelector("dialog[open]");
   /** Typing in a field (not a search) is input Back must not drop without asking. */
   const typed = (/** @type {Event} */ e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
@@ -131,9 +130,9 @@
   onkeydown={(e) => {
     active();
     if (e.key === "F1") e.preventDefault(), page.kind !== "help" && go({ kind: "help" });
-    else if (wantsBack(e, page.kind, overlay()) && here.back) e.preventDefault(), back();
+    else if (wantsBack(e, page.kind, overlaid()) && here.back) e.preventDefault(), back();
   }}
-  onmouseup={(e) => wantsBack(e, page.kind, overlay()) && here.back && (e.preventDefault(), back())}
+  onmouseup={(e) => wantsBack(e, page.kind, overlaid()) && here.back && (e.preventDefault(), back())}
   onpointerdown={active}
 />
 

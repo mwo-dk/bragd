@@ -13,9 +13,8 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::helper_link::what;
+use crate::Res;
 use crate::knowledge::Knowledge;
-
-type Res<T> = Result<T, String>;
 
 /// Settings → Peers: the Helper's view, with the shared queue and each Peer's work in words.
 #[derive(Serialize)]

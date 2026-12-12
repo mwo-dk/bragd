@@ -4,7 +4,7 @@
   // shows it and passes the choices back.
   import { untrack } from "svelte";
   import * as api from "./api.js";
-  import { t, num, i18n } from "./i18n.svelte.js";
+  import { t, num, when } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import { here as place, set, replace } from "./nav.svelte.js";
   import Tournaments from "./Tournaments.svelte";
@@ -85,15 +85,7 @@
   /** Records the Club now open (or none) as a step Back returns from. */
   const remember = (/** @type {any} */ v) => set({ club: v?.path ?? "" });
 
-  async function run(/** @type {() => Promise<any>} */ f) {
-    try {
-      const v = await f();
-      error = "";
-      return v;
-    } catch (e) {
-      error = String(e);
-    }
-  }
+  const run = (/** @type {() => Promise<any>} */ f) => api.attempt(f, (e) => (error = e));
   const change = (/** @type {() => Promise<any>} */ f) => run(f).then((v) => v && show(v));
   /** The audit log comes a page at a time, newest first. */
   async function older() {
@@ -101,7 +93,6 @@
     if (more) club.log = [...club.log, ...more];
   }
 
-  const when = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
   const rating = (/** @type {any} */ m) =>
     club.system === "glicko2" ? t("clubs.rating_rd", { rating: num(Math.round(m.rating.rating)), rd: num(Math.round(m.rating.deviation)) }) : num(Math.round(m.rating.rating));
 

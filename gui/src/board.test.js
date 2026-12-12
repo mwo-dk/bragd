@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { place, sideways, movesOf, movesTo, plainMoves, point, gates, groups, nextCell, wide } from "./board.js";
+import { place, sideways, movesOf, movesTo, plainMoves, point, gates, groups, nextCell, wide, tap, holding } from "./board.js";
 
 test("a move's number keeps the moves after it on its line", () => {
   assert.deepEqual(groups(["1.", "", "2.", ""]), [[0, 1], [2, 3]]);
@@ -114,4 +114,34 @@ test("a long, low track has the whole width on a wide window, with the panel und
   assert.equal(wide({ id: "ur" }, ur, 760), false, "a narrow window stacks everything already");
   assert.equal(wide({ id: "backgammon" }, { files: 26, ranks: 2 }, 1100), false);
   assert.equal(wide({ id: "chess" }, { files: 8, ranks: 8 }, 1100), false);
+});
+
+test("a tap on the board plays a move, places a stone, or picks a piece up (#502)", () => {
+  const H = "seirawan-wH";
+  const state = {
+    moves: [
+      { wire: "g1f3", from: "g1", to: "f3", drop: null },
+      { wire: "g1f3h", from: "g1", to: "f3", drop: H },
+      { wire: "P*e5", from: null, to: "e5", drop: "shogi-bP" },
+      { wire: "d4", from: null, to: "d4", drop: null },
+    ],
+  };
+  assert.deepEqual(tap(state, { from: "g1" }, "f3").moves?.map((m) => m.wire), ["g1f3", "g1f3h"]);
+  assert.deepEqual(tap(state, null, "d4").moves?.map((m) => m.wire), ["d4"], "a placement needs no selection");
+  assert.deepEqual(tap(state, null, "g1"), { sel: { from: "g1" } });
+  assert.deepEqual(tap(state, { gate: H }, "g1"), { sel: { from: "g1", gate: H } }, "the gate chosen first is kept");
+  assert.deepEqual(tap(state, { from: "g1" }, "e5"), { sel: null }, "an empty square lets go");
+});
+
+test("a piece in the tray is dropped, gated or brought in from waiting (#502)", () => {
+  const H = "seirawan-wH";
+  const drops = { moves: [{ wire: "P*e5", from: null, to: "e5", drop: "shogi-bP" }] };
+  assert.deepEqual(holding(drops, null, { seat: 0 }, { sprite: "shogi-bP" }), { drop: "shogi-bP" });
+  const gating = { moves: [{ wire: "g1f3h", from: "g1", to: "f3", drop: H }] };
+  assert.deepEqual(holding(gating, { from: "g1" }, { seat: 0 }, { sprite: H }), { from: "g1", gate: H });
+  assert.deepEqual(holding(gating, { from: "g1", gate: H }, { seat: 0 }, { sprite: H }), { from: "g1" }, "chosen again: no gate");
+  assert.deepEqual(holding(gating, null, { seat: 0 }, { sprite: H }), { gate: H });
+  const waiting = { toMove: { index: 1 }, moves: [{ wire: "w-a1", from: "waiting", to: "a1" }] };
+  assert.deepEqual(holding(waiting, null, { seat: 1 }, { sprite: "ur-b" }), { from: "waiting" });
+  assert.equal(holding(waiting, null, { seat: 0 }, { sprite: "ur-w" }), null, "not the side to move");
 });

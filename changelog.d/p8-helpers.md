@@ -1,0 +1,1 @@
+| **A Go Game's dead stones are saved in one order.** The stones marked dead are written the same way whichever order you clicked them in, so the same Game is not stored twice in a Library. | [Go](play/go.md#why-do-two-passes-not-end-the-game) |

@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use bragd_clubs::club::{self, Club};
+use bragd_clubs::club;
 use bragd_clubs::export;
 use bragd_clubs::tiebreak::Tiebreak;
 use bragd_clubs::tournament::{self, Handicap, Outcome, Player, Status, TeamScore, Tournament, Warning};
@@ -12,10 +12,8 @@ use bragd_core::t;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use crate::clubs::Held;
-use crate::{Ctx, files};
-
-type Res<T> = Result<T, String>;
+use crate::clubs::{Held, on};
+use crate::{Ctx, Res, files};
 
 /// A tiebreak as the page lists it.
 #[derive(Serialize)]
@@ -138,13 +136,6 @@ fn view(id: i64, t: Tournament) -> View {
         },
         tournament: t,
     }
-}
-
-/// Runs `f` on the open Club.
-fn on<R>(held: &Held, f: impl FnOnce(&mut Club) -> club::Result<R>) -> Res<R> {
-    let mut g = crate::lock(&held.0);
-    let c = g.as_mut().ok_or_else(|| t!("clubs.none_open"))?;
-    f(c).map_err(|e| e.to_string())
 }
 
 /// Changes Tournament `id` as `by`, then gives its view.
@@ -301,8 +292,7 @@ pub fn tournament_rate(by: i64, id: i64, held: State<'_, Held>) -> Res<club::Vie
 
 /// The file name a Tournament's exports are offered under.
 fn file_name(t: &Tournament, ext: &str) -> String {
-    let stem: String = t.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' }).collect();
-    format!("{}.{ext}", stem.trim())
+    format!("{}.{ext}", files::stem(&t.name))
 }
 
 /// Saves an export: `trf`, `pgn`, `html` (standings and crosstable, to publish) or the

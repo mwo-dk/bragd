@@ -116,6 +116,9 @@ struct Choice {
     group: String,
 }
 
+/// What a command gives the page: its answer, or the refusal it shows.
+pub type Res<T> = Result<T, String>;
+
 /// A mutex's guard, even after a thread panicked holding it: the data is still whole.
 pub fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -330,6 +333,12 @@ fn game_play(variant: String, initial: Option<String>, entries: Vec<String>, ent
     bragd_games::apply(&variant, initial.as_deref(), &entries, &entry)
 }
 
+/// Go: the entry proposing `stones` as dead, as picked on the board while the score is counted.
+#[tauri::command]
+fn game_dead(stones: Vec<String>) -> Result<String, GameError> {
+    bragd_games::dead_stones(&stones)
+}
+
 #[derive(Serialize)]
 struct Thrown {
     /// Who moves first, which backgammon's opening throw decides; else the `initial` passed in.
@@ -424,6 +433,7 @@ fn main() {
             families_only,
             game_replay,
             game_play,
+            game_dead,
             game_throw,
             game_step,
             rules_page,

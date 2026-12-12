@@ -16,6 +16,9 @@ export const guide = $state({
   live: false,
 });
 
+/** The wizard, tour cards or a dialog is open over the page: they keep their own keys. */
+export const overlaid = () => guide.wizard || guide.cards.length > 0 || !!document.querySelector("dialog[open]");
+
 /**
  * An action of Play ran, by its key or from its button. Rust counts it and, once the button alone
  * ran it three times, hands back a hint naming the key; it shows where no notice waits.

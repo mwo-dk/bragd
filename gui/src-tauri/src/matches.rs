@@ -16,9 +16,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::knowledge::Knowledge;
-use crate::{Ctx, databases, engines, files, helper_link};
-
-type Res<T> = Result<T, String>;
+use crate::{Ctx, Res, databases, engines, files, helper_link};
 
 /// An engine as the form offers it.
 #[derive(Serialize)]

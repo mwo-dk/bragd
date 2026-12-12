@@ -113,8 +113,10 @@ pub struct LegalMove {
 pub enum MoveKind {
     /// On the board: it has a square.
     Board,
-    /// A button of its own: Pass, Throw, Double, Take, Drop, Accept, Resume.
+    /// A button of its own: Pass, Throw, Take, Drop, Accept, Resume.
     Plain,
+    /// An offer to the opponent: backgammon's Double. Analyse has no one to offer it to.
+    Offer,
     /// Giving the Game up, at any of backgammon's grades.
     Resign,
     /// Go's dead stones, picked on the board while the score is counted.
@@ -125,7 +127,7 @@ pub enum MoveKind {
 pub const OFF_BOARD: [(&str, MoveKind, &str); 11] = [
     ("pass", MoveKind::Plain, "move.pass"),
     ("throw", MoveKind::Plain, "move.throw"),
-    ("double", MoveKind::Plain, "move.double"),
+    ("double", MoveKind::Offer, "move.double"),
     ("take", MoveKind::Plain, "move.take"),
     ("drop", MoveKind::Plain, "move.drop"),
     ("accept", MoveKind::Plain, "move.accept"),
@@ -487,6 +489,12 @@ pub fn apply<S: AsRef<str>>(
     replay(key, initial, &all)
 }
 
+/// Go: the entry that proposes `stones` as dead while the score is counted, in the one spelling a
+/// record keeps.
+pub fn dead_stones<S: AsRef<str>>(stones: &[S]) -> Result<String, GameError> {
+    go::dead_stones(stones)
+}
+
 /// Full-move numbers for `n` entries, the first of them ply `first` of the Game (0 is the
 /// first Side's first move, 1 the second Side's reply, 2 the first Side's second move …).
 pub(crate) fn full_moves(first: u32, n: usize) -> Vec<String> {
@@ -647,6 +655,8 @@ mod move_kinds {
         assert_eq!((&resign["kind"], &resign["key"]), (&"resign".into(), &"move.resign_gammon".into()));
         let pass = json(&LegalMove::plain("pass".into()));
         assert_eq!((&pass["kind"], &pass["key"]), (&"plain".into(), &"move.pass".into()));
+        let double = json(&LegalMove::plain("double".into()));
+        assert_eq!((&double["kind"], &double["key"]), (&"offer".into(), &"move.double".into()));
         let dead = json(&LegalMove::plain("dead:".into()));
         assert_eq!((&dead["kind"], &dead["key"]), (&"score".into(), &"move.dead".into()));
         let state = replay::<&str>("chess", None, &[]).unwrap();

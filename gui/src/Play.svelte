@@ -6,7 +6,8 @@
   import * as api from "./api.js";
   import { t } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
-  import { gates, groups, movesOf, movesTo, plainMoves, sideways as onSide, wide } from "./board.js";
+  import { drag, groups, handsOf, holding, movesOf, movesTo, plainMoves, select, sideways as onSide, tap, wide } from "./board.js";
+  import Tray from "./Tray.svelte";
   import { playKey } from "./keys.js";
   import Board from "./Board.svelte";
   import UrDice from "./UrDice.svelte";
@@ -14,7 +15,7 @@
   import Analysis from "./Analysis.svelte";
   import Known from "./Known.svelte";
   import { current, handed } from "./current.svelte.js";
-  import { guide, actionRan } from "./guide.svelte.js";
+  import { guide, actionRan, overlaid } from "./guide.svelte.js";
   import { choice } from "./choice.js";
 
   /** @type {{ family: any, mode?: "play" | "analyse", go: (page: any) => void }} */
@@ -187,7 +188,7 @@
       const b = m.to === "home" ? path.length - 1 : on(m.to);
       const ends = [cellAt(m.from), cellAt(m.to)].filter(Boolean).map((/** @type {any} */ c) => [c.x, c.y]);
       const pts = a >= 0 && b >= a ? path.slice(a, b + 1) : ends;
-      const sprite = st.board.pieces.find((/** @type {any} */ p) => p.square === m.from)?.sprite ?? hands(st.toMove.index)[0]?.pieces[0]?.sprite;
+      const sprite = st.board.pieces.find((/** @type {any} */ p) => p.square === m.from)?.sprite ?? handsOf(st, st.toMove.index)[0]?.pieces[0]?.sprite;
       if (sprite && pts.length) {
         glide = { sprite, from: m.from, pts, p: 0 };
         const ms = 120 * Math.max(pts.length - 1, 1) + 120;
@@ -294,53 +295,24 @@
         dead = dead.includes(square) ? dead.filter((d) => d !== square) : [...dead, square];
       return;
     }
-    const here = movesTo(st, sel, square);
-    if (sel && here.length) return pick(here);
-    // A placement (Go): a move with no start.
-    const placed = st.moves.filter((/** @type {any} */ m) => !m.from && !m.drop && m.to === square);
-    if (placed.length) return pick(placed);
-    sel = select(square);
-  }
-
-  /** The selection of the piece on `square`, keeping a gate chosen from the tray when it can gate. */
-  function select(/** @type {string} */ square) {
-    const gated = sel?.gate ? { from: square, gate: sel.gate } : null;
-    if (gated && movesOf(st, gated).length) return gated;
-    return movesOf(st, { from: square }).length ? { from: square } : null;
+    const r = tap(st, sel, square);
+    if (r.moves) pick(r.moves);
+    else sel = r.sel;
   }
 
   /** Dragging: press on a piece selects it, letting go over a target plays there. */
   function press(/** @type {string} */ square, /** @type {PointerEvent} */ e) {
     if (!st || scoring || !movesOf(st, { from: square }).length) return;
-    sel = select(square);
-    const up = (/** @type {PointerEvent} */ u) => {
-      window.removeEventListener("pointerup", up);
-      const el = document.elementFromPoint(u.clientX, u.clientY);
-      const to = el instanceof Element ? el.getAttribute("data-square") : null;
-      if (to && to !== square) {
-        const here = movesTo(st, sel, to);
-        if (here.length) pick(here);
-      }
-    };
-    window.addEventListener("pointerup", up);
-    e.preventDefault();
+    sel = select(st, sel, square);
+    drag(square, e, (to) => pick(movesTo(st, sel, to)));
   }
 
   function hand(/** @type {any} */ h, /** @type {any} */ piece) {
-    if (!st || st.awaiting !== "move") return;
-    if (st.moves.some((/** @type {any} */ m) => m.drop === piece.sprite && !m.from)) sel = { drop: piece.sprite };
-    // Seirawan: the piece to gate, chosen before or after the piece that leaves its square.
-    else if (gates(st, piece.sprite)) {
-      const gate = sel?.gate === piece.sprite ? null : piece.sprite;
-      const from = sel?.from;
-      if (!gate) sel = from ? { from } : null;
-      else sel = from && movesOf(st, { from, gate }).length ? { from, gate } : { gate };
-    }
-    else if (h.seat === st.toMove?.index && st.moves.some((/** @type {any} */ m) => m.from === "waiting")) sel = { from: "waiting" };
+    if (st?.awaiting === "move") sel = holding(st, sel, h, piece);
   }
 
   // Analyse has no opponent to double or resign to.
-  const offered = (/** @type {any} */ m) => m.wire === "double" || m.kind === "resign";
+  const offered = (/** @type {any} */ m) => m.kind === "offer" || m.kind === "resign";
   let resigning = $state(false);
   /** @type {HTMLButtonElement | undefined} */
   let resignButton = $state();
@@ -348,8 +320,6 @@
   const resigns = $derived(
     !analyse && opponent === "engine" && st && st.toMove?.index !== engineSeat ? plainMoves(st).filter((/** @type {any} */ m) => m.kind === "resign") : [],
   );
-  const hands = (/** @type {number} */ seat) => st?.board.hands.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
-  const offs = (/** @type {number} */ seat) => st?.board.off.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
   const homeTarget = $derived(targets.find((x) => x === "home" || x === "off"));
   const pass = $derived(st ? plainMoves(st).find((/** @type {any} */ m) => m.notation === "pass") : null);
 
@@ -357,7 +327,7 @@
   function onKey(/** @type {KeyboardEvent} */ e) {
     const action = playKey(e);
     // The wizard, tour cards or a dialog keep their own keys.
-    if (!action || guide.wizard || guide.cards.length || document.querySelector("dialog[open]")) return;
+    if (!action || overlaid()) return;
     const run = /** @type {Record<string, (() => any) | false>} */ ({
       new: () => newGame(),
       undo: entries.length > 0 && undo,
@@ -408,41 +378,16 @@
     <div class="game" class:long bind:clientHeight={gameH}>
       <div class="board-side" style:max-width={fit}>
         {#snippet tray(/** @type {number} */ seat)}
-          {#if hands(seat).length || offs(seat).length}
-            <div class="tray" bind:offsetHeight={trayH[seat]}>
-              {#each hands(seat) as h}
-                {#each h.pieces as p}
-                  <button
-                    class="hand"
-                    class:current={sel?.drop === p.sprite || sel?.gate === p.sprite || (sel?.from === "waiting" && h.seat === st.toMove?.index)}
-                    disabled={!p.count}
-                    onclick={() => hand(h, p)}
-                    aria-label={t("play.in_hand", { piece: t(`piece.${p.sprite}`), count: p.count })}
-                  >
-                    <svg viewBox="0 0 1 1"><use href="#{p.sprite}" width="1" height="1" /></svg>
-                    <span>{p.count}</span>
-                  </button>
-                {/each}
-              {/each}
-              {#if family.id !== "backgammon"}
-                {#each offs(seat) as h}
-                  {#each h.pieces as p}
-                    <button
-                      class="hand off"
-                      class:target={homeTarget && h.seat === st.toMove?.index}
-                      onclick={() => homeTarget && pick(movesTo(st, sel, homeTarget))}
-                      title={t("play.off")}
-                    >
-                      <svg viewBox="0 0 1 1"><use href="#{p.sprite}" width="1" height="1" /></svg>
-                      <span>{t("play.off")}: {p.count}</span>
-                    </button>
-                  {/each}
-                {/each}
-              {/if}
-            </div>
-          {/if}
+          <Tray
+            state={st}
+            {seat}
+            {sel}
+            onhand={hand}
+            onoff={family.id !== "backgammon" ? () => homeTarget && pick(movesTo(st, sel, homeTarget)) : null}
+            target={!!homeTarget && seat === st.toMove?.index}
+            bind:height={trayH[seat]}
+          />
         {/snippet}
-
         {@render tray(flipped ? 0 : 1)}
         <div class="board-wrap" style:max-width={sideways ? `${(70 * (st.board.ranks + 0.16)) / (st.board.files + 0.16)}vh` : null} style:margin-inline={sideways ? "auto" : null}>
           {#if family.id === "backgammon"}
@@ -489,7 +434,7 @@
           {/if}
           {#each plainMoves(st).filter((/** @type {any} */ m) => m.kind !== "resign" && (!analyse || !offered(m))) as m}
             {#if m.kind === "score"}
-              <button onclick={() => playEntry("dead:" + dead.join(","))}>{t("move.dead")}</button>
+              <button onclick={() => api.gameDead(dead).then(playEntry, (e) => (error = String(e)))}>{t("move.dead")}</button>
             {:else if m === pass}
               <button onclick={() => (playEntry(m.wire), actionRan("pass", false))} aria-keyshortcuts="P">{t(m.key)} <kbd>P</kbd></button>
             {:else}
@@ -631,26 +576,6 @@
       width: 100%;
       max-width: 100%;
     }
-  }
-  .tray {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    min-height: 2rem;
-  }
-  .hand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 0.1rem 0.35rem;
-  }
-  .hand svg {
-    width: 1.7rem;
-    height: 1.7rem;
-  }
-  .hand.current,
-  .hand.target {
-    outline: 2px solid var(--board-highlight);
   }
   .banner {
     position: absolute;
