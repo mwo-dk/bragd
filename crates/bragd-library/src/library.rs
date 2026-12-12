@@ -904,6 +904,15 @@ impl Library {
         Ok(Stored { id, family, variant, start, moves: moves.split_whitespace().map(String::from).collect(), result, headers: self.headers(id)?, notes: self.notes(id)? })
     }
 
+    /// A Game as a list of Games shows it, in one query: what `sides_of`, `headers` and
+    /// `stored` give, without its moves or Notes.
+    pub fn listed(&self, id: i64) -> Result<Listed> {
+        let (white, black, headers, result, moves) = self.conn.query_row("SELECT white, black, headers, result, moves FROM games WHERE id = ?", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get::<_, String>(4)?))
+        })?;
+        Ok(Listed { white, black, headers: serde_json::from_str(&headers).unwrap_or_default(), result, plies: moves.split_whitespace().count() })
+    }
+
     /// A Game's Comments and NAGs: those of the Source ranked first (`priority`, then the order
     /// they came) that has any. A Duplicate's Notes are never mixed from several Sources.
     pub fn notes(&self, id: i64) -> Result<Vec<Note>> {
@@ -912,6 +921,16 @@ impl Library {
         let rank = |s: &str| self.priority.iter().position(|p| p.eq_ignore_ascii_case(s.trim())).unwrap_or(self.priority.len());
         Ok(rows.iter().min_by_key(|(s, _)| rank(s)).and_then(|(_, n)| serde_json::from_str(n).ok()).unwrap_or_default())
     }
+}
+
+/// A Game as a list of Games shows it (`Library::listed`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Listed {
+    pub white: String,
+    pub black: String,
+    pub headers: Map<String, Value>,
+    pub result: String,
+    pub plies: usize,
 }
 
 /// A Game as a Library keeps it (`Library::stored`).
@@ -1228,6 +1247,19 @@ pub(crate) mod tests {
         // Commands are not Comments: a Lichess move's clock and evaluation alone leave no Note.
         let lichess = NewGame::from_chess(&pgn::parse("1. e4 { [%eval 0.17] [%clk 0:03:00] } e5 { Sharp [%clk 0:02:58] reply. }"));
         assert_eq!(lichess.notes, [note(2, "Sharp reply.", &[])]);
+    }
+
+    /// A Game's list row, read in one query, says what its three reads said.
+    #[test]
+    fn a_listed_game_is_its_stored_one() {
+        let d = Dir::new("listed");
+        let mut lib = Library::open(&d.0.join("l.bragd")).unwrap();
+        lib.add(&NewGame::from_chess(&pgn::parse(&pgn(&[("White", "Byrne"), ("Black", "Fischer"), ("Event", "Rosenwald")], CENTURY, "0-1"))), "mine", "century").unwrap();
+        let (l, s) = (lib.listed(1).unwrap(), lib.stored(1).unwrap());
+        assert_eq!((l.white.as_str(), l.black.as_str()), ("Byrne", "Fischer"));
+        assert_eq!((l.headers, l.result, l.plies), (s.headers, s.result, s.moves.len()));
+        assert_eq!(l.plies, 82);
+        assert!(lib.listed(2).is_err());
     }
 
     /// A Duplicate keeps the Notes of the Source ranked first that has any, never a mix.

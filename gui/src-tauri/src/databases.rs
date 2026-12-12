@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::lock;
 
@@ -28,7 +28,7 @@ pub struct OpenFile {
     path: PathBuf,
     reader: Reader,
     /// The query, how many games were read when it was answered, and its answer.
-    last: Option<(Query, usize, Vec<u32>)>,
+    last: Mutex<Option<(Query, usize, Vec<u32>)>>,
 }
 
 enum Reader {
@@ -38,7 +38,8 @@ enum Reader {
 
 #[derive(Default)]
 pub struct Databases {
-    pub file: Mutex<Option<OpenFile>>,
+    /// Shared, so a slow list or read of it holds up nothing else (`current`).
+    pub file: Mutex<Option<Arc<OpenFile>>>,
     /// The last list asked of a Library: its file, the query, and the Games' ids.
     last: Mutex<Option<(PathBuf, slice::Query, Vec<i64>)>>,
 }
@@ -184,7 +185,7 @@ impl OpenFile {
         } else {
             Reader::Table(Table::open_with(path, Limits { ratio: cfg.knowledge.max_unpack_ratio, ..Limits::default() }).map_err(|e| e.to_string())?)
         };
-        Ok(OpenFile { path: path.to_path_buf(), reader, last: None })
+        Ok(OpenFile { path: path.to_path_buf(), reader, last: Mutex::default() })
     }
 
     fn family(&self) -> &'static str {
@@ -228,7 +229,7 @@ impl OpenFile {
     }
 
     /// The rows `from`.. of the games `q` lets through, at most `count` of them.
-    pub fn rows(&mut self, q: &Query, from: usize, count: usize) -> Rows {
+    pub fn rows(&self, q: &Query, from: usize, count: usize) -> Rows {
         match &self.reader {
             Reader::Table(t) => {
                 let p = t.progress();
@@ -237,10 +238,11 @@ impl OpenFile {
                 // grown by a quarter (or 1000 games), so a big file costs about twice its size
                 // in all, not its size at every poll.
                 let fresh = |n: usize| n == games || (!p.done && games < n + n / 4 + 1000);
-                if !matches!(&self.last, Some((lq, n, _)) if lq == q && fresh(*n)) {
-                    self.last = Some((q.clone(), games, t.query(q)));
+                let mut last = lock(&self.last);
+                if !matches!(&*last, Some((lq, n, _)) if lq == q && fresh(*n)) {
+                    *last = Some((q.clone(), games, t.query(q)));
                 }
-                let ids = self.last.as_ref().map(|l| &l.2[..]).unwrap_or_default();
+                let ids = last.as_ref().map(|l| &l.2[..]).unwrap_or_default();
                 let rows = ids.iter().skip(from).take(count).filter_map(|&i| t.row(i)).map(|r| RowView {
                     id: r.n as i64 - 1,
                     n: r.n as i64,
@@ -592,28 +594,32 @@ pub fn position_key(family: &str, fen: &str) -> Result<String, String> {
 }
 
 fn row_of(lib: &Library, id: i64) -> RowView {
-    let h = lib.headers(id).unwrap_or_default();
-    let get = |k: &str| h.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let s = lib.stored(id).ok();
-    // The players as the Library reads them (`Red` is xiangqi's first Side).
-    let (white, black) = lib.sides_of(id).unwrap_or_default();
+    let l = lib.listed(id).unwrap_or_default();
+    let get = |k: &str| l.headers.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
     RowView {
         id,
         n: id,
-        white,
-        black,
         white_elo: get("WhiteElo"),
         black_elo: get("BlackElo"),
-        result: s.as_ref().map(|s| s.result.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| get("Result")),
+        result: Some(l.result.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| get("Result")),
         date: get("Date"),
         event: get("Event"),
         eco: get("ECO"),
         opening: get("Opening"),
-        moves: s.map_or(0, |s| s.moves.len().div_ceil(2) as u32),
+        moves: l.plies.div_ceil(2) as u32,
+        // The players as the Library reads them (`Red` is xiangqi's first Side).
+        white: l.white,
+        black: l.black,
     }
 }
 
 impl Databases {
+    /// The Foreign database open now, held apart from the slot, so the slot's lock is never
+    /// kept while it is listed or read.
+    pub fn current(&self) -> Result<Arc<OpenFile>, String> {
+        lock(&self.file).clone().ok_or_else(|| t!("db.none_open"))
+    }
+
     /// The Games of the Library at `path` that `q` lets through, rows `from`.., at most `count`.
     pub fn library_rows(&self, path: &Path, q: &slice::Query, from: usize, count: usize) -> Result<Rows, String> {
         let lib = Library::open(path).map_err(|e| e.to_string())?;

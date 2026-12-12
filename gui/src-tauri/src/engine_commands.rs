@@ -168,6 +168,12 @@ pub fn analysis_now(held: Managed<'_, analyse::Held>) -> Option<analyse::Now> {
     analyse::now(&held)
 }
 
+/// Stops the engine's move under way in Play: Play was left.
+#[tauri::command]
+pub fn engine_move_stop(held: Managed<'_, engines::Held>) {
+    engines::stop_move(&held)
+}
+
 #[tauri::command]
 pub fn analysis_stop(held: Managed<'_, analyse::Held>) {
     analyse::stop(&held)

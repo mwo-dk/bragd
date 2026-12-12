@@ -77,7 +77,7 @@ pub fn db_pick(app: AppHandle, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> 
 fn db_open(path: &Path, k: &Knowledge, cfg: &Config) -> Res<FileView> {
     let f = OpenFile::open(path, cfg)?;
     let v = f.view(cfg);
-    *crate::lock(&k.dbs.file) = Some(f);
+    *crate::lock(&k.dbs.file) = Some(std::sync::Arc::new(f));
     Ok(v)
 }
 
@@ -85,7 +85,7 @@ fn db_open(path: &Path, k: &Knowledge, cfg: &Config) -> Res<FileView> {
 #[tauri::command(async)]
 pub fn db_current(k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Option<FileView>> {
     let cfg = ctx.cfg();
-    Ok(crate::lock(&k.dbs.file).as_ref().map(|f| f.view(&cfg)))
+    Ok(k.dbs.current().ok().map(|f| f.view(&cfg)))
 }
 
 #[tauri::command(async)]
@@ -96,20 +96,18 @@ pub fn db_close(k: State<'_, Knowledge>) -> Res<()> {
 
 #[tauri::command(async)]
 pub fn db_rows(query: Query, from: usize, count: usize, k: State<'_, Knowledge>) -> Res<Rows> {
-    let mut f = crate::lock(&k.dbs.file);
-    Ok(f.as_mut().ok_or_else(|| t!("db.none_open"))?.rows(&query, from, count))
+    Ok(k.dbs.current()?.rows(&query, from, count))
 }
 
 #[tauri::command(async)]
 pub fn db_game(id: u32, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Replay> {
-    let r = crate::lock(&k.dbs.file).as_ref().ok_or_else(|| t!("db.none_open"))?.game(id)?;
+    let r = k.dbs.current()?.game(id)?;
     crate::background::queue_opened(&k, &ctx.cfg(), &crate::background::Opened::of_file(&r));
     Ok(r)
 }
 
 fn open_path(k: &Knowledge) -> Res<PathBuf> {
-    let f = crate::lock(&k.dbs.file);
-    f.as_ref().map(|f| f.path().to_path_buf()).ok_or_else(|| t!("db.none_open"))
+    Ok(k.dbs.current()?.path().to_path_buf())
 }
 
 /// Imports the open Foreign database into the default Library, as a Helper job: its id.
@@ -202,7 +200,7 @@ pub fn library_player(path: String, name: String, ctx: State<'_, Ctx>) -> Res<Pl
 /// A player's summary over the open Foreign database's Games read so far.
 #[tauri::command(async)]
 pub fn db_player(name: String, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<PlayerView> {
-    let s = crate::lock(&k.dbs.file).as_ref().ok_or_else(|| t!("db.none_open"))?.player(&name);
+    let s = k.dbs.current()?.player(&name);
     Ok(player_view(s, &ctx.cfg()))
 }
 

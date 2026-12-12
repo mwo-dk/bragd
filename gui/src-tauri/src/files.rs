@@ -49,10 +49,23 @@ pub fn which(choice: &str, found: Option<PathBuf>) -> Picker {
     }
 }
 
-/// A `coxswain-gui` on PATH whose `--help` names `--pick`; looked for once.
+static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// A `coxswain-gui` on PATH whose `--help` names `--pick`; looked for once. Asking it may wait
+/// up to 10 s, so the window asks first on a thread of its own as it opens (`look_early`).
 pub fn coxswain() -> Option<PathBuf> {
-    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
     FOUND.get_or_init(|| tools::find(COXSWAIN).filter(|p| knows_pick(p))).clone()
+}
+
+/// Looks for `coxswain` on a thread of its own, so the first one asked need not wait.
+pub fn look_early() {
+    std::thread::spawn(coxswain);
+}
+
+/// `coxswain` if it has been looked for; while it is still being looked for, none, without
+/// waiting. For the Settings choices, drawn as the window first paints.
+pub fn coxswain_if_known() -> Option<PathBuf> {
+    FOUND.get().cloned().flatten()
 }
 
 /// Whether the program at `p` says it knows `--pick` in its `--help`.

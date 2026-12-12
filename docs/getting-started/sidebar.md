@@ -24,7 +24,7 @@ It is always on screen. What it holds:
 | Settings | Every setting, by area ([Every setting](../reference/settings.md)) |
 | Help **F1** | [Help (F1) and notices](help.md) |
 | What's new | [What's new](whats-new.md) |
-| The Helper line | Idle, how many jobs run, paused on battery, or out of reach, with the running job's progress. Click it to open the Jobs page |
+| The Helper line | Idle, how many jobs run, paused on battery, being reached, or out of reach, with the running job's progress. Click it to open the Jobs page |
 | **«** / **»** | Folds the sidebar to a narrow strip, and shows it again |
 
 With one Family on, its items stand at the top on their own, with no Family heading. With none on, only Clubs, Settings, Help and What's new are left.
