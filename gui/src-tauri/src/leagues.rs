@@ -2,16 +2,14 @@
 //! Teams up, enter board results and show the standings. Everything is decided in
 //! `bragd_clubs::league`; this passes it through.
 
-use bragd_clubs::club::{self, Club};
+use bragd_clubs::club;
 use bragd_clubs::league::{League, Team};
 use bragd_clubs::tournament::{self, Outcome, Player};
-use bragd_core::t;
 use serde::Serialize;
 use tauri::State;
 
-use crate::clubs::Held;
-
-type Res<T> = Result<T, String>;
+use crate::Res;
+use crate::clubs::{Held, on};
 
 /// A row of the standings, its points written out.
 #[derive(Serialize)]
@@ -37,6 +35,8 @@ pub struct View {
     standings: Vec<Row>,
     /// Why the next Round cannot be paired, if it cannot.
     blocked: Option<String>,
+    /// The results a board can be given.
+    outcomes: [Outcome; 6],
 }
 
 fn view(id: i64, l: League) -> View {
@@ -47,14 +47,7 @@ fn view(id: i64, l: League) -> View {
         .map(|s| Row { rank: s.rank, team: s.team, played: s.played, won: s.won, drawn: s.drawn, lost: s.lost, match_points: tournament::half_text(s.match_points), board_points: tournament::half_text(s.board_points) })
         .collect();
     let blocked = l.clone().pair_next().err().map(|e| e.to_string());
-    View { id, rounds: l.rounds(), scores, standings, blocked, league: l }
-}
-
-/// Runs `f` on the open Club.
-fn on<R>(held: &Held, f: impl FnOnce(&mut Club) -> club::Result<R>) -> Res<R> {
-    let mut g = crate::lock(&held.0);
-    let c = g.as_mut().ok_or_else(|| t!("clubs.none_open"))?;
-    f(c).map_err(|e| e.to_string())
+    View { id, rounds: l.rounds(), scores, standings, blocked, outcomes: Outcome::ALL, league: l }
 }
 
 /// Changes League `id` as `by`, then gives its view.
@@ -109,4 +102,16 @@ pub fn league_line_up(by: i64, id: i64, round: usize, m: usize, away: bool, play
 #[allow(clippy::too_many_arguments, reason = "the board, its result and the reason for a correction")]
 pub fn league_result(by: i64, id: i64, round: usize, m: usize, board: usize, result: Option<Outcome>, why: String, held: State<'_, Held>) -> Res<View> {
     change(&held, by, id, |l, who| l.set_result(who, round, m, board, result, &why))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page lists the results Rust hands it, not a list of its own.
+    #[test]
+    fn a_leagues_view_carries_its_results() {
+        let v = serde_json::to_value(view(1, League::new("Division 1", 2, false, "2026-11-05").unwrap())).unwrap();
+        assert_eq!(v["outcomes"], serde_json::json!(["white", "draw", "black", "white_forfeit", "black_forfeit", "double_forfeit"]));
+    }
 }

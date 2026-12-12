@@ -12,9 +12,8 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::Ctx;
+use crate::Res;
 use crate::knowledge::Knowledge;
-
-type Res<T> = Result<T, String>;
 
 /// One rule set's table, as the page shows it.
 #[derive(Serialize, Debug, PartialEq)]

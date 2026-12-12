@@ -121,6 +121,14 @@ fn parse_position(text: &str, size: u8) -> Result<(Position, Option<i16>), GameE
 }
 
 /// The conventional star points: corners and centre, and the sides on 19×19.
+pub(crate) fn dead_stones<S: AsRef<str>>(stones: &[S]) -> Result<String, GameError> {
+    let dead = stones
+        .iter()
+        .map(|s| Point::parse(s.as_ref()).ok_or_else(|| GameError::BadPosition { reason: format!("{:?} is not a point", s.as_ref()) }))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Entry::Mark(dead).to_wire())
+}
+
 fn star_points(size: u8) -> Vec<(u8, u8)> {
     let edge = if size == 9 { 2 } else { 3 };
     let lines = [edge, size / 2, size - 1 - edge];
@@ -156,7 +164,7 @@ fn state(variant: Variant, game: &Game) -> State {
         })
         .collect();
     let available = game.available();
-    // `dead:` stands for the form: the front end fills in the set of stones.
+    // `dead:` stands for the form: the stones picked on the board go through [`dead_stones`].
     for (open, wire) in [
         (available.mark, "dead:"),
         (available.accept, "accept"),

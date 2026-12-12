@@ -15,9 +15,7 @@ use bragd_online::{Can, Online, Play, View, board};
 use serde::Serialize;
 
 use crate::analyse::LiveGame;
-use crate::{Ctx, help};
-
-type Res<T> = Result<T, String>;
+use crate::{Ctx, Res, help};
 
 
 /// Every server Bragd plays on, for this window.

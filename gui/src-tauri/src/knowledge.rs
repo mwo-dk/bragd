@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
-use crate::{Ctx, files};
+use crate::{Ctx, Res, files};
 use crate::databases::{self, Databases, FileView, LibraryView, OpenFile, Replay, Review, Rows, SliceView};
 use crate::helper_link::{self, HelperView, Link};
 
@@ -30,8 +30,6 @@ pub struct Knowledge {
     /// The file Save as… chose that waits for the user's yes; only it may be written over.
     to_confirm: Mutex<Option<PathBuf>>,
 }
-
-type Res<T> = Result<T, String>;
 
 /// Reaches the Helper in the background as the window opens, starting it when none runs.
 pub fn start(app: &AppHandle) {

@@ -1,4 +1,4 @@
-use bragd_games::{Awaiting, GameError, HighlightKind, apply, replay, start_position};
+use bragd_games::{Awaiting, GameError, HighlightKind, apply, dead_stones, replay, start_position};
 
 #[test]
 fn go_9_plays_passes_and_is_counted() {
@@ -91,4 +91,13 @@ fn a_picture_round_trips_and_a_bad_one_is_refused() {
         replay::<&str>("go-9", Some("XO/OX b"), &[]),
         Err(GameError::BadPosition { .. })
     ));
+}
+
+/// The stones marked dead on the board become the one spelling a record keeps, whatever order
+/// they were picked in.
+#[test]
+fn dead_stones_are_written_in_one_spelling() {
+    assert_eq!(dead_stones(&["q16", "b5", "q16"]).unwrap(), "dead:b5,q16");
+    assert_eq!(dead_stones::<&str>(&[]).unwrap(), "dead:", "none dead");
+    assert!(matches!(dead_stones(&["z99x"]), Err(GameError::BadPosition { .. })));
 }

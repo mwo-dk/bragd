@@ -2,6 +2,22 @@
 // colour comes through here; the page only draws and passes input back.
 import { invoke } from "@tauri-apps/api/core";
 
+/**
+ * Runs a command: its answer, with `fail("")` to clear a refusal shown before; or, refused,
+ * `undefined`, with `fail` given the refusal.
+ * @param {() => Promise<any>} f
+ * @param {(error: string) => void} fail
+ */
+export async function attempt(f, fail) {
+  try {
+    const v = await f();
+    fail("");
+    return v;
+  } catch (e) {
+    fail(String(e));
+  }
+}
+
 /** @returns {Promise<any>} */
 export const snapshot = () => invoke("get_snapshot");
 /** @returns {Promise<any>} */
@@ -18,6 +34,8 @@ export const replay = (/** @type {string} */ variant, /** @type {string|null} */
 /** @returns {Promise<any>} */
 export const play = (/** @type {string} */ variant, /** @type {string|null} */ initial, /** @type {string[]} */ entries, /** @type {string} */ entry) =>
   invoke("game_play", { variant, initial, entries, entry });
+/** Go: the entry proposing these stones as dead. */
+export const gameDead = (/** @type {string[]} */ stones) => invoke("game_dead", { stones });
 /** @returns {Promise<{initial: string|null, entry: string, state: any}>} */
 export const throwDice = (/** @type {string} */ variant, /** @type {string|null} */ initial, /** @type {string[]} */ entries) =>
   invoke("game_throw", { variant, initial, entries });

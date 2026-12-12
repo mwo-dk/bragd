@@ -3,7 +3,7 @@
   // board results and follow the standings. Rust decides the pairing, the points and the
   // standings (bragd_clubs::league); this page draws them.
   import * as api from "./api.js";
-  import { t, num, i18n } from "./i18n.svelte.js";
+  import { t, num, when, today } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import { tabKeys } from "./tabs.js";
   import Why from "./Why.svelte";
@@ -18,7 +18,6 @@
   /** The open League and its tab are part of the place, so Back returns to them. */
   const tab = $derived(here.view.league_tab ?? "teams");
   let error = $state("");
-  const today = () => new Date().toISOString().slice(0, 10);
   const blank = () => ({ name: "", boards: 4, double: false, date: today() });
   let fresh = $state(blank());
   /** The Team being made: its name and its players in board order. @type {{ name: string, players: any[] }} */
@@ -40,20 +39,11 @@
   const official = $derived(by !== null && (role === "director" || role === "arbiter") && !club.held_by);
   const director = $derived(by !== null && role === "director" && !club.held_by);
   const L = $derived(lv?.league);
-  const OUTCOMES = ["white", "draw", "black", "white_forfeit", "black_forfeit", "double_forfeit"];
   const TABS = ["teams", "rounds", "standings", "log"];
   const homeWhite = (/** @type {number} */ b) => b % 2 === 0;
   const player = (/** @type {number} */ team, /** @type {number|null} */ p) => (p === null ? "–" : (L.teams[team].players[p]?.name ?? ""));
 
-  async function run(/** @type {() => Promise<any>} */ f) {
-    try {
-      const v = await f();
-      error = "";
-      return v;
-    } catch (e) {
-      error = String(e);
-    }
-  }
+  const run = (/** @type {() => Promise<any>} */ f) => api.attempt(f, (e) => (error = e));
   const change = (/** @type {() => Promise<any>} */ f) => run(f).then((v) => v && (lv = v));
 
   async function open(/** @type {number} */ id) {
@@ -120,7 +110,6 @@
     const v = await change(() => api.leagueResult(by, lv.id, r, m, b, value || null, why));
     if (!v) await change(() => api.leagueView(lv.id));
   }
-  const when = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
 </script>
 
 {#snippet side(/** @type {number} */ r, /** @type {number} */ m, /** @type {any} */ match, /** @type {any} */ x, /** @type {number} */ b, /** @type {boolean} */ away)}
@@ -250,7 +239,7 @@
                         onchange={(e) => setResult(r, m, b, e.currentTarget.value)}
                       >
                         <option value="">–</option>
-                        {#each OUTCOMES as o}<option value={o}>{t(`tournaments.outcome.${o}`)}</option>{/each}
+                        {#each lv.outcomes as o}<option value={o}>{t(`tournaments.outcome.${o}`)}</option>{/each}
                       </select>
                     </td>
                     <td data-label={L.teams[match.away].name}>{@render side(r, m, match, x, b, true)}</td>

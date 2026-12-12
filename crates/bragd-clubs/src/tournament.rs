@@ -164,6 +164,9 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// Every result, in the order a result is chosen from.
+    pub const ALL: [Outcome; 6] = [Outcome::White, Outcome::Draw, Outcome::Black, Outcome::WhiteForfeit, Outcome::BlackForfeit, Outcome::DoubleForfeit];
+
     /// White's and Black's points, in halves.
     pub fn points(self) -> (u32, u32) {
         match self {
@@ -592,8 +595,7 @@ impl Tournament {
 
     /// The results a game can be given: a backgammon match has no draw.
     pub fn outcomes(&self) -> Vec<Outcome> {
-        let all = [Outcome::White, Outcome::Draw, Outcome::Black, Outcome::WhiteForfeit, Outcome::BlackForfeit, Outcome::DoubleForfeit];
-        all.into_iter().filter(|&o| !(self.match_to.is_some() && o == Outcome::Draw)).collect()
+        Outcome::ALL.into_iter().filter(|&o| !(self.match_to.is_some() && o == Outcome::Draw)).collect()
     }
 
     /// Where a player can be put for the next Round: a drop-in has no half-point bye.

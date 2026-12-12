@@ -37,3 +37,9 @@ export function tn(/** @type {string} */ key, /** @type {number} */ n, /** @type
 
 /** A number formatted for the language. */
 export const num = (/** @type {number} */ n) => Number(n).toLocaleString(i18n.lang);
+
+/** A moment, `at` in seconds since 1970, as a date and time in the language chosen. */
+export const when = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
+
+/** Today as `YYYY-MM-DD`, as a date field is filled in. */
+export const today = () => new Date().toISOString().slice(0, 10);

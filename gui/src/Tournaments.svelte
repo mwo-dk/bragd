@@ -3,7 +3,7 @@
   // show the pairings on a second screen, enter and correct results, and publish. Rust decides
   // every pairing, warning, tiebreak and export (bragd_clubs::tournament); this page draws it.
   import * as api from "./api.js";
-  import { t, num, i18n } from "./i18n.svelte.js";
+  import { t, num, when, today } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import { tabKeys } from "./tabs.js";
   import Why from "./Why.svelte";
@@ -19,7 +19,6 @@
   const tab = $derived(place.view.tournament_tab ?? "players");
   let error = $state("");
   let note = $state("");
-  const today = () => new Date().toISOString().slice(0, 10);
   const blank = () => ({ name: "", system: "dutch", baku: false, standings: "percentage", best: 10, rounds: 7, date: today(), place: "", variant: variants[0]?.key ?? "chess", handicap: false, reduction: 0, max: 9, matchTo: 7 });
   /** The Variants of the Families turned on. @type {any[]} */
   let variants = $state([]);
@@ -83,15 +82,7 @@
   }
   const TABS = ["players", "round", "standings", "exports", "log"];
 
-  async function run(/** @type {() => Promise<any>} */ f) {
-    try {
-      const v = await f();
-      error = "";
-      return v;
-    } catch (e) {
-      error = String(e);
-    }
-  }
+  const run = (/** @type {() => Promise<any>} */ f) => api.attempt(f, (e) => (error = e));
   /** Runs a change that gives the Tournament's view back. */
   const change = (/** @type {() => Promise<any>} */ f) => run(f).then((v) => v && (tv = v));
 
@@ -220,7 +211,6 @@
     order = o;
   }
   const tbName = (/** @type {string} */ code) => tv.all.find((/** @type {any} */ x) => x.code === code)?.name ?? code;
-  const when = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
 </script>
 
 {#snippet boards(/** @type {number} */ r, /** @type {string} */ by)}

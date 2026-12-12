@@ -660,8 +660,7 @@ pub fn review(path: &Path, family: Option<&str>) -> Result<Review, String> {
 /// Keeps a Slice as a separate copy: `<name>.bragd` beside its Library.
 pub fn materialise(library: &Path, name: &str) -> Result<String, String> {
     let lib = Library::open(library).map_err(|e| e.to_string())?;
-    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' }).collect();
-    let out = library.with_file_name(format!("{}.bragd", safe.trim()));
+    let out = library.with_file_name(format!("{}.bragd", crate::files::stem(name)));
     lib.materialise(name, &out).map_err(|e| e.to_string())?;
     Ok(out.display().to_string())
 }

@@ -45,6 +45,9 @@ export function movesTo(/** @type {{moves: any[], steps?: any[]}} */ state, /** 
 export const groups = (numbers) =>
   numbers.reduce((/** @type {number[][]} */ g, n, i) => (n || !g.length ? g.push([i]) : g[g.length - 1].push(i), g), []);
 
+/** The pieces in hand of `seat`, by kind. */
+export const handsOf = (/** @type {any} */ state, /** @type {number} */ seat) => state?.board.hands.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
+
 export const plainMoves = (/** @type {{moves: any[]}} */ state) => state.moves.filter((m) => !m.from && !m.to && !m.drop);
 
 /**
@@ -55,6 +58,71 @@ export const plainMoves = (/** @type {{moves: any[]}} */ state) => state.moves.f
  */
 export function gates(state, sprite) {
   return state.moves.some((m) => m.drop === sprite && m.from);
+}
+
+/**
+ * The selection of the piece on `square`, keeping a gate chosen from the tray when it can gate.
+ * @param {{moves: any[], steps?: any[]}} state
+ * @param {{from?: string, drop?: string, gate?: string} | null} sel
+ * @param {string} square
+ */
+export function select(state, sel, square) {
+  const gated = sel?.gate ? { from: square, gate: sel.gate } : null;
+  if (gated && movesOf(state, gated).length) return gated;
+  return movesOf(state, { from: square }).length ? { from: square } : null;
+}
+
+/**
+ * A tap on `square`: the `moves` it plays (one, or several to choose from), or else the new `sel`.
+ * @param {{moves: any[], steps?: any[]}} state
+ * @param {{from?: string, drop?: string, gate?: string} | null} sel
+ * @param {string} square
+ * @returns {{moves?: any[], sel?: any}}
+ */
+export function tap(state, sel, square) {
+  const here = movesTo(state, sel, square);
+  if (sel && here.length) return { moves: here };
+  // A placement (go): a move with no start.
+  const placed = state.moves.filter((m) => !m.from && !m.drop && m.to === square);
+  if (placed.length) return { moves: placed };
+  return { sel: select(state, sel, square) };
+}
+
+/**
+ * The selection after a piece in the tray `h` is chosen: a drop (shogi), a gate before or after
+ * the piece that leaves its square (Seirawan), or a piece brought in from waiting (race games).
+ * @param {{moves: any[], toMove?: {index: number}}} state
+ * @param {{from?: string, drop?: string, gate?: string} | null} sel
+ * @param {{seat: number}} h
+ * @param {{sprite: string}} piece
+ */
+export function holding(state, sel, h, piece) {
+  if (state.moves.some((m) => m.drop === piece.sprite && !m.from)) return { drop: piece.sprite };
+  if (gates(state, piece.sprite)) {
+    const gate = sel?.gate === piece.sprite ? null : piece.sprite;
+    const from = sel?.from;
+    if (!gate) return from ? { from } : null;
+    return from && movesOf(state, { from, gate }).length ? { from, gate } : { gate };
+  }
+  if (h.seat === state.toMove?.index && state.moves.some((m) => m.from === "waiting")) return { from: "waiting" };
+  return sel;
+}
+
+/**
+ * Dragging a piece from `square`: letting go over another square calls `drop` with it.
+ * @param {string} square
+ * @param {PointerEvent} e
+ * @param {(to: string) => void} drop
+ */
+export function drag(square, e, drop) {
+  const up = (/** @type {PointerEvent} */ u) => {
+    window.removeEventListener("pointerup", up);
+    const el = document.elementFromPoint(u.clientX, u.clientY);
+    const to = el instanceof Element ? el.getAttribute("data-square") : null;
+    if (to && to !== square) drop(to);
+  };
+  window.addEventListener("pointerup", up);
+  e.preventDefault();
 }
 
 /**

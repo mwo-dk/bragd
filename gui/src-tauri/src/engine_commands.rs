@@ -12,9 +12,7 @@ use tauri::State as Managed;
 
 use crate::engines;
 use bragd_core::i18n::tr;
-use crate::{Ctx, analyse, tablebases};
-
-type Res<T> = Result<T, String>;
+use crate::{Ctx, Res, analyse, tablebases};
 
 fn family(key: &str) -> Res<Family> {
     Family::from_key(key).ok_or_else(|| tr("engines.unknown", &[("name", key)]))

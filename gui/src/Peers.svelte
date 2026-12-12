@@ -5,7 +5,7 @@
   // does the pairing, the talking and the sharing (bragd-peers, bragd_helper::share); this page
   // only draws its view.
   import * as api from "./api.js";
-  import { t } from "./i18n.svelte.js";
+  import { t, when } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import Picker from "./Picker.svelte";
   import { onMount } from "svelte";
@@ -72,7 +72,6 @@
   }
   const check = () => ((busy = true), api.peersView(true).then(got, fail));
   const syncNow = () => ((error = ""), api.peersSync().then(got, fail));
-  const when = (/** @type {number} */ s) => new Date(s * 1000).toLocaleString();
   const paired = (/** @type {string} */ key) => v?.peers.some((/** @type {any} */ p) => p.key === key);
 </script>
 

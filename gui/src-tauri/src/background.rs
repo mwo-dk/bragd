@@ -18,9 +18,8 @@ use tauri::State;
 
 use crate::Ctx;
 use crate::databases::Replay;
+use crate::Res;
 use crate::knowledge::Knowledge;
-
-type Res<T> = Result<T, String>;
 
 /// The most positions one Slice job may hold.
 const MOST: u32 = 100_000;

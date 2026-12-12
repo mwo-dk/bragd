@@ -33,6 +33,13 @@ pub struct Ask {
     pub start: Option<PathBuf>,
 }
 
+/// A name made safe to be a file's name: letters, digits, `-`, `_` and spaces are kept, the
+/// rest become `_`, and the ends are trimmed.
+pub fn stem(name: &str) -> String {
+    let stem: String = name.trim().chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') { c } else { '_' }).collect();
+    stem.trim().to_string()
+}
+
 /// Which picker a dialog uses.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Picker {
@@ -178,6 +185,13 @@ pub fn pick_one(app: &AppHandle, cfg: &Config, ask: &Ask) -> Result<Option<PathB
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_becomes_a_safe_file_stem() {
+        assert_eq!(stem("  Spring Open 2026/27: A\tB "), "Spring Open 2026_27_ A_B");
+        assert_eq!(stem("\tKlub "), "Klub", "a tab at either end is trimmed, not kept as _");
+        assert_eq!(stem("Æble-skiver_1"), "Æble-skiver_1");
+    }
 
     #[test]
     fn the_setting_chooses_the_picker() {

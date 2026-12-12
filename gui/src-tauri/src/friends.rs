@@ -8,9 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use bragd_online::bragd_server::{self, BragdServer, FriendsView};
 use serde_json::Value;
 
-use crate::help;
-
-type Res<T> = Result<T, String>;
+use crate::{Res, help};
 
 /// The Bragd server for this window; the Play online page's `bragd` is the same one.
 pub fn server() -> &'static BragdServer {
