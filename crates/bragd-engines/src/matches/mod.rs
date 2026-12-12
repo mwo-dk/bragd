@@ -14,7 +14,7 @@ pub mod berger;
 pub mod clock;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
 
 use bragd_games::{Awaiting, State};
 use serde::{Deserialize, Serialize};
@@ -427,6 +427,10 @@ pub struct Run<'a> {
 /// Plays the Games of `results` still to play (`.`), `Setup::parallel` at a time, until all are
 /// played, the SPRT decides, `stop` turns true or an engine cannot be started (its error). The
 /// results as they stand at the end.
+///
+/// Each worker keeps its two engines from Game to Game, telling them a new one starts, and
+/// starts again only an engine it does not have or one that failed. Games are stored (`done`) one
+/// at a time on the calling thread while the workers play on.
 pub fn run(r: &Run, results: String) -> Result<String, String> {
     struct Shared {
         results: Vec<char>,
@@ -436,7 +440,9 @@ pub fn run(r: &Run, results: String) -> Result<String, String> {
     let shared = Mutex::new(Shared { taken: results.chars().map(|c| c != '.').collect(), results: results.chars().collect(), error: None });
     let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
     let decided = |s: &Shared| sprt_state(&r.setup.kind, r.games, &s.results.iter().collect::<String>()).is_some_and(|st| st.accepted.is_some());
-    let worker = || {
+    let worker = |played_tx: mpsc::Sender<(usize, Played)>| {
+        // The engines of the last Game, by their number in `Setup::engines`.
+        let mut held: Vec<(usize, Player)> = vec![];
         loop {
             let next = {
                 let mut s = lock();
@@ -448,7 +454,12 @@ pub fn run(r: &Run, results: String) -> Result<String, String> {
                 i
             };
             let g = r.games[next];
-            let started = (r.start)(g.first).and_then(|a| Ok([a, (r.start)(g.second)?]));
+            // An engine kept from the last Game that does not take the new one is started again.
+            let mut kept = [g.first, g.second].map(|n| held.iter().position(|(k, _)| *k == n).map(|i| held.swap_remove(i).1).and_then(|mut p| p.session.new_game().is_ok().then_some(p)));
+            // Engines this Game does not need are let go.
+            held.clear();
+            let mut seat = |i: usize, n: usize| kept[i].take().map_or_else(|| (r.start)(n), Ok);
+            let started = seat(0, g.first).and_then(|a| Ok([a, seat(1, g.second)?]));
             let mut players = match started {
                 Ok(p) => p,
                 Err(e) => {
@@ -458,31 +469,50 @@ pub fn run(r: &Run, results: String) -> Result<String, String> {
             };
             let opening = (r.opening)(g.opening);
             let played = play(&r.setup.variant, &opening, &mut players, r.setup.limit, r.setup.clock, &r.setup.adjudication, r.table, r.stop);
-            drop(players);
-            let mut s = lock();
             match played {
                 Ok(p) => {
-                    s.results[next] = p.ended.mark();
-                    if let Err(e) = (r.done)(next, &p, &s.results.iter().collect::<String>()) {
-                        // Not stored, so not counted: played again when the match goes on.
-                        s.results[next] = '.';
-                        s.error = Some(e);
-                        return;
+                    // A failed engine may be in any state: both are started afresh.
+                    if p.reason != "engine failed" {
+                        let [a, b] = players;
+                        held = vec![(g.first, a), (g.second, b)];
                     }
+                    let _ = played_tx.send((next, p));
                 }
                 // Stopped, or an opening the rules refuse: left to play another time.
                 Err(e) => {
                     if !(r.stop)() {
-                        s.error = Some(e);
+                        lock().error = Some(e);
                     }
                     return;
                 }
             }
         }
     };
+    let (played_tx, played_rx) = mpsc::channel();
     std::thread::scope(|sc| {
         for _ in 0..r.setup.parallel.max(1) {
-            sc.spawn(worker);
+            let tx = played_tx.clone();
+            let worker = &worker;
+            sc.spawn(move || worker(tx));
+        }
+        drop(played_tx);
+        // Ends once every worker has.
+        for (next, p) in played_rx {
+            let so_far = {
+                let mut s = lock();
+                // After a Game could not be stored, the rest wait for the match to go on.
+                if s.error.is_some() {
+                    continue;
+                }
+                s.results[next] = p.ended.mark();
+                s.results.iter().collect::<String>()
+            };
+            if let Err(e) = (r.done)(next, &p, &so_far) {
+                // Not stored, so not counted: played again when the match goes on.
+                let mut s = lock();
+                s.results[next] = '.';
+                s.error = Some(e);
+            }
         }
     });
     let s = shared.into_inner().unwrap_or_else(|e| e.into_inner());

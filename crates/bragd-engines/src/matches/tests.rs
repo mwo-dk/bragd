@@ -16,6 +16,8 @@ enum Mode {
     Illegal,
     /// Says `resign`.
     Resigns,
+    /// Stops answering when asked to think.
+    Dies,
 }
 
 /// An engine in Rust: it reads the position as chess's Wire notation (or go's), plays as its
@@ -28,11 +30,13 @@ struct Fake {
     out: VecDeque<Event>,
     /// What it was told to think within, move by move.
     told: Arc<Mutex<Vec<Limit>>>,
+    /// How often it was told a new Game starts.
+    new_games: Arc<AtomicUsize>,
 }
 
 fn fake(variant: &str, mode: Mode) -> Player {
     let notation = if variant.starts_with("go") { Notation::Gtp } else { Notation::Wire };
-    Player { session: Box::new(Fake { about: About { name: "Fake".into(), options: vec![] }, variant: variant.into(), mode, pos: Position::default(), out: VecDeque::new(), told: Default::default() }), notation }
+    Player { session: Box::new(Fake { about: About { name: "Fake".into(), options: vec![] }, variant: variant.into(), mode, pos: Position::default(), out: VecDeque::new(), told: Default::default(), new_games: Default::default() }), notation }
 }
 
 impl Session for Fake {
@@ -44,6 +48,10 @@ impl Session for Fake {
     }
     fn set_position(&mut self, p: &Position) -> std::io::Result<()> {
         self.pos = p.clone();
+        Ok(())
+    }
+    fn new_game(&mut self) -> std::io::Result<()> {
+        self.new_games.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
     fn go(&mut self, limit: Limit, _: u32) -> std::io::Result<()> {
@@ -61,6 +69,7 @@ impl Session for Fake {
             Mode::Pass => Some("pass".into()),
             Mode::Illegal => Some("a1a1".into()),
             Mode::Resigns => Some("resign".into()),
+            Mode::Dies => return Err(std::io::Error::other("gone")),
         };
         self.out.push_back(Event::Best(Best { mv, ponder: None }));
         Ok(())
@@ -277,7 +286,7 @@ fn a_game_that_cannot_be_stored_is_left_unplayed_and_stops_the_match() {
 fn a_clock_tells_each_engine_its_time() {
     let told: [Arc<Mutex<Vec<Limit>>>; 2] = Default::default();
     let mut players = [0, 1].map(|i| {
-        let mut f = Fake { about: About::default(), variant: "chess".into(), mode: Mode::First(0), pos: Position::default(), out: VecDeque::new(), told: told[i].clone() };
+        let mut f = Fake { about: About::default(), variant: "chess".into(), mode: Mode::First(0), pos: Position::default(), out: VecDeque::new(), told: told[i].clone(), new_games: Default::default() };
         f.about.name = "Fake".into();
         Player { session: Box::new(f), notation: Notation::Wire }
     });
@@ -292,4 +301,77 @@ fn a_clock_tells_each_engine_its_time() {
     assert_eq!((own, to_go, first), (60_000, Some(40), false));
     assert!((60_000..=61_000).contains(&other), "{other}");
     assert!(matches!(a[2], Limit::Clock { to_go: Some(38), .. }));
+}
+
+/// Storing a Game (the Library, the match's state) does not keep the next Game from starting.
+#[test]
+fn the_next_game_starts_while_one_is_stored() {
+    let s = setup(Kind::RoundRobin, 2, 2, 1, adj(3));
+    let games = schedule(&s.kind, 2, s.rounds);
+    let taken = AtomicUsize::new(0);
+    let overlapped = AtomicUsize::new(0);
+    let r = Run {
+        setup: &s,
+        games: &games,
+        opening: &|_| {
+            taken.fetch_add(1, Ordering::SeqCst);
+            Opening::default()
+        },
+        start: &|_| Ok(fake("chess", Mode::First(0))),
+        table: NO_TABLE,
+        stop: NEVER,
+        done: &|i, _, _| {
+            if i == 0 {
+                // The time limit only guards against a hang.
+                let give_up = std::time::Instant::now() + Duration::from_secs(20);
+                while taken.load(Ordering::SeqCst) < 2 && std::time::Instant::now() < give_up {
+                    std::thread::yield_now();
+                }
+                if taken.load(Ordering::SeqCst) >= 2 {
+                    overlapped.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+            Ok(())
+        },
+    };
+    assert_eq!(run(&r, unplayed(games.len())).unwrap(), "====");
+    assert_eq!(overlapped.load(Ordering::SeqCst), 1, "Game 2 waited for Game 1 to be stored");
+}
+
+/// A worker keeps its two engines from Game to Game, telling them each time a new one starts.
+#[test]
+fn engines_are_started_once_and_told_of_each_new_game() {
+    let s = setup(Kind::RoundRobin, 2, 3, 1, adj(3));
+    let games = schedule(&s.kind, 2, s.rounds);
+    let started = AtomicUsize::new(0);
+    let new_games: Arc<AtomicUsize> = Default::default();
+    let start = |_| {
+        started.fetch_add(1, Ordering::SeqCst);
+        let mut p = fake("chess", Mode::First(0));
+        p.session = Box::new(Fake { about: About::default(), variant: "chess".into(), mode: Mode::First(0), pos: Position::default(), out: VecDeque::new(), told: Default::default(), new_games: new_games.clone() });
+        Ok(p)
+    };
+    let r = Run { setup: &s, games: &games, opening: &|_| Opening::default(), start: &start, table: NO_TABLE, stop: NEVER, done: &|_, _, _| Ok(()) };
+    assert_eq!(run(&r, unplayed(games.len())).unwrap(), "======");
+    assert_eq!(started.load(Ordering::SeqCst), 2);
+    // Every Game but the first is new to both engines.
+    assert_eq!(new_games.load(Ordering::SeqCst), 2 * (games.len() - 1));
+}
+
+/// An engine that failed in a Game is started afresh for the next one.
+#[test]
+fn an_engine_that_failed_is_started_again() {
+    let s = setup(Kind::RoundRobin, 2, 1, 1, adj(3));
+    let games = schedule(&s.kind, 2, s.rounds);
+    let started = AtomicUsize::new(0);
+    let start = |n| {
+        started.fetch_add(1, Ordering::SeqCst);
+        Ok(fake("chess", if n == 1 { Mode::Dies } else { Mode::First(0) }))
+    };
+    let r = Run { setup: &s, games: &games, opening: &|_| Opening::default(), start: &start, table: NO_TABLE, stop: NEVER, done: &|_, p, _| {
+        assert_eq!(p.reason, "engine failed");
+        Ok(())
+    } };
+    assert_eq!(run(&r, unplayed(games.len())).unwrap().len(), 2);
+    assert_eq!(started.load(Ordering::SeqCst), 4);
 }
