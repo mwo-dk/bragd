@@ -41,5 +41,7 @@ export const num = (/** @type {number} */ n) => Number(n).toLocaleString(i18n.la
 /** A moment, `at` in seconds since 1970, as a date and time in the language chosen. */
 export const when = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
 
-/** Today as `YYYY-MM-DD`, as a date field is filled in. */
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Today on this machine's calendar as `YYYY-MM-DD`, as a date field is filled in. */
+export const today = (now = new Date()) =>
+  // Shifted by the zone's offset, the UTC date is the local one.
+  new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);

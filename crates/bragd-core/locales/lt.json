@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} įjungta ir atsisiunčiama pagal tvarkaraštį: apie {size} kiekvieną kartą.",
  "move.accept": "Priimti rezultatą",
  "move.dead": "Siūlyti šiuos negyvus akmenis",
+ "move.list.dead": "Siūlomi negyvi akmenys: {stones}",
+ "move.list.none_dead": "Negyvų akmenų nesiūlyta",
  "move.double": "Dvigubinti",
  "move.drop": "Padėti",
  "move.pass": "Praleisti",

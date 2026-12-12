@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} je zapnuto a stahuje se podle plánu: asi {size} pokaždé.",
  "move.accept": "Přijmout skóre",
  "move.dead": "Navrhnout tyto mrtvé kameny",
+ "move.list.dead": "Navržené mrtvé kameny: {stones}",
+ "move.list.none_dead": "Nebyly navrženy žádné mrtvé kameny",
  "move.double": "Zdvojit",
  "move.drop": "Vložit",
  "move.pass": "Pas",

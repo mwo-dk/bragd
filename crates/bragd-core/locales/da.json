@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} er slået til og hentes efter sin plan: ca. {size} hver gang.",
  "move.accept": "Accepter resultatet",
  "move.dead": "Foreslå disse døde brikker",
+ "move.list.dead": "Foreslåede døde brikker: {stones}",
+ "move.list.none_dead": "Ingen døde brikker foreslået",
  "move.double": "Fordobl",
  "move.drop": "Slip",
  "move.pass": "Pas",

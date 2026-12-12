@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} jest włączone i pobierane według harmonogramu: około {size} za każdym razem.",
  "move.accept": "Zaakceptuj wynik",
  "move.dead": "Zaproponuj te martwe kamienie",
+ "move.list.dead": "Zaproponowane martwe kamienie: {stones}",
+ "move.list.none_dead": "Nie zaproponowano martwych kamieni",
  "move.double": "Podwój",
  "move.drop": "Upuść",
  "move.pass": "Pas",

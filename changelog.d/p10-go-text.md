@@ -1,0 +1,1 @@
+| **Go's move list names the dead stones in your language, and new Tournaments and Leagues start on your own date.** A proposal now reads like *Dead stones proposed: c3, e5* instead of `dead:c3,e5`, and just after midnight a new Tournament or League no longer takes yesterday's date. | [Go](play/go.md#controls) |

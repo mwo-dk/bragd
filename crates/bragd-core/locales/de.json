@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} ist eingeschaltet und wird nach seinem Zeitplan abgerufen: etwa {size} jedes Mal.",
  "move.accept": "Ergebnis annehmen",
  "move.dead": "Diese toten Steine vorschlagen",
+ "move.list.dead": "Vorgeschlagene tote Steine: {stones}",
+ "move.list.none_dead": "Keine toten Steine vorgeschlagen",
  "move.double": "Verdoppeln",
  "move.drop": "Setzen",
  "move.pass": "Passen",

@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} aktibatuta dago eta bere ordutegian eskuratzen da: {size} inguru aldi bakoitzean.",
  "move.accept": "Onartu puntuazioa",
  "move.dead": "Proposatu harri hil hauek",
+ "move.list.dead": "Proposatutako harri hilak: {stones}",
+ "move.list.none_dead": "Ez da harri hilik proposatu",
  "move.double": "Bikoiztu",
  "move.drop": "Jarri",
  "move.pass": "Pasatu",

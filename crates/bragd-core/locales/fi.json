@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} on päällä ja noudetaan aikataulussaan: noin {size} kerrallaan.",
  "move.accept": "Hyväksy tulos",
  "move.dead": "Ehdota nämä kuolleet kivet",
+ "move.list.dead": "Ehdotetut kuolleet kivet: {stones}",
+ "move.list.none_dead": "Kuolleita kiviä ei ehdotettu",
  "move.double": "Tuplaa",
  "move.drop": "Pudota",
  "move.pass": "Passi",

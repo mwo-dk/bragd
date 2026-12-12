@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} روشن است و طبق برنامه‌اش دریافت می‌شود: هر بار حدود {size}.",
  "move.accept": "پذیرش امتیاز",
  "move.dead": "پیشنهاد این سنگ‌های مرده",
+ "move.list.dead": "سنگ‌های مرده پیشنهادشده: {stones}",
+ "move.list.none_dead": "هیچ سنگ مرده‌ای پیشنهاد نشده",
  "move.double": "دوبرابر",
  "move.drop": "گذاشتن (در شوگی)",
  "move.pass": "پاس",

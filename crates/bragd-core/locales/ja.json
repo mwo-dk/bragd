@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} はオンになり、スケジュールに従って取得されます: 1 回あたり約 {size}。",
  "move.accept": "スコアを受け入れる",
  "move.dead": "これらの死に石を提案",
+ "move.list.dead": "提案された死に石: {stones}",
+ "move.list.none_dead": "死に石は提案されていません",
  "move.double": "ダブル",
  "move.drop": "打つ",
  "move.pass": "パス",

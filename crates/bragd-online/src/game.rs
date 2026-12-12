@@ -284,10 +284,11 @@ impl Replays {
             return state.clone();
         }
         self.replayed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let state = match part {
+        let mut state = match part {
             [] => bragd_games::replay(variant, initial, entries).ok(),
             _ => bragd_games::step(variant, initial, entries, part).ok().map(|r| r.state),
         };
+        state.iter_mut().for_each(bragd_core::i18n::move_words);
         last.truncate(Self::SLOTS - 1);
         last.insert(0, ((variant, initial.map(str::to_string), entries.to_vec(), part.to_vec()), state.clone()));
         state
@@ -314,6 +315,13 @@ mod replays {
         assert_eq!(r.replayed.load(Ordering::Relaxed), 2, "a new move is replayed");
         assert_eq!(r.state("chess", None, &moves(&["e2e4"]), &[]), first);
         assert_eq!(r.replayed.load(Ordering::Relaxed), 2, "an earlier Game is still kept");
+    }
+
+    #[test]
+    fn go_s_dead_stones_read_as_words() {
+        let moves = ["e5", "c3", "pass", "pass", "dead:e5"].map(String::from);
+        let st = Replays::new().state("go-9", None, &moves, &[]).unwrap();
+        assert_eq!(st.written.last().unwrap(), &bragd_core::i18n::tr("move.list.dead", &[("stones", "e5")]));
     }
 }
 
