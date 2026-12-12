@@ -64,7 +64,11 @@ impl Link {
             {
                 return Err(e.clone());
             }
-            let Ok(_dialing) = self.dialing.try_lock() else { return Err(t!("helper.connecting")) };
+            let _dialing = match self.dialing.try_lock() {
+                Ok(g) => g,
+                Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return Err(t!("helper.connecting")),
+            };
             if lock(&self.conn).is_some() {
                 // Another request dialled while this one looked.
                 continue;
@@ -329,7 +333,9 @@ mod tests {
         // Asked from another thread with a guard against a hang: the old code waited here.
         let (said, heard) = mpsc::channel();
         let second = link.clone();
-        std::thread::spawn(move || said.send(second.ask_by(&Request::Status, || unreachable!("a second dial"))));
+        std::thread::spawn(move || {
+            let _ = said.send(second.ask_by(&Request::Status, || unreachable!("a second dial")));
+        });
         let answer = heard.recv_timeout(std::time::Duration::from_secs(20)).expect("the second request waited for the dial");
         assert_eq!(answer.unwrap_err(), t!("helper.connecting"));
         release.send(()).unwrap();
