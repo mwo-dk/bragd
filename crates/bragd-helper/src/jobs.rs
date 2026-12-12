@@ -824,11 +824,11 @@ impl Jobs {
         true
     }
 
-    /// The job `id` that `peer` had, back with how it went.
-    pub fn returned(&self, peer: &str, id: u64, outcome: Outcome) {
+    /// The job `id` that `peer` had, back with how it went: false when it was not lent to `peer`.
+    pub fn returned(&self, peer: &str, id: u64, outcome: Outcome) -> bool {
         let cancelled = self.cancelled.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
         let mut st = self.lock();
-        let Some(j) = st.jobs.iter_mut().find(|j| j.id == id && j.lent.as_ref().is_some_and(|l| l.peer == peer)) else { return };
+        let Some(j) = st.jobs.iter_mut().find(|j| j.id == id && j.lent.as_ref().is_some_and(|l| l.peer == peer)) else { return false };
         let name = j.lent.take().map(|l| l.name).unwrap_or_default();
         j.status = Status::Queued;
         match outcome {
@@ -857,6 +857,7 @@ impl Jobs {
         }
         self.save(&st);
         self.wake.notify_all();
+        true
     }
 
     /// Jobs whose lease ran out by `now` go back to the queue: their Peer went away.

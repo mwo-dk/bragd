@@ -102,6 +102,8 @@ pub struct Share {
     /// Peers are on: this machine syncs and borrows only then.
     pub on: AtomicBool,
     seen: Mutex<BTreeMap<String, Synced>>,
+    /// Held while a sync with a Peer runs: one at a time with each.
+    syncing: Mutex<BTreeMap<String, Arc<Mutex<()>>>>,
 }
 
 impl Share {
@@ -109,7 +111,7 @@ impl Share {
     /// requests from now on.
     pub fn new(node: Arc<Node>, jobs: Arc<Jobs>) -> Arc<Share> {
         let store = jobs.data().join("positions.sqlite");
-        let share = Arc::new(Share { node: node.clone(), jobs, store, on: AtomicBool::new(false), seen: Mutex::default() });
+        let share = Arc::new(Share { node: node.clone(), jobs, store, on: AtomicBool::new(false), seen: Mutex::default(), syncing: Mutex::default() });
         let weak = Arc::downgrade(&share);
         node.on_call(Arc::new(move |peer: &str, body: Value| weak.upgrade().map_or(Value::Null, |s| s.answer(peer, body))));
         share
@@ -132,13 +134,14 @@ impl Share {
             Ask::Renew { id, done, total } => Ok(json!(self.jobs.renew(peer, id, done, total, now))),
             Ask::GiveBack { id, outcome } => {
                 let analysed = matches!(outcome, Outcome::Done { .. });
-                self.jobs.returned(peer, id, outcome);
-                // Its results are in that Peer's store now: take them.
-                if analysed {
+                // Its results are in that Peer's store now: take them, unless a sync with it
+                // runs already. The answer says whether one started.
+                let sync = self.jobs.returned(peer, id, outcome) && analysed && !matches!(self.one_sync(peer).try_lock(), Err(std::sync::TryLockError::WouldBlock));
+                if sync {
                     let (share, peer) = (self.clone(), peer.to_string());
                     std::thread::spawn(move || share.sync_with(&peer));
                 }
-                Ok(Value::Null)
+                Ok(json!(sync))
             }
             Ask::Working => Ok(json!(Busy { working: self.working(), model: bragd_model::ready(&bragd_core::config::Config::load().unwrap_or_default().model) })),
         };
@@ -169,8 +172,7 @@ impl Share {
 
     /// Asks the Peer `peer`: what it answered.
     fn ask(&self, peer: &str, a: &Ask) -> Result<Value, String> {
-        let addr = self.node.peers().into_iter().find(|p| p.key == peer).map(|p| p.addr).unwrap_or_default();
-        let r = self.node.call(peer, &json!(a)).map_err(|f| crate::peers::why(f, &addr))?;
+        let r = self.node.call(peer, &json!(a)).map_err(|f| crate::peers::why(f, &self.node.peers().into_iter().find(|p| p.key == peer).map(|p| p.addr).unwrap_or_default()))?;
         if let Some(e) = r.get("error").and_then(Value::as_str) {
             return Err(e.into());
         }
@@ -178,8 +180,16 @@ impl Share {
         r.get("ok").cloned().ok_or_else(|| bragd_core::t!("peers.error.too_old"))
     }
 
-    /// Takes what is new in `peer`'s store, then asks what it works on: how it stands now.
+    /// Held while a sync with `peer` runs.
+    fn one_sync(&self, peer: &str) -> Arc<Mutex<()>> {
+        self.syncing.lock().unwrap_or_else(|e| e.into_inner()).entry(peer.into()).or_default().clone()
+    }
+
+    /// Takes what is new in `peer`'s store, then asks what it works on: how it stands now. While
+    /// a sync with `peer` runs already, after it.
     pub fn sync_with(&self, peer: &str) -> Synced {
+        let one = self.one_sync(peer);
+        let _one = one.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = self.seen.lock().unwrap_or_else(|e| e.into_inner()).get(peer).cloned().unwrap_or_default();
         let taken = || -> Result<(u64, u64, Busy), String> {
             let mut store = Store::open(&self.store).map_err(|e| e.to_string())?;
@@ -412,6 +422,34 @@ mod tests {
         quit.store(true, Ordering::Relaxed);
         looping.join().unwrap();
         assert_eq!(a.share.synced(&b.id()).map(|s| s.got), Some(1));
+    }
+
+    /// Issue 470: a job given back starts a sync only when it was lent to that Peer, and only
+    /// when no sync with that Peer runs already.
+    #[test]
+    fn a_job_given_back_starts_one_sync_and_only_for_a_job_lent() {
+        let (a, b) = (Machine::new("a"), Machine::new("b"));
+        pair(&a, &b);
+        let give = |id: u64| a.share.answer(&b.id(), json!(Ask::GiveBack { id, outcome: Outcome::Done { done: 1 } }));
+        let lend = || {
+            a.jobs.add(Work::Analyse { job: analyse_job("share-analyst", &[(1, 1)], "", false) });
+            a.jobs.lend(&b.id(), "b", Lane::Analysis, &[], bragd_core::fs::now()).unwrap().0
+        };
+        assert_eq!(give(999_999), json!({ "ok": false }), "never lent: no sync");
+        let id = lend();
+        let running = a.share.one_sync(&b.id());
+        let held = running.lock().unwrap();
+        assert_eq!(give(id), json!({ "ok": false }), "a sync with B runs already");
+        drop(held);
+        let id = lend();
+        assert_eq!(give(id), json!({ "ok": true }));
+        assert_eq!(give(id), json!({ "ok": false }), "given back twice: not lent any more");
+        // The limit only guards against a hang.
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while a.share.synced(&b.id()).is_none() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(a.share.synced(&b.id()).is_some());
     }
 
     /// A model job: B, with a model ready, translates for A, which keeps the translation.

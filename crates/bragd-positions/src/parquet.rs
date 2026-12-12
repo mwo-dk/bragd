@@ -175,7 +175,7 @@ pub fn from_parquet(store: &mut Store, path: &Path) -> Result<Merged> {
             _ => evaluations.push(evaluation(&row)?),
         }
     }
-    let tx = store.conn.transaction()?;
+    let tx = store.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let mut m = crate::merge(&tx, &evaluations, &annotations)?;
     for c in &commentary {
         m.read += 1;

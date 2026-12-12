@@ -81,6 +81,10 @@ enum Row {
 impl Store {
     /// This store's id, made the first time it is asked.
     pub fn id(&mut self) -> Result<String> {
+        // Read without a lock once it exists: every `Changes` asks for it.
+        if let Some(id) = self.conn.query_row("SELECT id FROM store", [], |r| r.get::<_, String>(0)).optional()? {
+            return Ok(id);
+        }
         // Writing from the start: two Peers asking at once must not both read "none" and then
         // race to write, which SQLite refuses at once rather than waiting.
         let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -316,5 +320,63 @@ mod tests {
         }
         assert_eq!(a.commentary("chess", "chess", 1, "e2e4", "da").unwrap().unwrap().text, "Hvid tager centrum.");
         assert_eq!(a.all().unwrap().len(), 5, "keys 1 to 4, and 5 by another Edition");
+    }
+
+    /// Issue 493: asking for changes reads the store's id once it has one, so it does not wait
+    /// for the write lock another connection holds.
+    #[test]
+    fn changes_are_read_while_another_connection_writes() {
+        let path = dir("id-read").join("positions.sqlite");
+        let mut a = Store::open(&path).unwrap();
+        let id = a.id().unwrap();
+        let mut b = Store::open(&path).unwrap();
+        let tx = b.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).unwrap();
+        a.conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        assert_eq!(a.id().unwrap(), id);
+        assert_eq!(a.changes(&id, 0, 10, 1 << 20).unwrap().store, id);
+        drop(tx);
+    }
+
+    static GO: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>> = std::sync::Mutex::new(None);
+    static DONE: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>> = std::sync::Mutex::new(None);
+
+    /// Waiting for the write lock: the writer holding it commits, then this one tries again.
+    fn let_the_other_commit(tries: i32) -> bool {
+        if let Some(go) = GO.lock().unwrap().take() {
+            go.send(()).unwrap();
+            DONE.lock().unwrap().as_ref().unwrap().recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        }
+        tries < 100
+    }
+
+    /// Issue 493: Commentary written while another connection writes waits and then is kept,
+    /// though the other commits in between: it takes the write lock before it reads.
+    #[test]
+    fn commentary_waits_for_another_connections_commit() {
+        let path = dir("immediate").join("positions.sqlite");
+        let mut a = Store::open(&path).unwrap();
+        let (go, wait) = std::sync::mpsc::channel();
+        let (done, finished) = std::sync::mpsc::channel();
+        let (holding, held) = std::sync::mpsc::channel();
+        *GO.lock().unwrap() = Some(go);
+        *DONE.lock().unwrap() = Some(finished);
+        let other = std::thread::spawn(move || {
+            let mut b = Store::open(&path).unwrap();
+            let tx = b.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).unwrap();
+            crate::put(&tx, &eval(1, sf("Stockfish 17"), 1, 1, Score::Cp(0))).unwrap();
+            holding.send(()).unwrap();
+            let _ = wait.recv_timeout(std::time::Duration::from_secs(10));
+            tx.commit().unwrap();
+            let _ = done.send(());
+        });
+        held.recv().unwrap();
+        a.conn.busy_handler(Some(let_the_other_commit)).unwrap();
+        let kept = a.put_commentary(&said(3, "e2e4", "da", "m", 1, "x"));
+        // Not asked to wait: it commits now.
+        if let Some(go) = GO.lock().unwrap().take() {
+            go.send(()).unwrap();
+        }
+        other.join().unwrap();
+        assert!(kept.unwrap());
     }
 }

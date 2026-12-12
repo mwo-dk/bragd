@@ -35,7 +35,7 @@ A machine takes a job from a Peer when it has none of its own waiting, and only 
 - background analysis inside the hours and the battery rule of *Settings → Knowledge* (`[analysis]` in `config.toml`), with the Engine the job names in an Edition at least as new as the job asks;
 - a translation or Commentary only with a [language model](../knowledge/language-model.md) ready.
 
-The job carries its positions, so the other machine needs neither the Library nor the Slice. It runs there into that machine's own Position store, and its results come back with the next sync. The machine that queued it marks it done as soon as it is given back, and takes the results at once.
+The job carries its positions, so the other machine needs neither the Library nor the Slice. It runs there into that machine's own Position store, and its results come back with the next sync. The machine that queued it marks it done as soon as it is given back, and takes the results at once, unless a sync with that machine is already under way.
 
 A job is lent for ten minutes, and renewed every minute while it runs. If the other machine goes away, the lease runs out and the job goes back to the queue: here, or to another Peer. Positions already analysed are not analysed again. A machine that cannot do a job, for want of the Engine, too old an Edition, or because it failed there, gives it back, and is not offered that job again. A job too large to send in one reply (more than 4 MiB, a Slice of many thousand positions) is never lent: this machine does it itself.
 

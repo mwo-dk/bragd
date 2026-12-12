@@ -82,8 +82,9 @@ A Helper with Peers on announces itself by mDNS as `_bragd._tcp.local.`, with it
 | A batch of the sync | 2,000 rows and about 1 MiB; 50 batches from one Peer per sync |
 | A job lent | 10 minutes, renewed every minute while it runs |
 | A connection | 5 seconds, handshake included |
+| The TLS handshake | 2 seconds |
 | Dialling | 3 seconds per address |
-| Connections served at once | 16; more are closed at once |
+| Connections served at once | 16, at most 4 from one address; more are closed at once |
 
 ## Questions
 

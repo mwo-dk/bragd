@@ -8,6 +8,8 @@
   import { t } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import Picker from "./Picker.svelte";
+  import { onMount } from "svelte";
+  import { pollEvery } from "./peers.js";
 
   /** @type {{ snap: any, save: (name: string, value: any) => Promise<any> }} */
   let { snap, save } = $props();
@@ -28,15 +30,16 @@
     for (const p of x.peers) p.online ??= v?.peers.find((/** @type {any} */ q) => q.key === p.key)?.online ?? null;
     [v, busy] = [x, false];
   };
-  $effect(() => {
-    void snap;
+  // Every Peer is asked once, as the page opens; a saved setting brings its own view.
+  onMount(() => {
     api.peersView(true).then(got, fail);
   });
   // While a code shows, its time and tries count down, and a pairing shows up; while Peers
-  // share, their sync and the queue stay current.
+  // share, their sync and the queue stay current. A number, so a poll's new view keeps it.
+  const every = $derived(pollEvery(v));
   $effect(() => {
-    if (!v?.code && !(v?.on && v?.peers.length)) return;
-    const tick = setInterval(() => api.peersView(false).then(got, fail), v?.code ? 2000 : 5000);
+    if (!every) return;
+    const tick = setInterval(() => api.peersView(false).then(got, fail), every);
     return () => clearInterval(tick);
   });
 
