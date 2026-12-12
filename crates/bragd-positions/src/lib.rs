@@ -266,6 +266,9 @@ CREATE TABLE commentary (
 CREATE INDEX evaluations_seq ON evaluations (seq);
 CREATE INDEX annotations_seq ON annotations (seq);
 CREATE INDEX commentary_seq ON commentary (seq);
+-- Sizes and pruning by Edition (`Store::sizes`, `Store::delete`).
+CREATE INDEX evaluations_edition ON evaluations (edition);
+CREATE INDEX annotations_edition ON annotations (edition);
 -- The last change number given.
 CREATE TABLE changes (n INTEGER NOT NULL);
 INSERT INTO changes (n) VALUES (0);
@@ -280,6 +283,17 @@ CREATE TABLE pulled (
     rows INTEGER NOT NULL
 ) WITHOUT ROWID;
 ";
+
+/// Each Edition's rows and their weight (`Store::sizes`).
+const SIZES: &str = "SELECT d.engine, d.version, d.network, d.image, \
+     (SELECT count(*) FROM evaluations v WHERE v.edition = d.n), \
+     (SELECT coalesce(sum(length(v.line) + length(v.line2) + length(v.family) + length(v.variant) + 64), 0) FROM evaluations v WHERE v.edition = d.n) \
+     + (SELECT coalesce(sum(length(a.move) + length(a.better) + length(a.motifs) + length(a.family) + length(a.variant) + 40), 0) FROM annotations a WHERE a.edition = d.n) \
+     FROM editions d ORDER BY d.engine, d.id";
+const DELETE_EVALUATIONS: &str = "DELETE FROM evaluations WHERE edition = ?1";
+const DELETE_ANNOTATIONS: &str = "DELETE FROM annotations WHERE edition = ?1";
+/// A job's Evaluations by its Engine (`Store::unanswered`): ?4 is its keys as a JSON array.
+const JOB_ROWS: &str = "WHERE v.family = ?1 AND v.variant = ?2 AND d.engine = ?3 AND v.key IN (SELECT value FROM json_each(?4))";
 
 /// How long a write waits for another connection's.
 const BUSY: std::time::Duration = std::time::Duration::from_secs(10);
@@ -437,22 +451,19 @@ impl Store {
         self.select("ORDER BY v.family, v.variant, v.key, d.id", [])
     }
 
-    /// Whether the store already answers `spot` of `job` well enough (`queue::Job::answered`).
-    pub fn answers(&self, job: &queue::Job, spot: &queue::Spot) -> Result<bool> {
-        Ok(self.evaluations(&job.family, &job.variant, spot.key)?.iter().any(|e| job.answered(spot, e)))
+    /// The spots of `job` the store does not yet answer well enough (`queue::Job::answered`), by
+    /// their index, in one query for the whole job.
+    pub fn unanswered(&self, job: &queue::Job) -> Result<Vec<usize>> {
+        let keys = format!("[{}]", job.spots.iter().map(|s| (s.key as i64).to_string()).collect::<Vec<_>>().join(","));
+        let found = self.select(JOB_ROWS, params![job.family, job.variant, job.engine, keys])?;
+        Ok(job.spots.iter().enumerate().filter(|(_, spot)| !found.iter().any(|e| job.answered(spot, e))).map(|(i, _)| i).collect())
     }
 
     /// What each Edition takes: its Evaluations, and its share of the file's bytes by the size
     /// of its rows, its Annotations' included. By Engine, then Edition id.
     pub fn sizes(&self) -> Result<Vec<Size>> {
         let file: i64 = self.conn.query_row("SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()", [], |r| r.get(0))?;
-        let mut st = self.conn.prepare(
-            "SELECT d.engine, d.version, d.network, d.image, \
-             (SELECT count(*) FROM evaluations v WHERE v.edition = d.n), \
-             (SELECT coalesce(sum(length(v.line) + length(v.line2) + length(v.family) + length(v.variant) + 64), 0) FROM evaluations v WHERE v.edition = d.n) \
-             + (SELECT coalesce(sum(length(a.move) + length(a.better) + length(a.motifs) + length(a.family) + length(a.variant) + 40), 0) FROM annotations a WHERE a.edition = d.n) \
-             FROM editions d ORDER BY d.engine, d.id",
-        )?;
+        let mut st = self.conn.prepare(SIZES)?;
         let rows = st.query_map([], |r| {
             Ok((Edition { engine: r.get(0)?, version: r.get(1)?, network: r.get(2)?, image: r.get(3)? }, r.get::<_, i64>(4)? as u64, r.get::<_, i64>(5)? as u64))
         })?;
@@ -470,10 +481,10 @@ impl Store {
         self.delete(&old)
     }
 
-    /// Deletes the rows of the Engines `engines` (by key), and gives the space back. The rows
-    /// deleted.
-    pub fn prune_engines(&mut self, engines: &[String]) -> Result<u64> {
-        let gone: Vec<i64> = self.editions()?.into_iter().filter(|(_, e)| engines.contains(&e.engine)).map(|(n, _)| n).collect();
+    /// Deletes the rows of the Engines `gone` says yes to (by key), and gives the space back.
+    /// The rows deleted.
+    pub fn prune_engines(&mut self, gone: impl Fn(&str) -> bool) -> Result<u64> {
+        let gone: Vec<i64> = self.editions()?.into_iter().filter(|(_, e)| gone(&e.engine)).map(|(n, _)| n).collect();
         self.delete(&gone)
     }
 
@@ -489,8 +500,8 @@ impl Store {
         let tx = self.conn.transaction()?;
         let mut rows = 0;
         for n in ns {
-            rows += tx.execute("DELETE FROM evaluations WHERE edition = ?1", [n])? as u64;
-            tx.execute("DELETE FROM annotations WHERE edition = ?1", [n])?;
+            rows += tx.execute(DELETE_EVALUATIONS, [n])? as u64;
+            tx.execute(DELETE_ANNOTATIONS, [n])?;
             tx.execute("DELETE FROM editions WHERE n = ?1", [n])?;
         }
         tx.commit()?;
@@ -727,7 +738,7 @@ pub(crate) mod tests {
         assert_eq!(s.sizes().unwrap().len(), 3);
         assert_eq!(s.prune_older().unwrap(), 0);
         // A removed Engine.
-        assert_eq!(s.prune_engines(&["lc0".into()]).unwrap(), 10);
+        assert_eq!(s.prune_engines(|e| e == "lc0").unwrap(), 10);
         assert!(s.sizes().unwrap().iter().all(|z| z.edition.engine == "stockfish"));
         assert_eq!(s.all().unwrap().len(), 20);
     }
@@ -737,11 +748,33 @@ pub(crate) mod tests {
         let (_d, mut s) = store("answers");
         let spot = queue::Spot { key: 5, setup: "x".into(), moves: vec![], count: 1 };
         let job = queue::Job::new("chess", "chess", "stockfish", Some("Stockfish 17".into()), queue::Per::Depth(20), vec![spot.clone()], false, "");
-        assert!(!s.answers(&job, &spot).unwrap());
+        let other = queue::Spot { key: 6, ..spot.clone() };
+        let job = queue::Job { spots: vec![spot, other], ..job };
+        assert_eq!(s.unanswered(&job).unwrap(), [0, 1]);
         s.put(&eval(5, sf("Stockfish 16"), 30, 1, Score::Cp(1))).unwrap();
-        assert!(!s.answers(&job, &spot).unwrap(), "too old");
+        assert_eq!(s.unanswered(&job).unwrap(), [0, 1], "too old");
         s.put(&eval(5, sf("Stockfish 17"), 22, 1, Score::Cp(1))).unwrap();
-        assert!(s.answers(&job, &spot).unwrap());
+        s.put(&eval(6, sf("Stockfish 17"), 12, 1, Score::Cp(1))).unwrap();
+        assert_eq!(s.unanswered(&job).unwrap(), [1], "6 is too shallow");
+    }
+
+    /// What SQLite does for `sql`, one step a line.
+    fn plan(s: &Store, sql: &str) -> String {
+        let mut st = s.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let nulls = vec![rusqlite::types::Null; st.parameter_count()];
+        st.query_map(rusqlite::params_from_iter(nulls), |r| r.get::<_, String>(3)).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap().join("\n")
+    }
+
+    /// Work grows with the rows asked for, not with the store: no query reads a whole table of
+    /// Evaluations or Annotations.
+    #[test]
+    fn sizes_pruning_and_a_job_search_instead_of_scanning() {
+        let (_d, s) = store("plans");
+        let job = format!("SELECT v.key FROM evaluations v JOIN editions d ON d.n = v.edition {JOB_ROWS}");
+        for sql in [SIZES, DELETE_EVALUATIONS, DELETE_ANNOTATIONS, &job] {
+            let p = plan(&s, sql);
+            assert!(!p.lines().any(|l| l.starts_with("SCAN v") || l.starts_with("SCAN a") || l.starts_with("SCAN evaluations") || l.starts_with("SCAN annotations")), "{sql}\n{p}");
+        }
     }
 
     #[test]

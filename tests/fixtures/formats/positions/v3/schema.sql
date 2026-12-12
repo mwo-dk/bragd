@@ -65,6 +65,8 @@ CREATE TABLE pulled (
     rows INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE store (id TEXT NOT NULL);
+CREATE INDEX annotations_edition ON annotations (edition);
 CREATE INDEX annotations_seq ON annotations (seq);
 CREATE INDEX commentary_seq ON commentary (seq);
+CREATE INDEX evaluations_edition ON evaluations (edition);
 CREATE INDEX evaluations_seq ON evaluations (seq);

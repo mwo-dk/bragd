@@ -246,11 +246,7 @@ pub fn store_prune(what: String, ctx: State<'_, Ctx>) -> Res<String> {
     let mut s = store()?;
     let rows = match what.as_str() {
         "older" => s.prune_older(),
-        "removed" => {
-            let mut gone: Vec<String> = s.sizes().map_err(|e| e.to_string())?.into_iter().map(|z| z.edition.engine).filter(|e| removed(&cfg, e)).collect();
-            gone.dedup();
-            s.prune_engines(&gone)
-        }
+        "removed" => s.prune_engines(|e| removed(&cfg, e)),
         other => return Err(format!("no pruning called {other}")),
     }
     .map_err(|e| e.to_string())?;
