@@ -1,0 +1,1 @@
+| **Disk watch and background analysis stay quick on a big Position store.** Sizes and pruning look up each Edition's rows instead of reading the whole store, a job finds what is already answered in one look, and engines running at once no longer wait on each other to save. | [The Position store](knowledge/disk-watch.md#the-position-store) |

@@ -50,20 +50,13 @@ pub struct Run<'a> {
 /// fails (its error). The positions done.
 pub fn run(r: &Run) -> Result<u64, String> {
     let job = r.job;
-    let store = Store::open(r.store).map_err(|e| e.to_string())?;
-    let mut todo = vec![];
-    for (i, spot) in job.spots.iter().enumerate() {
-        if !store.answers(job, spot).map_err(|e| e.to_string())? {
-            todo.push(i);
-        }
-    }
+    let todo = Store::open(r.store).and_then(|s| s.unanswered(job)).map_err(|e| e.to_string())?;
     let total = job.spots.len() as u64;
     let done = AtomicU64::new(total - todo.len() as u64);
     (r.progress)(Progress { done: done.load(Ordering::SeqCst), total, left: None });
     if todo.is_empty() {
         return Ok(total);
     }
-    let store = Mutex::new(store);
     let next = AtomicUsize::new(0);
     let analysed = AtomicU64::new(0);
     let error: Mutex<Option<String>> = Mutex::new(None);
@@ -74,6 +67,12 @@ pub fn run(r: &Run) -> Result<u64, String> {
         Per::Millis(ms) => Limit::Time(ms),
     };
     let worker = || {
+        // Each engine writes through a connection of its own: SQLite's lock (WAL, a busy
+        // timeout) orders the writes, so no thread waits on another's commit while it thinks.
+        let mut store = match Store::open(r.store) {
+            Ok(s) => s,
+            Err(e) => return failed(e.to_string()),
+        };
         let mut engine = match (r.start)() {
             Ok(e) => e,
             Err(e) => return failed(e),
@@ -96,7 +95,7 @@ pub fn run(r: &Run) -> Result<u64, String> {
                 match think(&mut *engine.session, &p, limit, 2, r.stop, &mut |_| {}) {
                     Ok(a) => {
                         if let Some(e) = evaluation(job, spot.key, &engine.edition, &a)
-                            && let Err(e) = store.lock().unwrap_or_else(|e| e.into_inner()).put(&e)
+                            && let Err(e) = store.put(&e)
                         {
                             return failed(e.to_string());
                         }
@@ -180,6 +179,63 @@ mod tests {
         assert_eq!((e.key, e.depth, e.score, e.line.as_str()), (9, 12, bragd_positions::Score::Mate(-3), "e2e4 e7e5"));
         assert_eq!(e.second, Some(Second { score: bragd_positions::Score::Cp(20), line: "d2d4".into() }));
         assert!(evaluation(&job, 9, &ed, &Analysis::default()).is_none());
+    }
+
+    /// An engine that answers every position at once, at depth 20.
+    struct Quick(bragd_engines::About, bool);
+
+    impl Session for Quick {
+        fn about(&self) -> &bragd_engines::About {
+            &self.0
+        }
+        fn set_option(&mut self, _: &str, _: &str) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_position(&mut self, _: &bragd_engines::Position) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn go(&mut self, _: Limit, _: u32) -> std::io::Result<()> {
+            self.1 = false;
+            Ok(())
+        }
+        fn next(&mut self, _: std::time::Duration) -> std::io::Result<Option<bragd_engines::Event>> {
+            self.1 = !self.1;
+            Ok(Some(if self.1 {
+                bragd_engines::Event::Info(bragd_engines::Info { depth: Some(20), line: 1, score: Some(Score::Cp(15)), pv: vec!["e2e4".into()], ..Default::default() })
+            } else {
+                bragd_engines::Event::Best(bragd_engines::Best { mv: Some("e2e4".into()), ponder: None })
+            }))
+        }
+        fn stop(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn quit(&mut self) {}
+    }
+
+    #[test]
+    fn engines_at_once_each_write_every_answer_and_answered_spots_are_skipped() {
+        let dir = std::env::temp_dir().join(format!("bragd-analysis-run-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("positions.sqlite");
+        let ed = Edition { engine: "stockfish".into(), version: "Stockfish 17.1".into(), network: None, image: None };
+        let spots = (1..=40).map(|k| bragd_positions::queue::Spot { key: k, setup: String::new(), moves: vec![], count: 1 }).collect();
+        let job = Job::new("chess", "chess", "stockfish", None, Per::Depth(20), spots, false, "");
+        // One answered already: never put to an engine.
+        Store::open(&path).unwrap().put(&Evaluation { family: "chess".into(), variant: "chess".into(), key: 7, edition: ed.clone(), score: bragd_positions::Score::Cp(1), depth: 30, line: "d2d4".into(), time: 1, second: None }).unwrap();
+        let analysed = AtomicU64::new(0);
+        let start = || Ok(Started { session: Box::new(Quick(bragd_engines::About { name: "Stockfish 17.1".into(), options: vec![] }, false)), notation: Notation::Wire, edition: ed.clone() });
+        let progress = |p: Progress| {
+            if p.left.is_some() {
+                analysed.fetch_add(1, Ordering::SeqCst);
+            }
+        };
+        let done = run(&Run { job: &job, store: &path, engines: 4, start: &start, gate: &|| false, stop: &|| false, progress: &progress }).unwrap();
+        assert_eq!((done, analysed.into_inner()), (40, 39));
+        let s = Store::open(&path).unwrap();
+        assert!(s.unanswered(&job).unwrap().is_empty());
+        assert_eq!(s.shown("chess", "chess", 7, "stockfish").unwrap().unwrap().line, "d2d4", "the answered spot was left alone");
+        drop(s);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
