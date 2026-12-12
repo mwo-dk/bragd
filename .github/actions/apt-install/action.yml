@@ -21,7 +21,10 @@ description: Install apt packages (and local .debs) with a fresh index, time lim
 inputs:
   packages:
     description: Space-separated apt packages.
-    required: true
+    default: ""
+  gui:
+    description: "true: also what building the desktop app needs (WebKitGTK and the rest Tauri links, and GStreamer's WebRTC plugins the AppImage carries for Calls)."
+    default: "false"
   debs:
     description: Space-separated local .deb files (with a slash, as ./x.deb), installed together with the packages; apt resolves what they depend on.
     default: ""
@@ -36,8 +39,11 @@ runs:
         PKGS: ${{ inputs.packages }}
         DEBS: ${{ inputs.debs }}
         RECOMMENDS: ${{ inputs.recommends }}
+        GUI: ${{ inputs.gui }}
       run: |
         set -u
+        # The one copy of the desktop app's build packages (install/install.sh has its own for users).
+        [ "$GUI" = true ] && PKGS="libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice $PKGS"
         read -ra pkgs <<<"$PKGS $DEBS"
         opts=(-q -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
               -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)

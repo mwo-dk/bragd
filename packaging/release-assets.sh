@@ -12,6 +12,9 @@ set -euo pipefail
 export LC_ALL=C
 tag="$1" v="${1#v}"
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release tag: $tag"; exit 1; }
+# The BSD systems: bsd.yml's matrix is the one list, read here before the cd below.
+bsd=$(sed -n 's/.*target: \(x86_64-unknown-[a-z]*\).*/\1/p' "$(dirname "$0")/../.github/workflows/bsd.yml")
+[ -n "$bsd" ] || { echo "::error::No BSD systems in .github/workflows/bsd.yml's matrix"; exit 1; }
 
 with_sum() { for f in "$@"; do echo "$f" "$f.sha256"; done; }
 
@@ -27,8 +30,8 @@ expected() {
   with_sum "Bragd_${v}_arm64-setup.exe" "Bragd_${v}_arm64_en-US.msi"                         # windows-11-arm
   # flatpak: the bundle the Flatpak workflow built in the same run
   with_sum "Bragd_${v}_x86_64.flatpak"
-  # bsd: packaging/bsd/pack.sh, one archive per system, each with its .sha256
-  for t in x86_64-unknown-freebsd x86_64-unknown-netbsd x86_64-unknown-openbsd; do
+  # bsd: packaging/bsd/pack.sh, one archive per system in bsd.yml's matrix, each with its .sha256
+  for t in $bsd; do
     with_sum "bragd-desktop-$tag-$t.tar.gz"
   done
   # boms: the bills of materials, the notices, and the built frontend the ports build from
