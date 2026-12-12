@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} ir ieslēgts un tiek ielādēts pēc grafika: apmēram {size} katru reizi.",
  "move.accept": "Pieņemt rezultātu",
  "move.dead": "Piedāvāt šos beigtos akmeņus",
+ "move.list.dead": "Piedāvātie beigtie akmeņi: {stones}",
+ "move.list.none_dead": "Nav piedāvāts neviens beigts akmens",
  "move.double": "Dubultot",
  "move.drop": "Nolikt",
  "move.pass": "Paspēt",

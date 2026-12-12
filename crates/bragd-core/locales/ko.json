@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name}은(는) 켜지고 일정에 따라 가져옵니다: 매번 약 {size}.",
  "move.accept": "점수 인정",
  "move.dead": "이 죽은 돌 제안",
+ "move.list.dead": "제안된 죽은 돌: {stones}",
+ "move.list.none_dead": "죽은 돌이 없다고 제안됨",
  "move.double": "더블",
  "move.drop": "놓기",
  "move.pass": "패스",

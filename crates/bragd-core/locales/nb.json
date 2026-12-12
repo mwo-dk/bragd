@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} er slått på og hentes etter sin plan: omtrent {size} hver gang.",
  "move.accept": "Godta poengsummen",
  "move.dead": "Foreslå disse døde steinene",
+ "move.list.dead": "Foreslåtte døde steiner: {stones}",
+ "move.list.none_dead": "Ingen døde steiner foreslått",
  "move.double": "Dobling",
  "move.drop": "Slipp",
  "move.pass": "Pass",

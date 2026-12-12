@@ -302,7 +302,9 @@ fn save_switches(switches: &[(String, Value)], ctx: &Ctx) -> Result<Snapshot, St
 /// The Game after `entries`, from `initial` or the Variant's start.
 #[tauri::command]
 fn game_replay(variant: String, initial: Option<String>, entries: Vec<String>) -> Result<State, GameError> {
-    bragd_games::replay(&variant, initial.as_deref(), &entries)
+    let mut state = bragd_games::replay(&variant, initial.as_deref(), &entries)?;
+    i18n::move_words(&mut state);
+    Ok(state)
 }
 
 #[derive(Serialize)]
@@ -330,7 +332,9 @@ fn game_new(variant: String) -> Result<Started, GameError> {
 /// The Game after one more entry, or why the rules refuse it.
 #[tauri::command]
 fn game_play(variant: String, initial: Option<String>, entries: Vec<String>, entry: String) -> Result<State, GameError> {
-    bragd_games::apply(&variant, initial.as_deref(), &entries, &entry)
+    let mut state = bragd_games::apply(&variant, initial.as_deref(), &entries, &entry)?;
+    i18n::move_words(&mut state);
+    Ok(state)
 }
 
 /// Go: the entry proposing `stones` as dead, as picked on the board while the score is counted.
@@ -631,6 +635,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Go's dead stones read as words in the move list, not as the record stores them.
+    #[test]
+    fn the_move_list_writes_dead_stones_in_words() {
+        let played: Vec<String> = ["e5", "c3", "pass", "pass"].map(String::from).to_vec();
+        let st = game_play("go-9".into(), None, played.clone(), "dead:c3,e5".into()).unwrap();
+        assert_eq!(st.written.last().unwrap(), &i18n::tr("move.list.dead", &[("stones", "c3, e5")]));
+        assert_eq!(st.history.last().unwrap(), "dead:c3,e5", "the record keeps its own entry");
+        let none = game_replay("go-9".into(), None, [played, vec!["dead:".into()]].concat()).unwrap();
+        assert_eq!(none.written.last().unwrap(), &i18n::tr("move.list.none_dead", &[]));
+    }
 
     /// *Start with my session* registers the Helper with the session, or takes it away, before
     /// the setting is saved: a registration that failed saves nothing. No other setting does.

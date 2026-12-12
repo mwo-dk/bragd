@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} staat aan en wordt volgens schema opgehaald: ongeveer {size} elke keer.",
  "move.accept": "Accepteer de score",
  "move.dead": "Stel deze dode stenen voor",
+ "move.list.dead": "Voorgestelde dode stenen: {stones}",
+ "move.list.none_dead": "Geen dode stenen voorgesteld",
  "move.double": "Verdubbel",
  "move.drop": "Zet neer",
  "move.pass": "Pas",

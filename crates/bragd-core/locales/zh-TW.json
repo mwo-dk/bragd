@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} 已開啟，並按其排程抓取：每次約 {size}。",
  "move.accept": "接受計分",
  "move.dead": "提議這些死子",
+ "move.list.dead": "提議的死子：{stones}",
+ "move.list.none_dead": "未提議任何死子",
  "move.double": "加倍",
  "move.drop": "投放",
  "move.pass": "停一手",

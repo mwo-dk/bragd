@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} está activada y se trae según su calendario: unos {size} cada vez.",
  "move.accept": "Aceptar el puntaje",
  "move.dead": "Proponer estas piedras muertas",
+ "move.list.dead": "Piedras muertas propuestas: {stones}",
+ "move.list.none_dead": "No se propusieron piedras muertas",
  "move.double": "Doblar",
  "move.drop": "Colocar",
  "move.pass": "Pasar",

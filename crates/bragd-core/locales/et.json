@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} on sisse lülitatud ja tuuakse graafiku järgi: umbes {size} korraga.",
  "move.accept": "Kinnita tulemus",
  "move.dead": "Paku need surnud kivid",
+ "move.list.dead": "Pakutud surnud kivid: {stones}",
+ "move.list.none_dead": "Surnud kivisid ei pakutud",
  "move.double": "Kahekordista",
  "move.drop": "Paiguta",
  "move.pass": "Pass",

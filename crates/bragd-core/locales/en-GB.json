@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} is turned on and fetched on its schedule: about {size} each time.",
  "move.accept": "Accept the score",
  "move.dead": "Propose these dead stones",
+ "move.list.dead": "Dead stones proposed: {stones}",
+ "move.list.none_dead": "No dead stones proposed",
  "move.double": "Double",
  "move.drop": "Drop",
  "move.pass": "Pass",

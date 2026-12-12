@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} מופעל ונמשך לפי לוח הזמנים שלו: בערך {size} בכל פעם.",
  "move.accept": "קבלת הניקוד",
  "move.dead": "הצעת האבנים המתות האלה",
+ "move.list.dead": "הוצעו אבנים מתות: {stones}",
+ "move.list.none_dead": "לא הוצעו אבנים מתות",
  "move.double": "הכפלה",
  "move.drop": "הנחה",
  "move.pass": "פס",

@@ -652,6 +652,19 @@ pub fn tr(key: &str, args: &[(&str, &str)]) -> String {
     }
 }
 
+/// The move list in words where the record stores a token: Go's proposal `dead:c3,e5` reads
+/// as the dead stones it names. The record keeps its own entries in `history`.
+pub fn move_words(state: &mut bragd_games::State) {
+    for w in &mut state.written {
+        if let Some(stones) = w.strip_prefix("dead:") {
+            *w = match stones {
+                "" => tr("move.list.none_dead", &[]),
+                _ => tr("move.list.dead", &[("stones", &stones.replace(',', ", "))]),
+            };
+        }
+    }
+}
+
 /// The text for `key` in the language `code`, whatever the current one is (the docs' English).
 pub fn tr_in(code: &str, key: &str) -> String {
     lookup(code, key)

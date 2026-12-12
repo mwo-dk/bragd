@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} est activé et récupéré selon son calendrier : environ {size} à chaque fois.",
  "move.accept": "Accepter le score",
  "move.dead": "Proposer ces pierres mortes",
+ "move.list.dead": "Pierres mortes proposées : {stones}",
+ "move.list.none_dead": "Aucune pierre morte proposée",
  "move.double": "Doubler",
  "move.drop": "Poser",
  "move.pass": "Passer",

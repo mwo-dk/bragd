@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} är påslagen och hämtas enligt sitt schema: cirka {size} varje gång.",
  "move.accept": "Godkänn poängen",
  "move.dead": "Föreslå dessa döda stenar",
+ "move.list.dead": "Föreslagna döda stenar: {stones}",
+ "move.list.none_dead": "Inga döda stenar föreslogs",
  "move.double": "Dubbla",
  "move.drop": "Släpp",
  "move.pass": "Passa",

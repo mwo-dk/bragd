@@ -331,6 +331,8 @@
  "wizard.will_fetch": "{name} està activat i es descarrega segons el seu calendari: uns {size} cada vegada.",
  "move.accept": "Accepta la puntuació",
  "move.dead": "Proposa aquestes pedres mortes",
+ "move.list.dead": "Pedres mortes proposades: {stones}",
+ "move.list.none_dead": "No s'ha proposat cap pedra morta",
  "move.double": "Doble",
  "move.drop": "Col·loca",
  "move.pass": "Passa",
