@@ -278,17 +278,28 @@ impl Replays {
     /// The State after `entries` from `initial` (or the start), with the checkers of `part`
     /// moved; none where the rules refuse it.
     pub(crate) fn state(&self, variant: &'static str, initial: Option<&str>, entries: &[String], part: &[String]) -> Option<bragd_games::State> {
+        self.state_in(bragd_core::i18n::language(), variant, initial, entries, part)
+    }
+
+    /// [`Replays::state`] with its move list in the language `code`. The cache keeps the rules'
+    /// tokens, so a language switch shows at once.
+    fn state_in(&self, code: &str, variant: &'static str, initial: Option<&str>, entries: &[String], part: &[String]) -> Option<bragd_games::State> {
+        let mut state = self.replay(variant, initial, entries, part);
+        state.iter_mut().for_each(|s| bragd_core::i18n::move_words_in(code, s));
+        state
+    }
+
+    fn replay(&self, variant: &'static str, initial: Option<&str>, entries: &[String], part: &[String]) -> Option<bragd_games::State> {
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         let hit = |(k, _): &&(Played, Option<bragd_games::State>)| k.0 == variant && k.1.as_deref() == initial && k.2 == entries && k.3 == part;
         if let Some((_, state)) = last.iter().find(hit) {
             return state.clone();
         }
         self.replayed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut state = match part {
+        let state = match part {
             [] => bragd_games::replay(variant, initial, entries).ok(),
             _ => bragd_games::step(variant, initial, entries, part).ok().map(|r| r.state),
         };
-        state.iter_mut().for_each(bragd_core::i18n::move_words);
         last.truncate(Self::SLOTS - 1);
         last.insert(0, ((variant, initial.map(str::to_string), entries.to_vec(), part.to_vec()), state.clone()));
         state
@@ -322,6 +333,18 @@ mod replays {
         let moves = ["e5", "c3", "pass", "pass", "dead:e5"].map(String::from);
         let st = Replays::new().state("go-9", None, &moves, &[]).unwrap();
         assert_eq!(st.written.last().unwrap(), &bragd_core::i18n::tr("move.list.dead", &[("stones", "e5")]));
+    }
+
+    /// After a language switch the move list reads in the new language at once, without
+    /// replaying the Game.
+    #[test]
+    fn the_move_list_follows_the_language_without_a_replay() {
+        let r = Replays::new();
+        let moves = ["e5", "pass"].map(String::from);
+        let da = r.state_in("da", "go-9", None, &moves, &[]).unwrap();
+        let en = r.state_in("en-GB", "go-9", None, &moves, &[]).unwrap();
+        assert_eq!((da.written[1].as_str(), en.written[1].as_str()), ("Pas", "Pass"));
+        assert_eq!(r.replayed.load(Ordering::Relaxed), 1);
     }
 }
 

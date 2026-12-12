@@ -26,7 +26,7 @@ Nothing to play against yourself. Against an Engine: GNU Backgammon, installed o
 |---|---|
 | Throw the dice | **Throw**, under the turn line. The opening throw is one die for each Side: the higher die moves first and plays both dice, and a tie is thrown again, so the first turn is never a double. A small checker under each die shows whose it is, and the turn line says who starts, such as *White starts: 4 against 2* |
 | Double | **Double**, before you throw. It shows only when you may double: you hold the cube or it is in the middle, and the opening throw is over. Analyse has no Double, as there is no one to double or resign to |
-| Answer a double | **Take** keeps playing at twice the stake. **Drop** gives up the Game at the stake before the double |
+| Answer a double | **Take** keeps playing at twice the stake. **Drop** gives up the Game at the stake before the double. The move list shows the double, the answer and a resignation in your language |
 | Move a checker | Click its point, then a marked point (or *off*), or drag it there. The checker moves at once and uses one die, which turns grey. Move the next the same way; when the dice are used, the turn is played |
 | Resign | **Resign…**, then the result you give: a single game, a gammon or a backgammon. Only against an Engine, on your turn |
 | Take a checker back | **Undo**, before the last die is used. After the turn is played, Undo takes back the whole turn |

@@ -31,12 +31,12 @@ Nothing to play against yourself. Against an Engine: KataGo or GNU Go installed,
 | What you want | What you do |
 |---|---|
 | Place a stone | Click an empty point. Only legal points take a stone: a ko point or a suicide does nothing |
-| Pass | **Pass**, under the turn line |
+| Pass | **Pass**, under the turn line. The move list shows it as *Pass* in your language |
 | End the play | Both Sides pass in a row. The scoring step starts |
 | Mark dead stones | In the scoring step, click each stone both Sides agree is dead. Click it again to unmark it. Stones are marked one at a time; there is no group selection yet |
 | Propose the dead stones | **Propose these dead stones** sends the whole set you marked. With none marked, it proposes that no stone is dead. The move list shows it as *Dead stones proposed: c3, e5*, or *No dead stones proposed* |
-| Agree | The other Side presses **Accept the score**. The Game ends and the banner shows the result, such as `B+3.5` or `W+R` |
-| Disagree | **Resume play** goes back to playing. The turn stands as it was |
+| Agree | The other Side presses **Accept the score**. The Game ends and the banner shows the result, such as `B+3.5` or `W+R`. The move list shows *Score accepted* |
+| Disagree | **Resume play** goes back to playing. The turn stands as it was. The move list shows *Play resumed* |
 
 Board colours: [Board themes](../look/board-themes.md).
 

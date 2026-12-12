@@ -1,0 +1,1 @@
+| **Move lists write pass, double, take, drop, accept, resume and resign in your language.** Go and backgammon entries played off the board no longer show as English tokens, a language switch shows at once in online Games, and Danish Go says *sten*. | [Docs](play/go.md) | <!-- families: go, backgammon -->
