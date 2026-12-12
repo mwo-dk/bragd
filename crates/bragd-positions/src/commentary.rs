@@ -33,7 +33,7 @@ impl Store {
     /// Merges `c`: kept if the store has none for its position, move, language and model, or
     /// if it is greater than that one by `(time, text)`. True when the store changed.
     pub fn put_commentary(&mut self, c: &Commentary) -> Result<bool> {
-        let tx = self.conn.transaction()?;
+        let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let changed = put(&tx, c)?;
         tx.commit()?;
         Ok(changed)

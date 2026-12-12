@@ -14,9 +14,9 @@
 //!   only. The reply may be up to `REPLY_MAX` long.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -41,10 +41,14 @@ const LINE_MAX: u64 = 64 * 1024;
 pub const REPLY_MAX: u64 = 4 * 1024 * 1024;
 /// The whole of a connection, handshake included: a Peer answers at once.
 const DEADLINE: Duration = Duration::from_secs(5);
+/// The TLS handshake, within `DEADLINE`: on a home network it takes milliseconds.
+const HANDSHAKE: Duration = Duration::from_secs(2);
 /// How long dialling a Peer may take.
 const DIAL: Duration = Duration::from_secs(3);
 /// Connections served at once, at most; more are closed at once.
 const AT_ONCE: usize = 16;
+/// Of those, from one address at most: one machine cannot hold them all.
+const PER_ADDR: usize = 4;
 const EXPORTER: &[u8] = b"EXPORTER-bragd-peer-pairing";
 
 /// A machine paired with this one.
@@ -133,11 +137,13 @@ where
     S: rustls::SideData,
 {
     fn new(conn: C, sock: TcpStream) -> io::Result<Line<C>> {
-        let mut line = Line { tls: rustls::StreamOwned::new(conn, sock), by: Instant::now() + DEADLINE };
-        line.time()?;
+        let start = Instant::now();
+        let mut line = Line { tls: rustls::StreamOwned::new(conn, sock), by: start + HANDSHAKE };
         while line.tls.conn.is_handshaking() {
+            line.time()?;
             line.tls.conn.complete_io(&mut line.tls.sock)?;
         }
+        line.by = start + DEADLINE;
         Ok(line)
     }
 
@@ -234,7 +240,9 @@ pub struct Node {
     port: AtomicU16,
     /// Open connections, by the key of the machine on the other end.
     open: Mutex<Vec<(Key, TcpStream)>>,
-    serving: AtomicUsize,
+    /// The addresses of the connections served now, one entry each.
+    serving: Mutex<Vec<IpAddr>>,
+    saving: Mutex<()>,
     handler: Mutex<Option<Arc<Handler>>>,
 }
 
@@ -257,7 +265,7 @@ impl Node {
         };
         let trust = Arc::new(Trust { peers: Mutex::new(peers), code: Mutex::new(None) });
         let server = tls::server(certified.clone(), trust.clone()).map_err(io::Error::other)?;
-        Ok(Arc::new(Node { dir: dir.into(), me, certified, name: name.into(), version: version.into(), trust, server, port: AtomicU16::new(PORT), open: Mutex::new(vec![]), serving: AtomicUsize::new(0), handler: Mutex::new(None) }))
+        Ok(Arc::new(Node { dir: dir.into(), me, certified, name: name.into(), version: version.into(), trust, server, port: AtomicU16::new(PORT), open: Mutex::new(vec![]), serving: Mutex::new(vec![]), saving: Mutex::new(()), handler: Mutex::new(None) }))
     }
 
     pub fn id(&self) -> String {
@@ -277,10 +285,15 @@ impl Node {
         bragd_core::fs::replace(&self.dir.join("peers.json"), &text, true)
     }
 
-    /// Changes the Peers and writes them down.
+    /// Changes the Peers and writes them down. The write is outside `trust.peers`, which every
+    /// handshake needs; `saving` keeps the writes in the order of the changes.
     fn update(&self, change: impl FnOnce(&mut Vec<Peer>)) -> io::Result<()> {
-        let mut peers = lock(&self.trust.peers);
-        change(&mut peers);
+        let _one = lock(&self.saving);
+        let peers = {
+            let mut peers = lock(&self.trust.peers);
+            change(&mut peers);
+            peers.clone()
+        };
         self.save(&peers)
     }
 
@@ -332,14 +345,16 @@ impl Node {
                 while !stop.load(Ordering::Relaxed) {
                     match l.accept() {
                         Ok((sock, from)) => {
-                            if node.serving.fetch_add(1, Ordering::SeqCst) >= AT_ONCE {
-                                node.serving.fetch_sub(1, Ordering::SeqCst);
+                            if !node.take_slot(from.ip()) {
                                 continue;
                             }
                             let node = node.clone();
                             std::thread::spawn(move || {
                                 let _ = node.serve(sock, from);
-                                node.serving.fetch_sub(1, Ordering::SeqCst);
+                                let mut serving = lock(&node.serving);
+                                if let Some(i) = serving.iter().position(|a| *a == from.ip()) {
+                                    serving.swap_remove(i);
+                                }
                             });
                         }
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
@@ -349,6 +364,17 @@ impl Node {
             }));
         }
         Ok(Listening { stop, addrs: bound, threads })
+    }
+
+    /// A serving slot for a connection from `ip`, if one is free and `ip` holds fewer than
+    /// `PER_ADDR`.
+    fn take_slot(&self, ip: IpAddr) -> bool {
+        let mut serving = lock(&self.serving);
+        let free = serving.len() < AT_ONCE && serving.iter().filter(|a| **a == ip).count() < PER_ADDR;
+        if free {
+            serving.push(ip);
+        }
+        free
     }
 
     fn serve(&self, sock: TcpStream, from: SocketAddr) -> io::Result<()> {

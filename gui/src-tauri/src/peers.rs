@@ -77,7 +77,9 @@ fn page(view: View) -> Page {
 }
 
 fn view(k: &Knowledge, request: &Request) -> Res<Page> {
-    match k.link.ask(request)? {
+    // Asking every Peer waits on the network: on a line of its own.
+    let reply = if matches!(request, Request::Peers { hello: true }) { k.link.ask_alone(request) } else { k.link.ask(request) };
+    match reply? {
         Reply::Peers { peers } => Ok(page(peers)),
         _ => Err(t!("helper.odd_reply")),
     }
@@ -129,7 +131,7 @@ pub fn peer_unpair(id: String, k: State<'_, Knowledge>) -> Res<Page> {
 /// Other Helpers announcing themselves on the home network.
 #[tauri::command(async)]
 pub fn peers_look(k: State<'_, Knowledge>) -> Res<Vec<Found>> {
-    match k.link.ask(&Request::PeersLook)? {
+    match k.link.ask_alone(&Request::PeersLook)? {
         Reply::Found { found } => Ok(found),
         _ => Err(t!("helper.odd_reply")),
     }

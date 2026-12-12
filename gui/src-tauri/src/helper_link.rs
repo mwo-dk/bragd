@@ -60,6 +60,17 @@ impl Link {
         Err(t!("helper.lost"))
     }
 
+    /// One slow request (it waits on the network) on a line of its own, so the window's other
+    /// requests do not wait behind it.
+    pub fn ask_alone(&self, request: &Request) -> Result<Reply, String> {
+        let program = helper::program().map_err(|e| unreachable(None, &e))?;
+        match helper::connect_or_start(&program).and_then(|mut c| c.ask(request)) {
+            Ok(Reply::Error { error }) => Err(error),
+            Ok(reply) => Ok(reply),
+            Err(_) => Err(t!("helper.lost")),
+        }
+    }
+
     /// Forgets the last failure, so the next request dials at once.
     pub fn retry(&self) {
         *lock(&self.failed) = None;

@@ -58,6 +58,8 @@ struct Live {
 }
 
 static LIVE: LazyLock<Mutex<Live>> = LazyLock::new(Mutex::default);
+/// Held while `apply` runs, so one `apply` at a time; `LIVE` only while it reads or sets it.
+static APPLYING: Mutex<()> = Mutex::new(());
 /// The Helper's jobs, shared with Peers once this machine is one (`start`).
 static JOBS: OnceLock<Arc<crate::jobs::Jobs>> = OnceLock::new();
 static SHARE: OnceLock<Arc<crate::share::Share>> = OnceLock::new();
@@ -100,34 +102,41 @@ fn node(l: &mut Live) -> Result<Arc<Node>, String> {
 
 /// Listens, or stops, as config.toml's `[peers]` says now.
 pub fn apply() {
+    let _one = APPLYING.lock().unwrap_or_else(|e| e.into_inner());
     let cfg = bragd_core::config::Config::load().unwrap_or_default().peers;
-    let mut l = live();
-    (l.advert, l.listening, l.error) = (None, None, None);
+    // Stopped outside `LIVE`: a listener's threads are joined.
+    let stopped = {
+        let mut l = live();
+        l.error = None;
+        (l.advert.take(), l.listening.take())
+    };
+    drop(stopped);
     if let Some(s) = SHARE.get() {
         s.on.store(false, Ordering::Relaxed);
     }
     if !cfg.on {
         return;
     }
-    let n = match node(&mut l) {
+    let n = match node(&mut live()) {
         Ok(n) => n,
-        Err(e) => return l.error = Some(e),
+        Err(e) => return live().error = Some(e),
     };
     let addrs = find::listen_addrs(&cfg.interface, bragd_peers::PORT);
     if addrs.is_empty() {
-        l.error = Some(t!("peers.error.no_network"));
+        live().error = Some(t!("peers.error.no_network"));
         return;
     }
     match n.listen(&addrs) {
         Ok(listening) => {
             // Without mDNS a Peer is still reached by its address.
-            l.advert = find::advertise(n.name(), &n.id(), &listening.addrs).map_err(|e| crate::note(format_args!("mDNS: {e}"))).ok();
-            l.listening = Some(listening);
+            let advert = find::advertise(n.name(), &n.id(), &listening.addrs).map_err(|e| crate::note(format_args!("mDNS: {e}"))).ok();
+            let mut l = live();
+            (l.advert, l.listening) = (advert, Some(listening));
             if let Some(s) = SHARE.get() {
                 s.on.store(true, Ordering::Relaxed);
             }
         }
-        Err(e) => l.error = Some(t!("peers.error.listen", "why" => e)),
+        Err(e) => live().error = Some(t!("peers.error.listen", "why" => e)),
     }
 }
 

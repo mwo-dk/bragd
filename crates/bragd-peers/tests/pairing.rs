@@ -213,3 +213,40 @@ fn paired_machines_answer_each_others_calls() {
     b.node.unpair(&a.node.id()).unwrap();
     assert!(a.node.call(&b.node.id(), &serde_json::json!({})).is_err());
 }
+
+/// Issue 506: sockets from one address that never speak TLS take at most a few of the serving
+/// slots; the rest are closed at once, and a paired Peer elsewhere is still served.
+#[test]
+fn one_silent_address_cannot_take_every_serving_slot() {
+    use std::io::Read;
+    let (a, mut b) = (Machine::new("a"), Machine::new("b"));
+    paired(&a, &b);
+    b.listening = Some(b.node.listen(&["127.0.0.1:0".parse().unwrap(), "[::1]:0".parse().unwrap()]).unwrap());
+    let (v4, v6) = {
+        let at = &b.listening.as_ref().unwrap().addrs;
+        (at[0].to_string(), at[1])
+    };
+    a.node.moved(&b.node.id(), &v4).unwrap();
+    let silent: Vec<_> = (0..16).map(|_| std::net::TcpStream::connect(v6).unwrap()).collect();
+    let closed = |s: &std::net::TcpStream| {
+        s.set_nonblocking(true).unwrap();
+        match (&*s).read(&mut [0u8; 1]) {
+            Ok(n) => n == 0,
+            Err(e) => e.kind() != std::io::ErrorKind::WouldBlock,
+        }
+    };
+    // The limit only guards against a hang: the server closes them as it accepts them, well
+    // before a handshake's deadline.
+    let until = std::time::Instant::now() + Duration::from_millis(1500);
+    let mut shut = 0;
+    while std::time::Instant::now() < until {
+        shut = silent.iter().filter(|s| closed(s)).count();
+        if shut >= 12 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(shut, 12, "one address holds four slots at most");
+    a.node.hello(&b.node.id()).unwrap();
+    assert_eq!(silent.iter().filter(|s| closed(s)).count(), 12, "the four still hold theirs");
+}
