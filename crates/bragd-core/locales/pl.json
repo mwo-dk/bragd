@@ -885,6 +885,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Dziennik audytu",
  "clubs.log_empty": "Ranking nie był jeszcze zmieniany ręcznie.",
+ "clubs.log_older": "Pokaż starsze wpisy",
  "clubs.log.rating": "Ranking",
  "clubs.log.system": "System rankingowy",
  "clubs.log.lock": "Blokada",

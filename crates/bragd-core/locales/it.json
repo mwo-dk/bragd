@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Registro di audit",
  "clubs.log_empty": "Nessun rating è ancora stato cambiato a mano.",
+ "clubs.log_older": "Mostra voci più vecchie",
  "clubs.log.rating": "Rating",
  "clubs.log.system": "Sistema di rating",
  "clubs.log.lock": "Blocco",

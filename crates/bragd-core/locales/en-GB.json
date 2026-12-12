@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Audit log",
  "clubs.log_empty": "No rating has been changed by hand yet.",
+ "clubs.log_older": "Show older entries",
  "clubs.log.rating": "Rating",
  "clubs.log.system": "Rating system",
  "clubs.log.lock": "Lock",

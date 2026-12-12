@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Աուդիտի մատյան",
  "clubs.log_empty": "Դեռ ձեռքով վարկանիշ չի փոխվել։",
+ "clubs.log_older": "Ցույց տալ ավելի հին գրառումները",
  "clubs.log.rating": "Վարկանիշ",
  "clubs.log.system": "Վարկանիշային համակարգ",
  "clubs.log.lock": "Կողպում",

@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Registre d'auditoria",
  "clubs.log_empty": "Encara no s'ha canviat cap puntuació a mà.",
+ "clubs.log_older": "Mostra les entrades més antigues",
  "clubs.log.rating": "Puntuació",
  "clubs.log.system": "Sistema de puntuació",
  "clubs.log.lock": "Bloqueig",

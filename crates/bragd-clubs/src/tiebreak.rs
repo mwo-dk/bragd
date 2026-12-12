@@ -175,7 +175,7 @@ impl<'a> Table<'a> {
     fn new(t: &'a Tournament) -> Table<'a> {
         let rounds = t.played.len();
         let swiss = t.system.swiss();
-        let slots: Vec<Vec<Slot>> = (0..t.players.len()).map(|p| (0..rounds).map(|r| t.slot(r, p)).collect()).collect();
+        let slots = t.slots();
         let score: Vec<u32> = slots.iter().map(|s| s.iter().map(|x| x.points()).sum()).collect();
         let adjusted = slots
             .iter()
@@ -575,10 +575,10 @@ mod tests {
     #[test]
     fn the_crosstable_reads_as_printed() {
         let t = swiss();
-        let pts: Vec<u32> = (0..16).map(|p| t.points(p)).collect();
+        let pts: Vec<u32> = t.points();
         assert_eq!(pts, [7, 8, 7, 7, 5, 6, 3, 5, 3, 2, 5, 4, 3, 4, 4, 7]);
         let t = round_robin();
-        assert_eq!((0..6).map(|p| t.points(p)).collect::<Vec<_>>(), [7, 7, 7, 3, 3, 3]);
+        assert_eq!(t.points(), [7, 7, 7, 3, 3, 3]);
     }
 
     #[test]

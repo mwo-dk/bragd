@@ -194,6 +194,9 @@ mod tests {
         fn set_position(&mut self, _: &bragd_engines::Position) -> std::io::Result<()> {
             Ok(())
         }
+        fn new_game(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
         fn go(&mut self, _: Limit, _: u32) -> std::io::Result<()> {
             self.1 = false;
             Ok(())

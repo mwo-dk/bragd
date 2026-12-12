@@ -876,6 +876,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "監査ログ",
  "clubs.log_empty": "手動で変更されたレーティングはまだありません。",
+ "clubs.log_older": "古いエントリを表示",
  "clubs.log.rating": "レーティング",
  "clubs.log.system": "レーティング方式",
  "clubs.log.lock": "ロック",

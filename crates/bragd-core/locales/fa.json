@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "گزارش ممیزی",
  "clubs.log_empty": "هنوز هیچ امتیازی دستی تغییر نکرده است.",
+ "clubs.log_older": "نمایش ورودی‌های قدیمی‌تر",
  "clubs.log.rating": "امتیاز",
  "clubs.log.system": "سامانه‌ی امتیازدهی",
  "clubs.log.lock": "قفل",

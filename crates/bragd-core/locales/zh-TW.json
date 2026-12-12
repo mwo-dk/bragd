@@ -876,6 +876,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "審計日誌",
  "clubs.log_empty": "尚未手動修改過任何等級分。",
+ "clubs.log_older": "顯示較舊的項目",
  "clubs.log.rating": "等級分",
  "clubs.log.system": "等級分系統",
  "clubs.log.lock": "鎖定",

@@ -181,6 +181,12 @@ pub fn club_take_over(by: i64, held: State<'_, Held>) -> Res<club::View> {
     with(&held, |c| c.take_over(by))
 }
 
+/// The open Club's audit log entries after the newest `skip`, a page at a time.
+#[tauri::command(async)]
+pub fn club_log(skip: usize, held: State<'_, Held>) -> Res<Vec<club::Entry>> {
+    crate::lock(&held.0).as_ref().ok_or_else(|| t!("clubs.none_open"))?.log(skip).map_err(|e| e.to_string())
+}
+
 /// A player found in a rating list, with the list's name, and whether it is FIDE's (its ID is
 /// then a FIDE ID).
 #[derive(Serialize)]

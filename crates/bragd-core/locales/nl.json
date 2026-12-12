@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Auditlogboek",
  "clubs.log_empty": "Er is nog geen rating met de hand gewijzigd.",
+ "clubs.log_older": "Toon oudere vermeldingen",
  "clubs.log.rating": "Rating",
  "clubs.log.system": "Ratingsysteem",
  "clubs.log.lock": "Slot",

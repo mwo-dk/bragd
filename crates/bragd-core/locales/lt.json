@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Audito žurnalas",
  "clubs.log_empty": "Reitingas dar nekeistas rankiniu būdu.",
+ "clubs.log_older": "Rodyti senesnius įrašus",
  "clubs.log.rating": "Reitingas",
  "clubs.log.system": "Reitingo sistema",
  "clubs.log.lock": "Užraktas",

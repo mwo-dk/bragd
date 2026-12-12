@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Auditní záznam",
  "clubs.log_empty": "Zatím nebylo žádné hodnocení změněno ručně.",
+ "clubs.log_older": "Zobrazit starší záznamy",
  "clubs.log.rating": "Hodnocení",
  "clubs.log.system": "Systém hodnocení",
  "clubs.log.lock": "Zámek",

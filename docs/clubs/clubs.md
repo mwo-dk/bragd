@@ -57,7 +57,7 @@ The rating system is chosen when the Club is made, and a director can change it 
 
 Bragd's Glicko-2 is checked against the worked example in Mark Glickman's description of the system.
 
-**Set rating** asks for the new rating and why. The audit log under the members keeps every change: when, who, the member, the old and new values and the reason. Changing the rating system and taking over the lock are logged too. Ratings from games will come with Tournaments.
+**Set rating** asks for the new rating and why. The audit log under the members keeps every change: when, who, the member, the old and new values and the reason. Changing the rating system and taking over the lock are logged too. It shows the newest 100 entries; **Show older entries** below it brings the next 100. Ratings from games will come with Tournaments.
 
 ## The lock
 
@@ -74,7 +74,7 @@ The lock is a file of its own, so a copy of the Club file carries no lock. A loc
 
 ## Finding players in rating lists
 
-When you add a member, **Find in rating lists** searches the lists Bragd has fetched, by name or by ID. Words of a name can come in any order, each word can be just its start, and accents do not matter: `moller` finds Møller, and `carl mag` finds Carlsen, Magnus. Click a player to fill in the name, the IDs and, for a new member, the starting rating.
+When you add a member, **Find in rating lists** searches the lists Bragd has fetched, by name or by ID. Words of a name can come in any order, each word can be just its start, and accents do not matter: `moller` finds Møller, and `carl mag` finds Carlsen, Magnus. Click a player to fill in the name, the IDs and, for a new member, the starting rating. A list fetched again replaces only that list's players, and the search keeps working on the others while it is read in.
 
 The lists are Sources: the International Chess Federation (FIDE), the Danish Chess Union (DSU), the English Chess Federation (ECF), the Chess Federation of Canada (CFC), the Finnish Chess Federation (SShL), the New Zealand Chess Federation (NZCF), the Swedish Chess Federation (SSF), the Czech Chess Federation (ŠSČR) and the Colombian Chess Federation (FCA). FIDE's list and your own federation's come first. Bragd finds your federation from its language and your system's region: Danish or Denmark gives the DSU, and `en_NZ` gives the NZCF. The other lists wait under **More lists**, and the Clubs page's *Rating lists* panel names only the first ones and any list you have fetched. Each is off until you tick it in the install wizard's Knowledge step or turn it on under chess's **Databases** → Sources. The Helper then fetches it once a month in the background. Its size shows before anything is downloaded. Where each list comes from, its terms, and why other federations' lists are missing: [Rating lists](../reference/rating-lists.md).
 

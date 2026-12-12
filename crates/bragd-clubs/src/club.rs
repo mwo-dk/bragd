@@ -8,6 +8,8 @@
 //! so. A lock of the same user on the same machine is this user's own, left by a window that
 //! closed without letting go.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -19,6 +21,9 @@ use serde::{Deserialize, Serialize};
 use crate::rating::{self, Game, Rating, System};
 use crate::league::League;
 use crate::tournament::{self, Tournament};
+
+/// How many audit log entries one page holds.
+pub const LOG_PAGE: usize = 100;
 
 /// A Club file's extension.
 pub const EXT: &str = "bragd-club";
@@ -277,6 +282,17 @@ pub struct Club {
     me: Holder,
     /// Someone else's lock: the Club is read-only.
     held_by: Option<Holder>,
+    /// The Tournaments and Leagues as listed, read once each and again only when changed.
+    listed: RefCell<Listing>,
+}
+
+/// What `Club::view` lists, by id, as of the file's `data_version`: another process's change
+/// to the file empties it, and this one's own change takes out what it changed.
+#[derive(Default)]
+struct Listing {
+    version: Option<i64>,
+    tournaments: HashMap<i64, Listed>,
+    leagues: HashMap<i64, LeagueListed>,
 }
 
 /// A Club as its page shows it.
@@ -288,8 +304,10 @@ pub struct View {
     /// Someone else has it open: it is read-only until taken over.
     pub held_by: Option<Holder>,
     pub members: Vec<Member>,
-    /// Newest first.
+    /// The newest `LOG_PAGE` entries, newest first; `Club::log` gives the rest.
     pub log: Vec<Entry>,
+    /// How many entries the log has in all.
+    pub log_total: usize,
     pub tournaments: Vec<Listed>,
     pub leagues: Vec<LeagueListed>,
 }
@@ -399,7 +417,7 @@ impl Club {
         let mut db = Connection::open(path)?;
         FORMAT.open(&mut db)?;
         db.execute("INSERT INTO club (key, value) VALUES ('name', ?1), ('system', ?2)", params![name.trim(), system_id(system)])?;
-        let club = Club { path: path.into(), db, me, held_by: None };
+        let club = Club { path: path.into(), db, me, held_by: None, listed: RefCell::default() };
         club.insert(&Details { name: director.trim().into(), role: Some(Role::Director), ..Details::default() }, Rating::default())?;
         Ok(club)
     }
@@ -420,7 +438,7 @@ impl Club {
             Some(h) if version < FORMAT.version() => return Err(Error::ReadOnly(h.clone())),
             Some(_) => {}
         }
-        Ok(Club { path: path.into(), db, me, held_by })
+        Ok(Club { path: path.into(), db, me, held_by, listed: RefCell::default() })
     }
 
     pub fn path(&self) -> &Path {
@@ -465,32 +483,59 @@ impl Club {
     }
 
     /// The audit log, newest first.
-    pub fn log(&self) -> Result<Vec<Entry>> {
-        let mut q = self.db.prepare("SELECT at, who, member, what, old, new, why FROM log ORDER BY id DESC")?;
-        let rows = q.query_map([], |r| Ok(Entry { at: r.get::<_, i64>(0)? as u64, who: r.get(1)?, member: r.get(2)?, what: r.get(3)?, old: r.get(4)?, new: r.get(5)?, why: r.get(6)? }))?;
+    /// A page of the audit log, newest first, after the newest `skip` entries.
+    pub fn log(&self, skip: usize) -> Result<Vec<Entry>> {
+        let mut q = self.db.prepare("SELECT at, who, member, what, old, new, why FROM log ORDER BY id DESC LIMIT ?1 OFFSET ?2")?;
+        let rows = q.query_map([LOG_PAGE as i64, skip as i64], |r| Ok(Entry { at: r.get::<_, i64>(0)? as u64, who: r.get(1)?, member: r.get(2)?, what: r.get(3)?, old: r.get(4)?, new: r.get(5)?, why: r.get(6)? }))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     pub fn view(&self) -> Result<View> {
-        Ok(View { path: self.path.clone(), name: self.name()?, system: self.system()?, held_by: self.held_by.clone(), members: self.members()?, log: self.log()?, tournaments: self.tournaments()?, leagues: self.leagues()? })
+        Ok(View { path: self.path.clone(), name: self.name()?, system: self.system()?, held_by: self.held_by.clone(), members: self.members()?, log: self.log(0)?, log_total: self.db.query_row("SELECT count(*) FROM log", [], |r| r.get::<_, i64>(0))? as usize, tournaments: self.tournaments()?, leagues: self.leagues()? })
+    }
+
+    /// Empties the listing when another process changed the file since it was made.
+    fn listing(&self) -> Result<std::cell::RefMut<'_, Listing>> {
+        let version: i64 = self.db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        let mut l = self.listed.borrow_mut();
+        if l.version != Some(version) {
+            *l = Listing { version: Some(version), ..Listing::default() };
+        }
+        Ok(l)
+    }
+
+    /// Tournament or League `id` is to be read again for the listing.
+    fn changed(&self, id: i64) {
+        let mut l = self.listed.borrow_mut();
+        l.tournaments.remove(&id);
+        l.leagues.remove(&id);
+    }
+
+    /// The ids of `table`, newest first, with the stored data of those `known` does not hold.
+    fn unlisted(&self, table: &str, known: impl Fn(i64) -> bool) -> Result<Vec<(i64, Option<String>)>> {
+        let ids: Vec<i64> = self.db.prepare(&format!("SELECT id FROM {table} ORDER BY id DESC"))?.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+        let mut q = self.db.prepare(&format!("SELECT data FROM {table} WHERE id = ?1"))?;
+        ids.into_iter().map(|id| Ok((id, if known(id) { None } else { Some(q.query_row([id], |r| r.get(0))?) }))).collect()
     }
 
     /// The Club's Tournaments, newest first.
     pub fn tournaments(&self) -> Result<Vec<Listed>> {
-        let mut q = self.db.prepare("SELECT id, data FROM tournaments ORDER BY id DESC")?;
-        let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let mut l = self.listing()?;
+        let rows = self.unlisted("tournaments", |id| l.tournaments.contains_key(&id))?;
         let mut out = vec![];
-        for row in rows {
-            let (id, data) = row?;
-            // One damaged Tournament must not keep the rest of the Club out of reach.
-            let t = match parse(&data) {
-                Ok(t) => t,
-                Err(e) => {
-                    out.push(Listed { id, damaged: Some(e.to_string()), name: damaged_name(&data), date: String::new(), system: tournament::System::Knockout, system_name: String::new(), rounds: 0, paired: 0, players: 0 });
-                    continue;
-                }
-            };
-            out.push(Listed { id, damaged: None, name: t.name, date: t.date, system: t.system, system_name: bragd_core::t!(t.system.key()), rounds: t.rounds, paired: t.played.len() as u32, players: t.players.len() as u32 });
+        for (id, data) in rows {
+            if let Some(data) = data {
+                // One damaged Tournament must not keep the rest of the Club out of reach.
+                let listed = match parse(&data) {
+                    Ok(t) => Listed { id, damaged: None, name: t.name, date: t.date, system: t.system, system_name: String::new(), rounds: t.rounds, paired: t.played.len() as u32, players: t.players.len() as u32 },
+                    Err(e) => Listed { id, damaged: Some(e.to_string()), name: damaged_name(&data), date: String::new(), system: tournament::System::Knockout, system_name: String::new(), rounds: 0, paired: 0, players: 0 },
+                };
+                l.tournaments.insert(id, listed);
+            }
+            let t = &l.tournaments[&id];
+            // Named in the language of the moment, which may have changed since it was read.
+            let system_name = if t.damaged.is_none() { bragd_core::t!(t.system.key()) } else { String::new() };
+            out.push(Listed { system_name, ..t.clone() });
         }
         Ok(out)
     }
@@ -508,7 +553,9 @@ impl Club {
             t.arbiter = who;
         }
         self.db.execute("INSERT INTO tournaments (data) VALUES (?1)", [json(&t)?])?;
-        Ok(self.db.last_insert_rowid())
+        let id = self.db.last_insert_rowid();
+        self.changed(id);
+        Ok(id)
     }
 
     /// Adds a Tournament read from a bundle, which may come from another Club: its players'
@@ -537,6 +584,7 @@ impl Club {
             let who = self.official(by)?;
             let mut t = self.tournament(id)?;
             let r = f(&mut t, &who)?;
+            self.changed(id);
             self.db.execute("UPDATE tournaments SET data = ?2 WHERE id = ?1", params![id, json(&t)?])?;
             Ok(r)
         })
@@ -567,6 +615,7 @@ impl Club {
             }
             self.rate_period(&who, &t.member_games(), &t.name)?;
             t.rated = true;
+            self.changed(id);
             self.db.execute("UPDATE tournaments SET data = ?2 WHERE id = ?1", params![id, json(&t)?])?;
             Ok(())
         })
@@ -582,19 +631,18 @@ impl Club {
     /// Deletes a Tournament; only a director may.
     /// The Club's Leagues, newest first.
     pub fn leagues(&self) -> Result<Vec<LeagueListed>> {
-        let mut q = self.db.prepare("SELECT id, data FROM leagues ORDER BY id DESC")?;
-        let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        let mut l = self.listing()?;
+        let rows = self.unlisted("leagues", |id| l.leagues.contains_key(&id))?;
         let mut out = vec![];
-        for row in rows {
-            let (id, data) = row?;
-            let l = match parse_league(&data) {
-                Ok(l) => l,
-                Err(e) => {
-                    out.push(LeagueListed { id, damaged: Some(e.to_string()), name: damaged_name(&data), date: String::new(), rounds: 0, teams: 0, paired: 0 });
-                    continue;
-                }
-            };
-            out.push(LeagueListed { id, damaged: None, rounds: l.rounds(), name: l.name, date: l.date, teams: l.teams.len() as u32, paired: l.played.len() as u32 });
+        for (id, data) in rows {
+            if let Some(data) = data {
+                let listed = match parse_league(&data) {
+                    Ok(x) => LeagueListed { id, damaged: None, rounds: x.rounds(), name: x.name, date: x.date, teams: x.teams.len() as u32, paired: x.played.len() as u32 },
+                    Err(e) => LeagueListed { id, damaged: Some(e.to_string()), name: damaged_name(&data), date: String::new(), rounds: 0, teams: 0, paired: 0 },
+                };
+                l.leagues.insert(id, listed);
+            }
+            out.push(l.leagues[&id].clone());
         }
         Ok(out)
     }
@@ -608,7 +656,9 @@ impl Club {
     pub fn add_league(&self, by: i64, l: &League) -> Result<i64> {
         self.official(by)?;
         self.db.execute("INSERT INTO leagues (data) VALUES (?1)", [json(l)?])?;
-        Ok(self.db.last_insert_rowid())
+        let id = self.db.last_insert_rowid();
+        self.changed(id);
+        Ok(id)
     }
 
     /// Changes a League as `f` says, by a director or an arbiter (named to `f` for the log);
@@ -618,6 +668,7 @@ impl Club {
             let who = self.official(by)?;
             let mut l = self.league(id)?;
             let r = f(&mut l, &who)?;
+            self.changed(id);
             self.db.execute("UPDATE leagues SET data = ?2 WHERE id = ?1", params![id, json(&l)?])?;
             Ok(r)
         })
@@ -625,12 +676,14 @@ impl Club {
 
     pub fn remove_league(&self, by: i64, id: i64) -> Result<()> {
         self.director(by)?;
+        self.changed(id);
         self.db.execute("DELETE FROM leagues WHERE id = ?1", [id])?;
         Ok(())
     }
 
     pub fn remove_tournament(&self, by: i64, id: i64) -> Result<()> {
         self.director(by)?;
+        self.changed(id);
         self.db.execute("DELETE FROM tournaments WHERE id = ?1", [id])?;
         Ok(())
     }
@@ -820,7 +873,13 @@ impl Drop for Club {
     }
 }
 
+// Tournaments and Leagues read from their JSON, for tests that count work.
+#[cfg(test)]
+thread_local! { static PARSED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+
 fn parse(data: &str) -> Result<Tournament> {
+    #[cfg(test)]
+    PARSED.set(PARSED.get() + 1);
     let t: Tournament = serde_json::from_str(data).map_err(|e| Error::Db(e.to_string()))?;
     // A Club file is shared by copying it: one edited by hand must not crash the page.
     if t.sound() { Ok(t) } else { Err(Error::Invalid("tournaments.error.damaged")) }
@@ -833,6 +892,8 @@ fn damaged_name(data: &str) -> String {
 }
 
 fn parse_league(data: &str) -> Result<League> {
+    #[cfg(test)]
+    PARSED.set(PARSED.get() + 1);
     let l: League = serde_json::from_str(data).map_err(|e| Error::Db(e.to_string()))?;
     if l.sound() { Ok(l) } else { Err(Error::Invalid("leagues.error.damaged")) }
 }
@@ -926,7 +987,7 @@ mod tests {
         assert_eq!(c.set_rating(me, bo, f64::NAN, "x"), Err(Error::Invalid("clubs.error.rating")));
         let before = bragd_core::fs::now();
         c.set_rating(me, bo, 1650.0, "Rated games at the open").unwrap();
-        let log = c.log().unwrap();
+        let log = c.log(0).unwrap();
         assert_eq!(log.len(), 1);
         let e = &log[0];
         assert_eq!((e.who.as_str(), e.member.as_str(), e.what.as_str(), e.old.as_str(), e.new.as_str(), e.why.as_str()), ("Mette", "Bo", "rating", "1600", "1650", "Rated games at the open"));
@@ -947,10 +1008,10 @@ mod tests {
         c.rate(me, &[(me, bo, 1.0)], "Club evening").unwrap();
         assert_eq!(c.member(me).unwrap().rating.rating, 1510.0);
         assert_eq!(c.member(bo).unwrap().rating.rating, 1490.0);
-        assert_eq!(c.log().unwrap().len(), 4);
+        assert_eq!(c.log(0).unwrap().len(), 4);
         assert_eq!(c.rate(me, &[(me, 999, 1.0)], "x"), Err(Error::NoMember));
         c.set_system(me, System::Glicko2, "Move to Glicko-2").unwrap();
-        assert_eq!((c.system().unwrap(), c.log().unwrap()[0].what.as_str()), (System::Glicko2, "system"));
+        assert_eq!((c.system().unwrap(), c.log(0).unwrap()[0].what.as_str()), (System::Glicko2, "system"));
     }
 
     #[test]
@@ -1030,7 +1091,7 @@ mod tests {
         c.take_over(me).unwrap();
         assert!(!c.read_only());
         c.set_rating(me, me, 1600.0, "x").unwrap();
-        let log = c.log().unwrap();
+        let log = c.log(0).unwrap();
         assert_eq!((log[1].what.as_str(), log[1].old.as_str(), log[1].who.as_str()), ("lock", "anna@club-pc", "Mette"));
         // Taken over by someone else in turn while open here: no more changes from here.
         someone_else(&path);
@@ -1117,7 +1178,7 @@ mod tests {
         })
         .unwrap();
         c.rate_tournament(me, id).unwrap();
-        assert_eq!(c.log().unwrap()[0].why, "Autumn Swiss");
+        assert_eq!(c.log(0).unwrap()[0].why, "Autumn Swiss");
         assert_eq!(c.rate_tournament(me, id), Err(Error::Invalid("tournaments.error.rated")));
         c.remove_tournament(me, id).unwrap();
         assert!(c.tournaments().unwrap().is_empty());
@@ -1145,7 +1206,7 @@ mod tests {
         assert_eq!((got.players[0].member, got.players[1].member, got.rated), (Some(bo), None, false));
         // Dan is no member here, so there is nothing to rate and no member is touched.
         c.rate_tournament(me, id).unwrap();
-        assert!(c.log().unwrap().iter().all(|e| e.why != "Joint open"));
+        assert!(c.log(0).unwrap().iter().all(|e| e.why != "Joint open"));
     }
 
     #[test]
@@ -1178,4 +1239,49 @@ mod tests {
         Connection::open(&copy).unwrap().pragma_update(None, "user_version", FORMAT.version() + 1).unwrap();
         assert_eq!(Club::open(&copy).err(), Some(Error::Newer));
     }
+    /// Changing a member parses no Tournament or League again; changing one parses only it, and
+    /// another process's change to the file has them all read again.
+    #[test]
+    fn the_club_page_reads_again_only_what_changed() {
+        let d = Tmp::new("listing");
+        let c = Club::create(&d.club(), "K", System::Glicko2, "Mette").unwrap();
+        let me = c.members().unwrap()[0].id;
+        let ids: Vec<i64> = (0..5).map(|i| c.add_tournament(me, &Tournament::new(&format!("T{i}"), tournament::System::Dutch { baku: false }, 5, "").unwrap()).unwrap()).collect();
+        c.add_league(me, &League::new("Division 1", 1, false, "").unwrap()).unwrap();
+        c.view().unwrap();
+        PARSED.set(0);
+        c.add(me, &Details { name: "Bo".into(), ..Details::default() }, None).unwrap();
+        assert_eq!(c.view().unwrap().tournaments.len(), 5);
+        assert_eq!(PARSED.get(), 0, "a member's change reads no Tournament");
+        c.change_tournament(me, ids[2], |t, _| {
+            t.name = "Renamed".into();
+            Ok(())
+        })
+        .unwrap();
+        PARSED.set(0);
+        let v = c.view().unwrap();
+        assert_eq!(PARSED.get(), 1);
+        assert_eq!(v.tournaments.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["T4", "T3", "Renamed", "T1", "T0"]);
+        let other = Connection::open(d.club()).unwrap();
+        other.execute("UPDATE tournaments SET data = json_set(data, '$.name', 'Elsewhere') WHERE id = ?1", [ids[0]]).unwrap();
+        PARSED.set(0);
+        assert_eq!(c.view().unwrap().tournaments[4].name, "Elsewhere");
+        assert_eq!(PARSED.get(), 6);
+    }
+
+    #[test]
+    fn the_audit_log_comes_a_page_at_a_time() {
+        let d = Tmp::new("log-pages");
+        let c = Club::create(&d.club(), "K", System::Glicko2, "Mette").unwrap();
+        let me = c.members().unwrap()[0].id;
+        for i in 0..LOG_PAGE + 20 {
+            c.set_rating(me, me, 1500.0 + i as f64, &format!("r{i}")).unwrap();
+        }
+        let v = c.view().unwrap();
+        assert_eq!((v.log.len(), v.log_total), (LOG_PAGE, LOG_PAGE + 20));
+        assert_eq!(v.log[0].why, format!("r{}", LOG_PAGE + 19));
+        let rest = c.log(LOG_PAGE).unwrap();
+        assert_eq!((rest.len(), rest[19].why.as_str()), (20, "r0"));
+    }
+
 }

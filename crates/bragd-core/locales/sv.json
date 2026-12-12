@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Granskningslogg",
  "clubs.log_empty": "Ingen rating har ändrats för hand ännu.",
+ "clubs.log_older": "Visa äldre poster",
  "clubs.log.rating": "Rating",
  "clubs.log.system": "Ratingsystem",
  "clubs.log.lock": "Lås",

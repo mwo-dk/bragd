@@ -494,6 +494,7 @@ fn main() {
             clubs::club_rating,
             clubs::club_system,
             clubs::club_take_over,
+            clubs::club_log,
             clubs::rating_search,
             tournaments::tournament_new,
             tournaments::tournament_variants,

@@ -38,13 +38,15 @@ pub fn trf(t: &Tournament, national: Option<&National>) -> String {
     let n = numbers(t);
     let standings = t.standings();
     let rank = |p: usize| standings.iter().find(|s| s.player == p).map_or(0, |s| s.rank);
+    let (slots, points) = (t.slots(), t.points());
     let mut players: Vec<TrfPlayer> = (0..t.players.len())
         .map(|p| {
             let pl = &t.players[p];
-            let rounds = (0..t.played.len())
-                .map(|r| {
+            let rounds = slots[p]
+                .iter()
+                .map(|&s| {
                     let colour = |white: bool| Some(if white { Colour::White } else { Colour::Black });
-                    match t.slot(r, p) {
+                    match s {
                         Slot::Played { opponent, white, points } => TrfGame { opponent: Some(n[opponent]), colour: colour(white), result: ['0', '=', '1'][points as usize] },
                         Slot::Forfeit { opponent, white, points } => TrfGame { opponent: Some(n[opponent]), colour: colour(white), result: if points == 2 { '+' } else { '-' } },
                         Slot::Pending { opponent, white } => TrfGame { opponent: Some(n[opponent]), colour: colour(white), result: ' ' },
@@ -63,7 +65,7 @@ pub fn trf(t: &Tournament, national: Option<&National>) -> String {
                 federation: pl.federation.clone(),
                 fide_id: pl.fide_id.clone(),
                 born: String::new(),
-                points: t.points(p),
+                points: points[p],
                 rank: rank(p),
                 rounds,
             }
@@ -237,11 +239,12 @@ pub fn standings_html(t: &Tournament) -> String {
         h.push_str(&format!("<th>{r}</th>"));
     }
     h.push_str(&format!("<th>{}</th></tr></thead><tbody>", esc(&t!("tournaments.points"))));
+    let slots = t.slots();
     for s in &rows {
         h.push_str(&format!("<tr><td class=\"n\">{}</td><td class=\"n\">{}</td><td>{}</td>", s.rank, n[s.player], esc(&t.players[s.player].name)));
-        for r in 0..t.played.len() {
+        for &slot in &slots[s.player] {
             let c = |w: bool| if w { "w" } else { "b" };
-            let cell = match t.slot(r, s.player) {
+            let cell = match slot {
                 Slot::Played { opponent, white, points } => format!("{}{}{}", n[opponent], c(white), ["0", "½", "1"][points as usize]),
                 Slot::Forfeit { opponent, white, points } => format!("{}{}{}", n[opponent], c(white), if points == 2 { "+" } else { "−" }),
                 Slot::Pending { opponent, white } => format!("{}{}", n[opponent], c(white)),
@@ -266,6 +269,7 @@ fn trim(v: f64) -> String {
 
 fn rounds_html(t: &Tournament, rounds: std::ops::Range<usize>) -> String {
     let mut h = String::new();
+    let slots = t.slots();
     for r in rounds {
         let round = &t.played[r];
         h.push_str(&format!(
@@ -280,7 +284,7 @@ fn rounds_html(t: &Tournament, rounds: std::ops::Range<usize>) -> String {
         ));
         for (b, g) in round.games.iter().enumerate() {
             let (w, k) = (&t.players[g.white], &t.players[g.black]);
-            let before = |p: usize| half_text((0..r).map(|x| t.slot(x, p).points()).sum());
+            let before = |p: usize| half_text(slots.get(p).map_or(0, |s| s[..r].iter().map(|x| x.points()).sum()));
             h.push_str(&format!(
                 "<tr><td class=\"n\">{}</td><td>{}</td><td class=\"n\">{}</td><td>{}</td><td>{}</td><td class=\"n\">{}</td></tr>",
                 b + 1,
@@ -396,7 +400,7 @@ mod tests {
         // Bo, number 3, had the bye in Round 1.
         assert_eq!((back.players[2].name.as_str(), back.players[2].rounds[0].result), ("Bo", 'U'));
         let total: u32 = back.players.iter().map(|p| p.points).sum();
-        assert_eq!(total, (0..3).map(|p| t.points(p)).sum::<u32>());
+        assert_eq!(total, t.points().iter().sum::<u32>());
     }
 
     #[test]

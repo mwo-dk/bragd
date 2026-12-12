@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Prüfprotokoll",
  "clubs.log_empty": "Noch keine Wertung von Hand geändert.",
+ "clubs.log_older": "Ältere Einträge anzeigen",
  "clubs.log.rating": "Wertung",
  "clubs.log.system": "Wertungssystem",
  "clubs.log.lock": "Sperre",
