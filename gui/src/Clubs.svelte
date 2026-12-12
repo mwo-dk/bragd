@@ -95,6 +95,11 @@
     }
   }
   const change = (/** @type {() => Promise<any>} */ f) => run(f).then((v) => v && show(v));
+  /** The audit log comes a page at a time, newest first. */
+  async function older() {
+    const more = await run(() => api.clubLog(club.log.length));
+    if (more) club.log = [...club.log, ...more];
+  }
 
   const when = (/** @type {number} */ at) => new Date(at * 1000).toLocaleString(i18n.lang, { dateStyle: "medium", timeStyle: "short" });
   const rating = (/** @type {any} */ m) =>
@@ -345,6 +350,9 @@
             </tbody>
           </table>
         </Scroll>
+        {#if club.log.length < club.log_total}
+          <button onclick={older}>{t("clubs.log_older")}</button>
+        {/if}
       {/if}
     </div>
     {/if}

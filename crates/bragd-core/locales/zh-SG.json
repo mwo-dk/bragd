@@ -876,6 +876,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "审计日志",
  "clubs.log_empty": "尚未手动修改过任何等级分。",
+ "clubs.log_older": "显示更早的条目",
  "clubs.log.rating": "等级分",
  "clubs.log.system": "等级分系统",
  "clubs.log.lock": "锁定",

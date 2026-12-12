@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Auditilogi",
  "clubs.log_empty": "Käsitsi pole veel ühtegi reitingut muudetud.",
+ "clubs.log_older": "Näita vanemaid kirjeid",
  "clubs.log.rating": "Reiting",
  "clubs.log.system": "Reitingusüsteem",
  "clubs.log.lock": "Lukk",

@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Journal d’audit",
  "clubs.log_empty": "Aucune cote n’a encore été modifiée à la main.",
+ "clubs.log_older": "Afficher les entrées plus anciennes",
  "clubs.log.rating": "Cote",
  "clubs.log.system": "Système de cote",
  "clubs.log.lock": "Verrou",

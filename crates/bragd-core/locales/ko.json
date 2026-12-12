@@ -876,6 +876,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "감사 로그",
  "clubs.log_empty": "손으로 바꾼 레이팅이 아직 없습니다.",
+ "clubs.log_older": "이전 항목 보기",
  "clubs.log.rating": "레이팅",
  "clubs.log.system": "레이팅 방식",
  "clubs.log.lock": "잠금",

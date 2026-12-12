@@ -885,6 +885,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Журнал аудиту",
  "clubs.log_empty": "Рейтинг ще не змінювали вручну.",
+ "clubs.log_older": "Показати старіші записи",
  "clubs.log.rating": "Рейтинг",
  "clubs.log.system": "Система рейтингу",
  "clubs.log.lock": "Блокування",

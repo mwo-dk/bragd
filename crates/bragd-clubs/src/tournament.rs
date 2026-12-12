@@ -274,6 +274,10 @@ impl TeamScore {
     }
 }
 
+// Games read to find what players had, for tests that count work.
+#[cfg(test)]
+thread_local! { pub(crate) static GAMES_READ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+
 /// What one player had in one Round.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
@@ -604,36 +608,60 @@ impl Tournament {
         Ok(())
     }
 
-    /// What player `p` had in Round `r` (from 0).
-    pub fn slot(&self, r: usize, p: usize) -> Slot {
-        let Some(round) = self.played.get(r) else { return Slot::Absent };
-        if round.bye == Some(p) {
+    /// What each player had in Round `r` (from 0), by player: every Game of the Round read once.
+    fn round_slots(&self, r: usize) -> Vec<Slot> {
+        let mut out = vec![Slot::Absent; self.players.len()];
+        let Some(round) = self.played.get(r) else { return out };
+        let mut put = |p: usize, s: Slot| {
+            if let Some(x) = out.get_mut(p) {
+                *x = s;
+            }
+        };
+        for g in round.games.iter().rev() {
+            #[cfg(test)]
+            GAMES_READ.set(GAMES_READ.get() + 1);
+            for (p, opponent, white) in [(g.white, g.black, true), (g.black, g.white, false)] {
+                put(
+                    p,
+                    match g.result {
+                        None => Slot::Pending { opponent, white },
+                        Some(o) => {
+                            let points = if white { o.points().0 } else { o.points().1 };
+                            if o.played() { Slot::Played { opponent, white, points } } else { Slot::Forfeit { opponent, white, points } }
+                        }
+                    },
+                );
+            }
+        }
+        for &p in &round.half {
+            put(p, Slot::HalfBye);
+        }
+        if let Some(p) = round.bye {
             // A round-robin's bye is a free round with no points.
-            return if self.system.swiss() { Slot::PairingBye } else { Slot::Absent };
+            put(p, if self.system.swiss() { Slot::PairingBye } else { Slot::Absent });
         }
-        if round.half.contains(&p) {
-            return Slot::HalfBye;
-        }
-        for g in &round.games {
-            let (opponent, white) = match (g.white == p, g.black == p) {
-                (true, _) => (g.black, true),
-                (_, true) => (g.white, false),
-                _ => continue,
-            };
-            return match g.result {
-                None => Slot::Pending { opponent, white },
-                Some(o) => {
-                    let points = if white { o.points().0 } else { o.points().1 };
-                    if o.played() { Slot::Played { opponent, white, points } } else { Slot::Forfeit { opponent, white, points } }
-                }
-            };
-        }
-        Slot::Absent
+        out
     }
 
-    /// Points so far, in halves.
-    pub fn points(&self, p: usize) -> u32 {
-        (0..self.played.len()).map(|r| self.slot(r, p).points()).sum()
+    /// What player `p` had in Round `r` (from 0). For many players, `slots`.
+    pub fn slot(&self, r: usize, p: usize) -> Slot {
+        self.round_slots(r).get(p).copied().unwrap_or(Slot::Absent)
+    }
+
+    /// What each player had in each Round: `[player][round]`.
+    pub fn slots(&self) -> Vec<Vec<Slot>> {
+        let mut out = vec![Vec::with_capacity(self.played.len()); self.players.len()];
+        for r in 0..self.played.len() {
+            for (p, s) in self.round_slots(r).into_iter().enumerate() {
+                out[p].push(s);
+            }
+        }
+        out
+    }
+
+    /// Each player's points so far, in halves.
+    pub fn points(&self) -> Vec<u32> {
+        self.slots().iter().map(|s| s.iter().map(|x| x.points()).sum()).collect()
     }
 
     /// Players in seeding order: rating, highest first, then title, then name.
@@ -753,9 +781,11 @@ impl Tournament {
         for (k, &p) in order.iter().enumerate() {
             tpn[p] = k as u32 + 1;
         }
+        let slots = self.slots();
         let history = |p: usize| -> Vec<pairing::Round> {
-            (0..self.played.len())
-                .map(|k| match self.slot(k, p) {
+            slots[p]
+                .iter()
+                .map(|&s| match s {
                     Slot::Played { opponent, white, points } => pairing::Round::Played { opponent: tpn[opponent], colour: colour(white), points },
                     Slot::Forfeit { opponent, points, .. } => pairing::Round::Forfeit { opponent: tpn[opponent], points },
                     Slot::PairingBye => pairing::Round::PairingBye { points: 2 },
@@ -836,13 +866,14 @@ impl Tournament {
         let name = |p: usize| self.players[p].name.clone();
         // Who meet again, and a second bye: named for every Swiss, as no Swiss allows them.
         if self.system.swiss() {
-            let met = |a: usize, b: usize| (0..r).any(|k| matches!(self.slot(k, a), Slot::Played { opponent, .. } if opponent == b));
+            let slots = before.slots();
+            let met = |a: usize, b: usize| slots.get(a).is_some_and(|s| s.iter().any(|x| matches!(x, Slot::Played { opponent, .. } if *opponent == b)));
             let again: Vec<(String, String)> = pairs.iter().filter(|&&(w, b)| met(w, b)).map(|&(w, b)| (name(w), name(b))).collect();
             if !again.is_empty() {
                 warnings.push(Warning::Rematch { boards: again });
             }
             if let Some(p) = bye
-                && (0..r).any(|k| self.slot(k, p) == Slot::PairingBye)
+                && slots.get(p).is_some_and(|s| s.contains(&Slot::PairingBye))
             {
                 warnings.push(Warning::SecondBye { player: name(p) });
             }
@@ -1012,12 +1043,24 @@ impl Tournament {
         if self.system != System::Knockout || r >= self.played.len() {
             return vec![];
         }
-        let on_board = |round: &Round, p: usize| round.games.iter().any(|g| g.white == p || g.black == p);
+        // Who sat at a board in a Round, and who won there: each Game read once.
+        let marked = |round: &Round, of: &dyn Fn(&Game) -> Vec<usize>| {
+            let mut m = vec![false; self.players.len()];
+            for p in round.games.iter().flat_map(of) {
+                if let Some(x) = m.get_mut(p) {
+                    *x = true;
+                }
+            }
+            m
+        };
+        let seated = |round: &Round| marked(round, &|g| vec![g.white, g.black]);
         let mut alive: Vec<usize> = self.seeds.clone();
         for round in &self.played[..r] {
-            alive.retain(|&p| !on_board(round, p) || round.games.iter().any(|g| g.winner() == Some(p)));
+            let (on, won) = (seated(round), marked(round, &|g| g.winner().into_iter().collect()));
+            alive.retain(|&p| !on.get(p).copied().unwrap_or(false) || won.get(p).copied().unwrap_or(false));
         }
-        alive.retain(|&p| !on_board(&self.played[r], p));
+        let on = seated(&self.played[r]);
+        alive.retain(|&p| !on.get(p).copied().unwrap_or(false));
         alive
     }
 
@@ -1026,6 +1069,7 @@ impl Tournament {
         if !matches!(self.system, System::Scheveningen { .. }) {
             return vec![];
         }
+        let slots = self.slots();
         self.played
             .iter()
             .enumerate()
@@ -1033,7 +1077,7 @@ impl Tournament {
                 let mut s = TeamScore::default();
                 for p in 0..self.players.len() {
                     if let team @ 1..=2 = self.players[p].team {
-                        s.board_points[team as usize - 1] += self.slot(r, p).points();
+                        s.board_points[team as usize - 1] += slots[p][r].points();
                     }
                 }
                 if round.complete() {
@@ -1185,7 +1229,7 @@ mod tests {
         t.pair_next().unwrap();
         assert_eq!(t.set_result("Mette", 0, 0, Some(Outcome::Draw), ""), Err(Error::Invalid("tournaments.error.match_draw")));
         t.set_result("Mette", 0, 0, Some(Outcome::Black), "").unwrap();
-        assert_eq!(t.points(by_name(&t, "Bo")), 2);
+        assert_eq!(t.points()[by_name(&t, "Bo")], 2);
     }
 
     #[test]
@@ -1194,7 +1238,7 @@ mod tests {
         t.pair_next().unwrap();
         assert_eq!(pairs(&t), [("Anna".into(), "Bo".into()), ("Dan".into(), "Carl".into())]);
         assert_eq!(t.played[0].bye, Some(by_name(&t, "Eva")));
-        assert_eq!(t.points(by_name(&t, "Eva")), 2);
+        assert_eq!(t.points()[by_name(&t, "Eva")], 2);
         assert_eq!(t.can_pair(), Err(Error::Invalid("tournaments.error.results_missing")));
     }
 
@@ -1214,7 +1258,7 @@ mod tests {
         assert_eq!(t.players[eva].joined, 1);
         t.set_status("Mette", eva, Status::Here).unwrap();
         t.pair_next().unwrap();
-        assert_eq!(t.points(eva), 0);
+        assert_eq!(t.points()[eva], 0);
         assert_eq!(t.played[1].games.len() + t.played[1].bye.iter().count(), 2, "Anna, Bo, Carl and Eva are paired: {:?}", pairs(&t));
     }
 
@@ -1226,12 +1270,12 @@ mod tests {
             t.set_result("Mette", 0, b, Some(Outcome::White), "").unwrap();
         }
         let dan = by_name(&t, "Dan");
-        let before = t.points(dan);
+        let before = t.points()[dan];
         t.set_status("Mette", dan, Status::Withdrawn).unwrap();
         assert_eq!(t.log.last().unwrap().what, "status");
         t.pair_next().unwrap();
         assert!(t.played[1].games.iter().all(|g| g.white != dan && g.black != dan));
-        assert_eq!(t.points(dan), before);
+        assert_eq!(t.points()[dan], before);
     }
 
     #[test]
@@ -1244,7 +1288,7 @@ mod tests {
         t.set_result("Mette", 0, 0, Some(Outcome::Draw), "Score sheets say draw").unwrap();
         let e = t.log.last().unwrap();
         assert_eq!((e.what.as_str(), e.old.as_str(), e.new.as_str(), e.why.as_str(), e.who.as_str()), ("result", "1: 1-0", "1: ½-½", "Score sheets say draw", "Mette"));
-        assert_eq!(t.points(by_name(&t, "Bo")), 1);
+        assert_eq!(t.points()[by_name(&t, "Bo")], 1);
     }
 
     #[test]
@@ -1573,7 +1617,7 @@ mod tests {
         }
         t.pair_next().unwrap();
         assert!(t.played[1].games.iter().any(|g| (g.white, g.black) == (a, c) || (g.white, g.black) == (c, a)), "{:?}", pairs(&t));
-        assert_eq!(t.points(c), 0, "the half point is for the pairing only");
+        assert_eq!(t.points()[c], 0, "the half point is for the pairing only");
         // Carl beats Anna, Bo beats Dan: Carl 1/1, Anna 1/2, Bo 1/2, Dan 0/1.
         for (k, g) in t.played[1].games.clone().iter().enumerate() {
             let winner = if g.white == c || g.white == b { Outcome::White } else { Outcome::Black };
@@ -1593,4 +1637,33 @@ mod tests {
         assert_eq!(serde_json::from_str::<System>(r#"{"kind":"dutch"}"#).unwrap(), System::Dutch { baku: false });
         assert_eq!(Tournament::new("D", System::DropIn { standings: DropIn::Best(0) }, 9, "").err(), Some(Error::Invalid("tournaments.error.best")));
     }
+    /// Standings, a hand pairing's check, the knockout and team views and the exports each read
+    /// every Game a few times at most, not once per player and Round.
+    #[test]
+    fn the_views_of_a_tournament_read_each_game_a_few_times() {
+        let names: Vec<String> = (0..40).map(|i| format!("P{i:02}")).collect();
+        let field: Vec<(&str, u32)> = names.iter().enumerate().map(|(i, n)| (n.as_str(), 2400 - 10 * i as u32)).collect();
+        let mut t = named(&field);
+        for r in 0..4 {
+            t.pair_next().unwrap();
+            for b in 0..t.played[r].games.len() {
+                t.set_result("Mette", r, b, Some(Outcome::White), "").unwrap();
+            }
+        }
+        let games: u64 = t.played.iter().map(|r| r.games.len() as u64).sum();
+        let last: Vec<(usize, usize)> = t.played[3].games.iter().map(|g| (g.white, g.black)).collect();
+        GAMES_READ.set(0);
+        let points = t.points();
+        let standings = t.standings();
+        t.check(&last, t.played[3].bye).unwrap();
+        (0..4).for_each(|r| drop(t.through(r)));
+        t.team_scores();
+        crate::export::trf(&t, None);
+        crate::export::standings_html(&t);
+        let read = GAMES_READ.get();
+        assert_eq!(points.iter().sum::<u32>(), 2 * games as u32);
+        assert_eq!(standings.len(), 40);
+        assert!(read <= 20 * games, "{read} Games read for {games} Games");
+    }
+
 }

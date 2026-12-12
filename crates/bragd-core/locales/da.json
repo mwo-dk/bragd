@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Revisionslog",
  "clubs.log_empty": "Ingen rating er endnu ændret i hånden.",
+ "clubs.log_older": "Vis ældre poster",
  "clubs.log.rating": "Rating",
  "clubs.log.system": "Ratingsystem",
  "clubs.log.lock": "Lås",

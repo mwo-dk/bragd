@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Αρχείο ελέγχου",
  "clubs.log_empty": "Καμία βαθμολογία δεν έχει αλλάξει με το χέρι ακόμη.",
+ "clubs.log_older": "Εμφάνιση παλαιότερων εγγραφών",
  "clubs.log.rating": "Βαθμολογία",
  "clubs.log.system": "Σύστημα βαθμολόγησης",
  "clubs.log.lock": "Κλείδωμα",

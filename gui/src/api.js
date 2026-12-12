@@ -161,6 +161,8 @@ export const clubRating = (/** @type {number|null} */ by, /** @type {number} */ 
 export const clubSystem = (/** @type {number|null} */ by, /** @type {string} */ system, /** @type {string} */ why) => invoke("club_system", { by, system, why });
 /** @returns {Promise<any>} */
 export const clubTakeOver = (/** @type {number|null} */ by) => invoke("club_take_over", { by });
+/** The open Club's audit log entries after the newest `skip`. @returns {Promise<any[]>} */
+export const clubLog = (/** @type {number} */ skip) => invoke("club_log", { skip });
 /** Players in the rating lists by name or ID. @returns {Promise<any[]>} */
 export const ratingSearch = (/** @type {string} */ query) => invoke("rating_search", { query });
 

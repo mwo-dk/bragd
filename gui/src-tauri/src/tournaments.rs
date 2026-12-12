@@ -117,7 +117,7 @@ fn view(id: i64, t: Tournament) -> View {
     View {
         id,
         system: t!(t.system.key()),
-        points: (0..t.players.len()).map(|p| tournament::half_text(t.points(p))).collect(),
+        points: t.points().into_iter().map(tournament::half_text).collect(),
         standings,
         tiebreaks: t.tiebreaks.iter().map(|&tb| named(tb)).collect(),
         all: Tiebreak::ALL.iter().map(|&tb| named(tb)).collect(),

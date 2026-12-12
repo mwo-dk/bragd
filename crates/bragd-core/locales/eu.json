@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Auditoria egunkaria",
  "clubs.log_empty": "Eskuz oraindik ez da puntuaziorik aldatu.",
+ "clubs.log_older": "Erakutsi sarrera zaharragoak",
  "clubs.log.rating": "Puntuazioa",
  "clubs.log.system": "Puntuazio sistema",
  "clubs.log.lock": "Blokeoa",

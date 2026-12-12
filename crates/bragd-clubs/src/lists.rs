@@ -143,6 +143,10 @@ pub fn file_link(html: &str, link: &str, ext: &str) -> Option<String> {
     })
 }
 
+// Columns looked up by name, for tests that count work.
+#[cfg(test)]
+thread_local! { static LOOKUPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+
 /// What a parser hands each player to.
 pub type Each<'a> = &'a mut dyn FnMut(Player) -> io::Result<()>;
 
@@ -197,8 +201,20 @@ fn id(s: &str) -> String {
 pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> {
     match format {
         Format::FideTxt => {
-            // Each column runs from its name in the header to the next name.
+            // Each column runs from its name in the header to the next name. Find every
+            // column's span once, in the header, and then index each line by position.
+            struct Cols {
+                id: Option<(usize, Option<usize>)>,
+                name: Option<(usize, Option<usize>)>,
+                federation: Option<(usize, Option<usize>)>,
+                title: Option<(usize, Option<usize>)>,
+                rating: Option<(usize, Option<usize>)>,
+                rapid: Option<(usize, Option<usize>)>,
+                blitz: Option<(usize, Option<usize>)>,
+                born: Option<(usize, Option<usize>)>,
+            }
             let mut cols: Vec<(String, usize)> = vec![];
+            let mut named: Option<Cols> = None;
             lines(r, |line| {
                 if cols.is_empty() {
                     let mut at = 0;
@@ -208,27 +224,44 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
                         }
                         at += w.len() + 1;
                     }
+                    let find = |name: &str| -> Option<(usize, Option<usize>)> {
+                        #[cfg(test)]
+                        LOOKUPS.set(LOOKUPS.get() + 1);
+                        let i = cols.iter().position(|(n, _)| n == name)?;
+                        Some((cols[i].1, cols.get(i + 1).map(|c| c.1)))
+                    };
+                    named = Some(Cols {
+                        id: find("ID"),
+                        name: find("Name"),
+                        federation: find("Fed"),
+                        title: find("Tit"),
+                        rating: find("SRtng"),
+                        rapid: find("RRtng"),
+                        blitz: find("BRtng"),
+                        born: find("B-day"),
+                    });
                     return Ok(());
                 }
+                let cols = named.as_ref().expect("the header is resolved before the first player");
                 // Columns count characters: a Latin-1 byte read in is one character of two bytes.
                 let at: Vec<usize> = line.char_indices().map(|(b, _)| b).chain([line.len()]).collect();
                 let byte = |c: usize| at[c.min(at.len() - 1)];
-                let get = |name: &str| -> &str {
-                    let Some(i) = cols.iter().position(|(n, _)| n == name) else { return "" };
-                    let from = byte(cols[i].1);
-                    let to = cols.get(i + 1).map_or(line.len(), |c| byte(c.1)).max(from);
+                let get = |span: Option<(usize, Option<usize>)>| -> &str {
+                    let Some((from, to)) = span else { return "" };
+                    let from = byte(from);
+                    let to = to.map_or(line.len(), byte).max(from);
                     line.get(from..to).unwrap_or("").trim()
                 };
                 each(Player {
-                    id: get("ID").into(),
-                    name: get("Name").into(),
-                    federation: get("Fed").into(),
-                    title: get("Tit").into(),
-                    rating: number(get("SRtng")),
-                    rapid: number(get("RRtng")),
-                    blitz: number(get("BRtng")),
-                    born: number(get("B-day")),
-                    fide_id: get("ID").into(),
+                    id: get(cols.id).into(),
+                    name: get(cols.name).into(),
+                    federation: get(cols.federation).into(),
+                    title: get(cols.title).into(),
+                    rating: number(get(cols.rating)),
+                    rapid: number(get(cols.rapid)),
+                    blitz: number(get(cols.blitz)),
+                    born: number(get(cols.born)),
+                    fide_id: get(cols.id).into(),
                     ..Player::default()
                 })
             })
@@ -284,102 +317,213 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
             let sheet = book.worksheet_range_at(0).ok_or_else(|| io::Error::other("the Excel file has no sheet"))?.map_err(io::Error::other)?;
             let mut rows = sheet.rows();
             let head: Vec<String> = rows.next().map(|h| h.iter().map(|c| c.to_string()).collect()).unwrap_or_default();
+            let find = |name: &str| {
+                #[cfg(test)]
+                LOOKUPS.set(LOOKUPS.get() + 1);
+                head.iter().position(|h| h == name)
+            };
+            let cols = [find("ID_no"), find("Name"), find("Fed"), find("ClubName"), find("Title"), find("Rtg_nat"), find("BirthDay"), find("FIDE_no")];
             for row in rows {
-                let at = |name: &str| head.iter().position(|h| h == name).and_then(|i| row.get(i)).map_or(String::new(), |c| c.to_string().trim().to_string());
+                let [id_no, name, fed, club, title, rating, born, fide] = cols;
+                let at = |i: Option<usize>| i.and_then(|i| row.get(i)).map_or(String::new(), |c| c.to_string().trim().to_string());
                 each(Player {
-                    id: at("ID_no"),
-                    name: at("Name"),
-                    federation: at("Fed"),
-                    club: at("ClubName"),
-                    title: at("Title"),
+                    id: at(id_no),
+                    name: at(name),
+                    federation: at(fed),
+                    club: at(club),
+                    title: at(title),
                     // `Rtg_nat` is the national rating, `Rtg_int` FIDE's.
-                    rating: number(&at("Rtg_nat")),
+                    rating: number(&at(rating)),
                     // The birth day is written `00.00.YYYY`.
-                    born: number(at("BirthDay").rsplit('.').next().unwrap_or("")),
-                    fide_id: id(&at("FIDE_no")),
+                    born: number(at(born).rsplit('.').next().unwrap_or("")),
+                    fide_id: id(&at(fide)),
                     ..Player::default()
                 })?;
             }
             Ok(())
         }
         Format::DsuCsv | Format::EcfCsv | Format::CfcCsv | Format::FinCsv | Format::FcaCsv => {
+            struct CsvCols {
+                cfc: [Option<usize>; 6],
+                fin: [Option<usize>; 10],
+                fca: [Option<usize>; 9],
+                dsu: [Option<usize>; 9],
+                ecf: [Option<usize>; 9],
+            }
             let sep = if matches!(format, Format::DsuCsv | Format::FinCsv) { ';' } else { ',' };
             let mut head: Vec<String> = vec![];
+            let mut cols: Option<CsvCols> = None;
             lines(r, |line| {
                 let f = fields(line, sep);
                 if head.len() < 2 {
                     // DSU's first line is a lone `""`.
                     head = f;
+                    if head.len() >= 2 {
+                        let find = |name: &str, last: bool| {
+                            #[cfg(test)]
+                            LOOKUPS.set(LOOKUPS.get() + 1);
+                            if last { head.iter().rposition(|h| h == name) } else { head.iter().position(|h| h == name) }
+                        };
+                        let mut c = CsvCols {
+                            cfc: [None; 6],
+                            fin: [None; 10],
+                            fca: [None; 9],
+                            dsu: [None; 9],
+                            ecf: [None; 9],
+                        };
+                        match format {
+                            Format::CfcCsv => {
+                                c.cfc = [
+                                    find("cfc_id", false),
+                                    find("name_last", false),
+                                    find("name_first", false),
+                                    find("cfc_rating", false),
+                                    find("cfc_rating_rapid", false),
+                                    find("fide_id", false),
+                                ]
+                            }
+                            Format::FinCsv => {
+                                c.fin = [
+                                    find("id", false),
+                                    find("sukunimi", false),
+                                    find("etunimi", false),
+                                    find("kansallisuus", false),
+                                    find("seura", false),
+                                    find("titteli", false),
+                                    find("selo", false),
+                                    find("pelo", false),
+                                    find("syntvuosi", false),
+                                    find("fide_id", false),
+                                ]
+                            }
+                            Format::FcaCsv => {
+                                c.fca = [
+                                    find("ID", false),
+                                    find("NOMBRE", false),
+                                    find("LIGA", false),
+                                    find("TITULO", false),
+                                    find("NACIONAL", false),
+                                    find("RAP", false),
+                                    find("BLTZ", false),
+                                    find("Birthday", false),
+                                    find("FIDE", false),
+                                ]
+                            }
+                            Format::DsuCsv => {
+                                c.dsu = [
+                                    find("Nr", false),
+                                    find("Navn", false),
+                                    find("Klub", false),
+                                    find("Titel", false),
+                                    find("Rat.", false),
+                                    find("Hur.", false),
+                                    find("Lyn", false),
+                                    find("Født", false),
+                                    find("Nr", true),
+                                ]
+                            }
+                            Format::EcfCsv => {
+                                c.ecf = [
+                                    find("ECF_code", false),
+                                    find("full_name", false),
+                                    find("nation", false),
+                                    find("club_name", false),
+                                    find("title", false),
+                                    find("revised_standard", false),
+                                    find("revised_rapid", false),
+                                    find("revised_blitz", false),
+                                    find("FIDE_no", false),
+                                ]
+                            }
+                            _ => {}
+                        }
+                        cols = Some(c);
+                    }
                     return Ok(());
                 }
-                let at = |name: &str, last: bool| {
-                    let i = if last { head.iter().rposition(|h| h == name) } else { head.iter().position(|h| h == name) };
-                    i.and_then(|i| f.get(i)).map_or("", |s| s.trim())
-                };
+                let cols = cols.as_ref().expect("the header is resolved before the first player");
+                let at = |i: Option<usize>| i.and_then(|i| f.get(i)).map_or("", |s| s.trim());
                 each(match format {
                     // CFC's second row holds the list's date under the ID -100.
-                    Format::CfcCsv if at("cfc_id", false).starts_with('-') => return Ok(()),
-                    Format::CfcCsv => Player {
-                        id: at("cfc_id", false).into(),
-                        name: format!("{}, {}", at("name_last", false), at("name_first", false)),
-                        federation: "CAN".into(),
-                        rating: number(at("cfc_rating", false)),
-                        rapid: number(at("cfc_rating_rapid", false)),
-                        fide_id: id(at("fide_id", false)),
-                        ..Player::default()
-                    },
+                    Format::CfcCsv => {
+                        let [id_no, last, first, rating, rapid, fide] = cols.cfc;
+                        if at(id_no).starts_with('-') {
+                            return Ok(());
+                        }
+                        Player {
+                            id: at(id_no).into(),
+                            name: format!("{}, {}", at(last), at(first)),
+                            federation: "CAN".into(),
+                            rating: number(at(rating)),
+                            rapid: number(at(rapid)),
+                            fide_id: id(at(fide)),
+                            ..Player::default()
+                        }
+                    }
                     // `selo` is the national rating and `pelo` the rapid one; `elo` is FIDE's.
-                    Format::FinCsv => Player {
-                        id: at("id", false).into(),
-                        name: format!("{}, {}", at("sukunimi", false), at("etunimi", false)),
-                        federation: at("kansallisuus", false).into(),
-                        club: at("seura", false).into(),
-                        title: at("titteli", false).into(),
-                        rating: number(at("selo", false)),
-                        rapid: number(at("pelo", false)),
-                        blitz: None,
-                        born: number(at("syntvuosi", false)),
-                        fide_id: id(at("fide_id", false)),
-                    },
+                    Format::FinCsv => {
+                        let [id_no, last, first, fed, club, title, rating, rapid, born, fide] = cols.fin;
+                        Player {
+                            id: at(id_no).into(),
+                            name: format!("{}, {}", at(last), at(first)),
+                            federation: at(fed).into(),
+                            club: at(club).into(),
+                            title: at(title).into(),
+                            rating: number(at(rating)),
+                            rapid: number(at(rapid)),
+                            blitz: None,
+                            born: number(at(born)),
+                            fide_id: id(at(fide)),
+                        }
+                    }
                     // `NACIONAL` is the national rating, `STD` FIDE's; `RAP` and `BLTZ` are FIDE's
                     // too. The birthday is written `dd/mm/yyyy`.
-                    Format::FcaCsv => Player {
-                        id: at("ID", false).into(),
-                        name: at("NOMBRE", false).into(),
-                        federation: "COL".into(),
-                        club: at("LIGA", false).into(),
-                        title: at("TITULO", false).into(),
-                        rating: number(at("NACIONAL", false)),
-                        rapid: number(at("RAP", false)),
-                        blitz: number(at("BLTZ", false)),
-                        born: number(at("Birthday", false).rsplit('/').next().unwrap_or("")),
-                        fide_id: id(at("FIDE", false)),
-                    },
+                    Format::FcaCsv => {
+                        let [id_no, name, club, title, rating, rapid, blitz, born, fide] = cols.fca;
+                        Player {
+                            id: at(id_no).into(),
+                            name: at(name).into(),
+                            federation: "COL".into(),
+                            club: at(club).into(),
+                            title: at(title).into(),
+                            rating: number(at(rating)),
+                            rapid: number(at(rapid)),
+                            blitz: number(at(blitz)),
+                            born: number(at(born).rsplit('/').next().unwrap_or("")),
+                            fide_id: id(at(fide)),
+                        }
+                    }
                     // `Nr` twice: the DSU member number first, the FIDE ID last.
-                    Format::DsuCsv => Player {
-                        id: at("Nr", false).into(),
-                        name: at("Navn", false).into(),
-                        federation: "DEN".into(),
-                        club: at("Klub", false).into(),
-                        title: at("Titel", false).into(),
-                        rating: number(at("Rat.", false)),
-                        rapid: number(at("Hur.", false)),
-                        blitz: number(at("Lyn", false)),
-                        born: number(at("Født", false)),
-                        fide_id: at("Nr", true).into(),
-                    },
-                    Format::EcfCsv | Format::FideTxt | Format::NzJson | Format::SsfJson | Format::LokXls => Player {
-                        id: at("ECF_code", false).into(),
-                        name: at("full_name", false).into(),
-                        federation: at("nation", false).into(),
-                        club: at("club_name", false).into(),
-                        title: at("title", false).into(),
-                        rating: number(at("revised_standard", false)),
-                        rapid: number(at("revised_rapid", false)),
-                        blitz: number(at("revised_blitz", false)),
-                        born: None,
-                        fide_id: at("FIDE_no", false).into(),
-                    },
+                    Format::DsuCsv => {
+                        let [id_no, name, club, title, rating, rapid, blitz, born, fide] = cols.dsu;
+                        Player {
+                            id: at(id_no).into(),
+                            name: at(name).into(),
+                            federation: "DEN".into(),
+                            club: at(club).into(),
+                            title: at(title).into(),
+                            rating: number(at(rating)),
+                            rapid: number(at(rapid)),
+                            blitz: number(at(blitz)),
+                            born: number(at(born)),
+                            fide_id: at(fide).into(),
+                        }
+                    }
+                    Format::EcfCsv | Format::FideTxt | Format::NzJson | Format::SsfJson | Format::LokXls => {
+                        let [id_no, name, fed, club, title, rating, rapid, blitz, fide] = cols.ecf;
+                        Player {
+                            id: at(id_no).into(),
+                            name: at(name).into(),
+                            federation: at(fed).into(),
+                            club: at(club).into(),
+                            title: at(title).into(),
+                            rating: number(at(rating)),
+                            rapid: number(at(rapid)),
+                            blitz: number(at(blitz)),
+                            born: None,
+                            fide_id: at(fide).into(),
+                        }
+                    }
                 })
             })
         }
@@ -519,13 +663,21 @@ pub fn fold(s: &str) -> String {
 /// Replaces what the list `list` held with the players `fill` hands on, in one transaction: a
 /// list that fails half-way leaves the one before it whole. How many were stored.
 pub fn import_with(path: &Path, list: &str, fill: impl FnOnce(Each) -> io::Result<()>) -> io::Result<u64> {
+    import_on(&mut open(path).map_err(io::Error::other)?, list, fill)
+}
+
+fn import_on(db: &mut Connection, list: &str, fill: impl FnOnce(Each) -> io::Result<()>) -> io::Result<u64> {
     let sql = |e: rusqlite::Error| io::Error::other(e);
-    let mut db = open(path).map_err(sql)?;
-    let tx = db.transaction().map_err(sql)?;
-    tx.execute("DELETE FROM players WHERE list = ?1", [list]).map_err(sql)?;
-    let mut n = 0;
+    // The download is read into a table of this connection's own first, so the lists file is not
+    // held for writing while a large list is parsed. A player twice: the last one counts.
+    db.execute_batch(
+        "DROP TABLE IF EXISTS temp.incoming;
+         CREATE TEMP TABLE incoming (id TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL, federation TEXT NOT NULL, club TEXT NOT NULL, title TEXT NOT NULL, rating INTEGER, rapid INTEGER, blitz INTEGER, born INTEGER, fide_id TEXT NOT NULL);",
+    )
+    .map_err(sql)?;
+    let read = db.transaction().map_err(sql)?;
     {
-        let mut q = tx.prepare("INSERT OR REPLACE INTO players (list, id, name, key, federation, club, title, rating, rapid, blitz, born, fide_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)").map_err(sql)?;
+        let mut q = read.prepare("INSERT OR REPLACE INTO temp.incoming (id, name, key, federation, club, title, rating, rapid, blitz, born, fide_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)").map_err(sql)?;
         fill(&mut |mut p: Player| {
             // A list is somebody else's file: no field may carry a line break into an export.
             for s in [&mut p.id, &mut p.name, &mut p.federation, &mut p.club, &mut p.title, &mut p.fide_id] {
@@ -536,15 +688,24 @@ pub fn import_with(path: &Path, list: &str, fill: impl FnOnce(Each) -> io::Resul
             if p.id.trim().is_empty() || p.name.trim().is_empty() {
                 return Ok(());
             }
-            q.execute(params![list, p.id, p.name.trim(), fold(&p.name), p.federation, p.club, p.title, p.rating, p.rapid, p.blitz, p.born, p.fide_id]).map_err(sql)?;
-            n += 1;
+            q.execute(params![p.id, p.name.trim(), fold(&p.name), p.federation, p.club, p.title, p.rating, p.rapid, p.blitz, p.born, p.fide_id]).map_err(sql)?;
             Ok(())
         })?;
     }
-    tx.execute("INSERT INTO names (names) VALUES ('rebuild')", []).map_err(sql)?;
+    read.commit().map_err(sql)?;
+    // One write replaces the list, and the name index only for its players: a list that fails
+    // half-way leaves the one before it whole.
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(sql)?;
+    tx.execute("INSERT INTO names (names, rowid, key) SELECT 'delete', rowid, key FROM players WHERE list = ?1", [list]).map_err(sql)?;
+    tx.execute("DELETE FROM players WHERE list = ?1", [list]).map_err(sql)?;
+    let n = tx
+        .execute("INSERT INTO players (list, id, name, key, federation, club, title, rating, rapid, blitz, born, fide_id) SELECT ?1, id, name, key, federation, club, title, rating, rapid, blitz, born, fide_id FROM temp.incoming", [list])
+        .map_err(sql)?;
+    tx.execute("INSERT INTO names (rowid, key) SELECT rowid, key FROM players WHERE list = ?1", [list]).map_err(sql)?;
     tx.execute("INSERT OR REPLACE INTO lists (list, players, at) VALUES (?1, ?2, ?3)", params![list, n as i64, bragd_core::fs::now() as i64]).map_err(sql)?;
     tx.commit().map_err(sql)?;
-    Ok(n)
+    db.execute_batch("DROP TABLE temp.incoming").map_err(sql)?;
+    Ok(n as u64)
 }
 
 /// `import_with` for players at hand.
@@ -949,5 +1110,59 @@ mod tests {
         assert_eq!(search(&db, "carlsen").unwrap()[0].player.rating, Some(2830));
         let _ = std::fs::remove_dir_all(&d);
     }
+    /// Importing a small list beside a big one touches the small list's players, not the big
+    /// one's: the name index is not built again over every list.
+    #[test]
+    fn importing_a_small_list_does_not_read_a_big_one() {
+        let d = std::env::temp_dir().join(format!("bragd-lists-import-work-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let db = d.join("rating-lists.sqlite");
+        let steps_for = |big: u32| {
+            let _ = std::fs::remove_file(&db);
+            import(&db, "fide-ratings", (0..big).map(|i| p(&i.to_string(), &format!("Player{i}, Name{}", i % 97), Some(1000 + i % 1500)))).unwrap();
+            import(&db, "dsu-ratings", [p("1", "Møller, Søren", Some(1900))]).unwrap();
+            let mut c = open(&db).unwrap();
+            let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let counted = steps.clone();
+            c.progress_handler(1, Some(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                false
+            }))
+            .unwrap();
+            import_on(&mut c, "dsu-ratings", |each| {
+                // While the download is read, the file is free for another writer.
+                let other = Connection::open(&db).unwrap();
+                other.busy_timeout(std::time::Duration::ZERO).unwrap();
+                other.execute_batch("BEGIN IMMEDIATE; ROLLBACK;").unwrap();
+                (0..10).try_for_each(|i| each(p(&format!("d{i}"), &format!("Dansk{i}, Spiller"), Some(1500))))
+            })
+            .unwrap();
+            c.progress_handler(1, None::<fn() -> bool>).unwrap();
+            // The index still finds both lists' players, and no longer the one the DSU list dropped.
+            assert_eq!(search_on(&c, "spiller dansk3").unwrap().len(), 1);
+            assert_eq!(search_on(&c, "player0 name0").unwrap()[0].player.id, "0");
+            assert!(search_on(&c, "moller").unwrap().is_empty());
+            c.execute("INSERT INTO names (names) VALUES ('integrity-check')", []).unwrap();
+            steps.load(std::sync::atomic::Ordering::Relaxed)
+        };
+        let (small, big) = (steps_for(100), steps_for(20_000));
+        // A rebuild reads every one of the 20,000 players: many steps for each.
+        assert!(big < small * 2, "{small} steps beside 100 players, {big} beside 20,000");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Each column is found by its name once per file, not once per player.
+    #[test]
+    fn columns_are_found_by_name_once_per_file() {
+        let row = FIDE.lines().nth(1).unwrap();
+        let fide = std::iter::once(FIDE.lines().next().unwrap()).chain(std::iter::repeat_n(row, 1000)).collect::<Vec<_>>().join("\n");
+        let dsu = format!("\"\"\n\"Nr\";\"Navn\";\"Klub\";\"Titel\";\"Rat.\";\"Hur.\";\"Lyn\";\"Født\";\"Nr\"\n{}", "\"1\";\"Bo\";\"K\";\"\";\"1500\";\"\";\"\";\"2000\";\"2\"\n".repeat(1000));
+        for (format, text) in [(Format::FideTxt, fide), (Format::DsuCsv, dsu)] {
+            LOOKUPS.set(0);
+            assert_eq!(parsed(format, text.as_bytes()).len(), 1000);
+            assert!(LOOKUPS.get() <= 20, "{:?}: {} lookups", format, LOOKUPS.get());
+        }
+    }
+
 }
 

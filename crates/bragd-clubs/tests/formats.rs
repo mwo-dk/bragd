@@ -72,7 +72,7 @@ fn every_committed_club_version_opens_with_its_members_and_tournaments() {
         assert_eq!(c.system().unwrap(), Rating::Glicko2, "v{v}");
         let members: Vec<_> = c.members().unwrap().into_iter().map(|m| (m.name, m.fide_id, m.federation, m.rating.rating.round())).collect();
         assert_eq!(members, [("Anna Berg".into(), "1401234".into(), "DEN".into(), 1900.0), ("Mette".into(), String::new(), String::new(), 1500.0)], "v{v}");
-        assert_eq!(c.log().unwrap().iter().filter(|e| e.why == "Club champion").count(), 1, "v{v}");
+        assert_eq!(c.log(0).unwrap().iter().filter(|e| e.why == "Club champion").count(), 1, "v{v}");
         let listed = c.tournaments().unwrap();
         assert_eq!(listed.len(), 1, "v{v}");
         // The Club names its director as the arbiter.

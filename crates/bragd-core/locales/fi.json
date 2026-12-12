@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Muutoslokki",
  "clubs.log_empty": "Yhtään luokitusta ei ole vielä muutettu käsin.",
+ "clubs.log_older": "Näytä vanhemmat merkinnät",
  "clubs.log.rating": "Luokitus",
  "clubs.log.system": "Luokitusjärjestelmä",
  "clubs.log.lock": "Lukitus",

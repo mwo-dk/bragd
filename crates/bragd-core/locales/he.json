@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "יומן ביקורת",
  "clubs.log_empty": "עדיין לא שונה דירוג ביד.",
+ "clubs.log_older": "הצג רשומות ישנות יותר",
  "clubs.log.rating": "דירוג",
  "clubs.log.system": "מערכת דירוג",
  "clubs.log.lock": "נעילה",

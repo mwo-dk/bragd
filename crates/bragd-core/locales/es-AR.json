@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Registro de auditoría",
  "clubs.log_empty": "Todavía no se cambió ninguna puntuación a mano.",
+ "clubs.log_older": "Mostrar entradas anteriores",
  "clubs.log.rating": "Puntuación",
  "clubs.log.system": "Sistema de puntuación",
  "clubs.log.lock": "Bloqueo",

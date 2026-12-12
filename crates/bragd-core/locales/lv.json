@@ -882,6 +882,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "Revīzijas žurnāls",
  "clubs.log_empty": "Neviens reitings vēl nav mainīts ar roku.",
+ "clubs.log_older": "Rādīt vecākos ierakstus",
  "clubs.log.rating": "Reitings",
  "clubs.log.system": "Reitinga sistēma",
  "clubs.log.lock": "Bloķējums",

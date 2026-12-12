@@ -879,6 +879,7 @@
  "clubs.system.elo": "Elo",
  "clubs.log": "აუდიტის ჟურნალი",
  "clubs.log_empty": "ხელით რეიტინგი ჯერ არ შეცვლილა.",
+ "clubs.log_older": "უფრო ძველი ჩანაწერების ჩვენება",
  "clubs.log.rating": "რეიტინგი",
  "clubs.log.system": "რეიტინგის სისტემა",
  "clubs.log.lock": "ბლოკი",
