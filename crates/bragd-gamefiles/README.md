@@ -16,6 +16,10 @@ games table and position index that make files of millions of games quick to lis
 | Backgammon | GNU Backgammon's match text (`.mat`) and SGF ([below](#backgammon-matches)) | `backgammon` |
 | Tafl | OpenTafl's game records (`.otg`, [below](#tafl-game-records)) | `tafl` |
 
+A PGN game tagged `[Variant "Shatranj"]` is played by shatranj's rules: alfils and ferzes, no
+castling, and a pawn that becomes a ferz. Its moves name the alfil `E` and the ferz `F`, or
+`B` and `Q` as some programs write them; a FEN tag may use either pair of letters too.
+
 | For many games | Module |
 |---|---|
 | The games pass: where each game starts, its tags and first moves | `chess::scan` |
