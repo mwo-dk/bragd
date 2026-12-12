@@ -634,6 +634,7 @@
  "engines.no_file": "{path}-ում ծրագիր չկա։",
  "engines.no_move": "Շարժիչը այստեղ քայլ չունի։",
  "engines.none_for": "Ոչ մի շարժիչ չի խաղում այս վարիանտը։",
+ "engines.stopped": "Շարժիչի քայլը կանգնեցվեց։",
  "engines.no_start": "{name}-ը չգործարկվեց. {why}",
  "engines.not_ready": "պատրաստ չէ",
  "engines.not_this_variant": "{name}-ը այս վարիանտը չի խաղում։",

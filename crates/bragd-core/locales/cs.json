@@ -637,6 +637,7 @@
  "engines.no_file": "Na {path} není žádný program.",
  "engines.no_move": "Engine tady nemá žádný tah.",
  "engines.none_for": "Tuto variantu nehraje žádný engine.",
+ "engines.stopped": "Tah enginu byl zastaven.",
  "engines.no_start": "{name} se nespustil: {why}",
  "engines.not_ready": "není připraven",
  "engines.not_this_variant": "{name} tuto variantu nehraje.",

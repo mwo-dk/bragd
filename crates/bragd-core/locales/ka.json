@@ -634,6 +634,7 @@
  "engines.no_file": "{path}-ზე პროგრამა არ არის.",
  "engines.no_move": "ძრავას აქ სვლა არ აქვს.",
  "engines.none_for": "ამ ვარიანტს არცერთი ძრავა არ თამაშობს.",
+ "engines.stopped": "ძრავას სვლა შეჩერდა.",
  "engines.no_start": "{name} ვერ გაეშვა: {why}",
  "engines.not_ready": "არ არის მზად",
  "engines.not_this_variant": "{name} ამ ვარიანტს არ თამაშობს.",

@@ -634,6 +634,7 @@
  "engines.no_file": "Det finst ikkje noko program på {path}.",
  "engines.no_move": "Motoren har ikkje noko trekk her.",
  "engines.none_for": "Ingen motor speler denne varianten.",
+ "engines.stopped": "Motorens trekk vart stoppa.",
  "engines.no_start": "{name} starta ikkje: {why}",
  "engines.not_ready": "ikkje klar",
  "engines.not_this_variant": "{name} speler ikkje denne varianten.",

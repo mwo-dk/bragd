@@ -631,6 +631,7 @@
  "engines.no_file": "{path}에 프로그램이 없습니다.",
  "engines.no_move": "엔진이 여기서 둘 수 있는 수가 없습니다.",
  "engines.none_for": "이 변형을 두는 엔진이 없습니다.",
+ "engines.stopped": "엔진의 수가 중단되었습니다.",
  "engines.no_start": "{name}이(가) 시작되지 않았습니다: {why}",
  "engines.not_ready": "준비 안 됨",
  "engines.not_this_variant": "{name}은(는) 이 변형을 두지 않습니다.",

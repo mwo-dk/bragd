@@ -634,6 +634,7 @@
  "engines.no_file": "Er staat geen programma op {path}.",
  "engines.no_move": "De engine heeft hier geen zet.",
  "engines.none_for": "Geen enkele engine speelt deze variant.",
+ "engines.stopped": "De zet van de engine is gestopt.",
  "engines.no_start": "{name} is niet gestart: {why}",
  "engines.not_ready": "niet klaar",
  "engines.not_this_variant": "{name} speelt deze variant niet.",

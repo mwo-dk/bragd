@@ -634,6 +634,7 @@
  "engines.no_file": "Δεν υπάρχει πρόγραμμα στο {path}.",
  "engines.no_move": "Η μηχανή δεν έχει κίνηση εδώ.",
  "engines.none_for": "Καμία μηχανή δεν παίζει αυτή την παραλλαγή.",
+ "engines.stopped": "Η κίνηση της μηχανής σταμάτησε.",
  "engines.no_start": "Το {name} δεν ξεκίνησε: {why}",
  "engines.not_ready": "δεν είναι έτοιμη",
  "engines.not_this_variant": "Το {name} δεν παίζει αυτή την παραλλαγή.",

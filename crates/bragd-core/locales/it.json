@@ -637,6 +637,7 @@
  "engines.no_file": "Nessun programma in {path}.",
  "engines.no_move": "Il motore non ha mosse qui.",
  "engines.none_for": "Nessun motore gioca questa variante.",
+ "engines.stopped": "La mossa del motore è stata interrotta.",
  "engines.no_start": "{name} non è partito: {why}",
  "engines.not_ready": "non pronto",
  "engines.not_this_variant": "{name} non gioca questa variante.",

@@ -637,6 +637,7 @@
  "engines.no_file": "אין תוכנה בנתיב {path}.",
  "engines.no_move": "למנוע אין מהלך כאן.",
  "engines.none_for": "אף מנוע לא משחק את הוריאנט הזה.",
+ "engines.stopped": "המהלך של המנוע נעצר.",
  "engines.no_start": "{name} לא התחיל: {why}",
  "engines.not_ready": "לא מוכן",
  "engines.not_this_variant": "{name} לא משחק את הוריאנט הזה.",

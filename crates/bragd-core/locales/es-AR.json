@@ -637,6 +637,7 @@
  "engines.no_file": "No hay ningún programa en {path}.",
  "engines.no_move": "El motor no tiene ninguna jugada acá.",
  "engines.none_for": "Ningún motor juega esta variante.",
+ "engines.stopped": "Se detuvo la jugada del motor.",
  "engines.no_start": "No se pudo iniciar {name}: {why}",
  "engines.not_ready": "no está listo",
  "engines.not_this_variant": "{name} no juega esta variante.",
