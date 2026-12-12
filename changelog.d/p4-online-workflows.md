@@ -1,0 +1,1 @@
+| **Play online stays light while you wait or think.** The page asks for news once a second in the lobby and only redraws the board when a move, an offer or a message arrived; the clocks still tick smoothly. | [Playing online](online/playing-online.md) |

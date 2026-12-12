@@ -11,6 +11,7 @@
   import BackgammonBoard from "./BackgammonBoard.svelte";
   import Call from "./Call.svelte";
   import { movesOf, movesTo, plainMoves } from "./board.js";
+  import { fresh } from "./online.js";
   import { guide, actionRan } from "./guide.svelte.js";
   import { playKey } from "./keys.js";
   import { choice } from "./choice.js";
@@ -41,12 +42,19 @@
   let pollError = $state("");
   const refresh = () =>
     api.onlineView(server).then(
-      (v) => ((view = v), (pollError = "")),
+      (v) => ((view = fresh(view, v)), (pollError = "")),
       (e) => (pollError = String(e)),
     );
-  refresh();
-  const timer = setInterval(refresh, 300);
-  onDestroy(() => clearInterval(timer));
+  // Quick while a Game's clocks run, slower in the lobby; the next ask waits for the last answer.
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  let gone = false;
+  const poll = () =>
+    refresh().finally(() => {
+      if (!gone) timer = setTimeout(poll, view?.game && !view.game.over ? 300 : 1000);
+    });
+  poll();
+  onDestroy(() => ((gone = true), clearTimeout(timer)));
 
   const game = $derived(view?.game ?? null);
   const st = $derived(game?.state ?? null);
