@@ -637,6 +637,7 @@
  "engines.no_file": "No hi ha cap programa a {path}.",
  "engines.no_move": "El motor no té cap jugada aquí.",
  "engines.none_for": "Cap motor juga aquesta variant.",
+ "engines.stopped": "S'ha aturat la jugada del motor.",
  "engines.no_start": "No s'ha pogut iniciar {name}: {why}",
  "engines.not_ready": "no és a punt",
  "engines.not_this_variant": "{name} no juga aquesta variant.",

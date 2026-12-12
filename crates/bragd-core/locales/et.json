@@ -634,6 +634,7 @@
  "engines.no_file": "Teel {path} pole programmi.",
  "engines.no_move": "Engine'il pole siin käiku.",
  "engines.none_for": "Ükski Engine ei mängi seda varianti.",
+ "engines.stopped": "Engine'i käik peatati.",
  "engines.no_start": "{name} ei käivitunud: {why}",
  "engines.not_ready": "pole valmis",
  "engines.not_this_variant": "{name} ei mängi seda varianti.",

@@ -634,6 +634,7 @@
  "engines.no_file": "هیچ برنامه‌ای در {path} نیست.",
  "engines.no_move": "موتور اینجا حرکتی ندارد.",
  "engines.none_for": "هیچ موتوری این گونه را بازی نمی‌کند.",
+ "engines.stopped": "حرکت موتور متوقف شد.",
  "engines.no_start": "{name} شروع نشد: {why}",
  "engines.not_ready": "آماده نیست",
  "engines.not_this_variant": "{name} این گونه را بازی نمی‌کند.",

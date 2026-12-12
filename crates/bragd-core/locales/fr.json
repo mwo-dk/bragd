@@ -637,6 +637,7 @@
  "engines.no_file": "Aucun programme à {path}.",
  "engines.no_move": "Le moteur n’a aucun coup ici.",
  "engines.none_for": "Aucun moteur ne joue cette variante.",
+ "engines.stopped": "Le coup du moteur a été arrêté.",
  "engines.no_start": "{name} n’a pas démarré : {why}",
  "engines.not_ready": "pas prêt",
  "engines.not_this_variant": "{name} ne joue pas cette variante.",

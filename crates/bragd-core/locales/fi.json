@@ -634,6 +634,7 @@
  "engines.no_file": "Polulla {path} ei ole ohjelmaa.",
  "engines.no_move": "Enginellä ei ole siirtoa tässä.",
  "engines.none_for": "Mikään Engine ei pelaa tätä muunnelmaa.",
+ "engines.stopped": "Enginen siirto keskeytettiin.",
  "engines.no_start": "{name} ei käynnistynyt: {why}",
  "engines.not_ready": "ei valmis",
  "engines.not_this_variant": "{name} ei pelaa tätä muunnelmaa.",

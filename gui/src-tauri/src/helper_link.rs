@@ -5,7 +5,7 @@
 //! footer and the Jobs page draw them, every text made here.
 
 use std::io;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
 use crate::lock;
 use std::time::{Duration, Instant};
@@ -19,11 +19,16 @@ use serde::Serialize;
 /// How long a window waits before it tries again to reach a Helper that did not answer.
 const RETRY: Duration = Duration::from_secs(30);
 
+/// How long a request waits for another request's dial before it hears the Helper is being
+/// reached: long enough for a Helper that restarts, short enough not to stall the window.
+const WAIT: Duration = Duration::from_secs(3);
+
 #[derive(Default)]
 pub struct Link {
     conn: Mutex<Option<Conn>>,
-    /// Held while one request dials, so only one does.
-    dialing: Mutex<()>,
+    /// True while one request dials, so only one does; `dialled` wakes those waiting for it.
+    dialing: Mutex<bool>,
+    dialled: Condvar,
     /// The last failure to reach it, and when.
     failed: Mutex<Option<(Instant, String)>>,
 }
@@ -31,16 +36,16 @@ pub struct Link {
 impl Link {
     /// One request, one reply; the Helper's own refusals come back as errors.
     pub fn ask(&self, request: &Request) -> Result<Reply, String> {
-        self.ask_by(request, || {
+        self.ask_by(request, WAIT, || {
             let program = helper::program();
             program.as_ref().map_err(|e| io::Error::new(e.kind(), e.to_string())).and_then(|p| helper::connect_or_start(p)).map_err(|e| unreachable(program.as_deref().ok(), &e))
         })
     }
 
     /// `ask`, the line dialled by `dial`. The dial (up to 15 s while the Helper starts) holds
-    /// no lock the other requests wait on: asked meanwhile, they hear at once that it is being
-    /// reached.
-    fn ask_by(&self, request: &Request, dial: impl Fn() -> Result<Conn, String>) -> Result<Reply, String> {
+    /// no lock the other requests wait on: asked meanwhile, they wait for it at most `wait`,
+    /// then hear that it is being reached.
+    fn ask_by(&self, request: &Request, wait: Duration, dial: impl Fn() -> Result<Conn, String>) -> Result<Reply, String> {
         let mut broke = false;
         loop {
             {
@@ -64,10 +69,18 @@ impl Link {
             {
                 return Err(e.clone());
             }
-            let _dialing = match self.dialing.try_lock() {
-                Ok(g) => g,
-                Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
-                Err(std::sync::TryLockError::WouldBlock) => return Err(t!("helper.connecting")),
+            let _dialing = {
+                let mut dialing = lock(&self.dialing);
+                if *dialing {
+                    let (_held, waited) = self.dialled.wait_timeout_while(dialing, wait, |d| *d).unwrap_or_else(|e| e.into_inner());
+                    if waited.timed_out() {
+                        return Err(t!("helper.connecting"));
+                    }
+                    // That dial ended: its line, or its failure, is there to see.
+                    continue;
+                }
+                *dialing = true;
+                Dialing(self)
             };
             if lock(&self.conn).is_some() {
                 // Another request dialled while this one looked.
@@ -115,6 +128,16 @@ impl Link {
             Reply::Jobs { jobs } => Ok(jobs),
             _ => Err(t!("helper.odd_reply")),
         }
+    }
+}
+
+/// One request's dial, given up when dropped, even by a panic, waking those waiting for it.
+struct Dialing<'a>(&'a Link);
+
+impl Drop for Dialing<'_> {
+    fn drop(&mut self) {
+        *lock(&self.0.dialing) = false;
+        self.0.dialled.notify_all();
     }
 }
 
@@ -321,7 +344,7 @@ mod tests {
         let first = {
             let (link, dials) = (link.clone(), dials.clone());
             std::thread::spawn(move || {
-                link.ask_by(&Request::Status, || {
+                link.ask_by(&Request::Status, Duration::ZERO, || {
                     dials.fetch_add(1, Ordering::SeqCst);
                     entered.send(()).unwrap();
                     let _ = released.recv();
@@ -334,13 +357,47 @@ mod tests {
         let (said, heard) = mpsc::channel();
         let second = link.clone();
         std::thread::spawn(move || {
-            let _ = said.send(second.ask_by(&Request::Status, || unreachable!("a second dial")));
+            let _ = said.send(second.ask_by(&Request::Status, Duration::ZERO, || unreachable!("a second dial")));
         });
         let answer = heard.recv_timeout(std::time::Duration::from_secs(20)).expect("the second request waited for the dial");
         assert_eq!(answer.unwrap_err(), t!("helper.connecting"));
         release.send(()).unwrap();
         assert_eq!(first.join().unwrap().unwrap_err(), "no Helper answered");
         assert_eq!(dials.load(Ordering::SeqCst), 1);
+    }
+
+    /// Issue 586: a request asked during a dial (a translation poll while the Helper restarts)
+    /// waits for that dial, up to a limit, and hears how it ended, not "Reaching the Helper…".
+    #[test]
+    fn a_request_during_a_dial_waits_for_it() {
+        use std::sync::{Arc, mpsc};
+        let link = Arc::new(Link::default());
+        let (entered, dialling) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let first = {
+            let link = link.clone();
+            std::thread::spawn(move || {
+                link.ask_by(&Request::Status, WAIT, || {
+                    entered.send(()).unwrap();
+                    let _ = released.recv();
+                    Err("no Helper answered".into())
+                })
+            })
+        };
+        dialling.recv().unwrap();
+        let (asking, asked) = mpsc::channel();
+        let (said, heard) = mpsc::channel();
+        let second = link.clone();
+        std::thread::spawn(move || {
+            asking.send(()).unwrap();
+            // The limit only guards against a hang.
+            let _ = said.send(second.ask_by(&Request::Status, Duration::from_secs(60), || unreachable!("a second dial")));
+        });
+        asked.recv().unwrap();
+        release.send(()).unwrap();
+        assert_eq!(first.join().unwrap().unwrap_err(), "no Helper answered");
+        let answer = heard.recv_timeout(Duration::from_secs(20)).expect("the second request never answered");
+        assert_eq!(answer.unwrap_err(), "no Helper answered");
     }
 
     #[test]

@@ -637,6 +637,7 @@
  "engines.no_file": "Programmas ceļā {path} nav.",
  "engines.no_move": "Dzinējam šeit nav gājiena.",
  "engines.none_for": "Neviens dzinējs nespēlē šo variantu.",
+ "engines.stopped": "Dzinēja gājiens tika apturēts.",
  "engines.no_start": "{name} nesākās: {why}",
  "engines.not_ready": "nav gatavs",
  "engines.not_this_variant": "{name} nespēlē šo variantu.",

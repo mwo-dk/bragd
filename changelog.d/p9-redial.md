@@ -1,0 +1,1 @@
+| **A translation asked while the Helper restarts waits for it instead of failing.** A request made while the Helper is being reached waits up to three seconds for it, and an Engine move stopped by leaving Play says so in your language. | [The Helper](knowledge/helper.md#how-to-reach-it) |

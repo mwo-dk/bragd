@@ -634,6 +634,7 @@
  "engines.no_file": "Unter {path} liegt kein Programm.",
  "engines.no_move": "Die Engine hat hier keinen Zug.",
  "engines.none_for": "Keine Engine spielt diese Variante.",
+ "engines.stopped": "Der Zug der Engine wurde gestoppt.",
  "engines.no_start": "{name} startete nicht: {why}",
  "engines.not_ready": "nicht bereit",
  "engines.not_this_variant": "{name} spielt diese Variante nicht.",

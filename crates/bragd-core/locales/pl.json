@@ -640,6 +640,7 @@
  "engines.no_file": "Pod ścieżką {path} nie ma programu.",
  "engines.no_move": "Silnik nie ma tu ruchu.",
  "engines.none_for": "Żaden silnik nie gra tym wariantem.",
+ "engines.stopped": "Ruch silnika został zatrzymany.",
  "engines.no_start": "Nie udało się uruchomić {name}: {why}",
  "engines.not_ready": "nie gotowy",
  "engines.not_this_variant": "{name} nie gra tym wariantem.",

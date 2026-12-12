@@ -637,6 +637,7 @@
  "engines.no_file": "Programos kelyje {path} nėra.",
  "engines.no_move": "Čia variklis neturi ėjimo.",
  "engines.none_for": "Nė vienas variklis negroja šio varianto.",
+ "engines.stopped": "Variklio ėjimas buvo sustabdytas.",
  "engines.no_start": "{name} nepasileido: {why}",
  "engines.not_ready": "nepasiruošęs",
  "engines.not_this_variant": "{name} nežaidžia šio varianto.",

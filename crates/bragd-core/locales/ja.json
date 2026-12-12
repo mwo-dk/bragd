@@ -631,6 +631,7 @@
  "engines.no_file": "{path} にプログラムがありません。",
  "engines.no_move": "エンジンはここで指す手がありません。",
  "engines.none_for": "このバリアントを指せるエンジンはありません。",
+ "engines.stopped": "エンジンの指し手は中止されました。",
  "engines.no_start": "{name} が起動しませんでした: {why}",
  "engines.not_ready": "準備できていません",
  "engines.not_this_variant": "{name} はこのバリアントを指しません。",

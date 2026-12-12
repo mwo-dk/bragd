@@ -631,6 +631,7 @@
  "engines.no_file": "{path} 处没有程序。",
  "engines.no_move": "引擎在此没有走法。",
  "engines.none_for": "没有引擎能下这种变体。",
+ "engines.stopped": "引擎的走法已停止。",
  "engines.no_start": "{name} 未能启动：{why}",
  "engines.not_ready": "未就绪",
  "engines.not_this_variant": "{name} 不下这种变体。",

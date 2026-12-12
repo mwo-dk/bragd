@@ -634,6 +634,7 @@
  "engines.no_file": "Det finns inget program på {path}.",
  "engines.no_move": "Motorn har inget drag här.",
  "engines.none_for": "Ingen motor spelar den här varianten.",
+ "engines.stopped": "Motorns drag stoppades.",
  "engines.no_start": "{name} startade inte: {why}",
  "engines.not_ready": "inte redo",
  "engines.not_this_variant": "{name} spelar inte den här varianten.",

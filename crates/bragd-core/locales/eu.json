@@ -634,6 +634,7 @@
  "engines.no_file": "Ez dago programarik hemen: {path}.",
  "engines.no_move": "Motorrak ez du jokaldirik hemen.",
  "engines.none_for": "Ez dago aldaera hau jokatzen duen motorrik.",
+ "engines.stopped": "Motorraren jokaldia geldiarazi da.",
  "engines.no_start": "{name} ez da abiarazi: {why}",
  "engines.not_ready": "ez dago prest",
  "engines.not_this_variant": "{name} motorrak ez du aldaera hau jokatzen.",

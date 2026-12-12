@@ -198,6 +198,34 @@ mod tests {
         assert_eq!(args(&Ask { folder: true, ..Default::default() }), ["--pick", "--folder"]);
     }
 
+    /// Issue 586: while Coxswain is still being looked for, Settings' choices do not wait for
+    /// the look; once it is done, they see what it found.
+    #[test]
+    fn the_picker_choices_do_not_wait_for_the_look() {
+        use std::sync::mpsc;
+        let (looking, began) = mpsc::channel();
+        let (finish, finished) = mpsc::channel::<()>();
+        let found = PathBuf::from("/opt/coxswain-gui");
+        let look = {
+            let found = found.clone();
+            std::thread::spawn(move || {
+                FOUND.get_or_init(|| {
+                    looking.send(()).unwrap();
+                    let _ = finished.recv();
+                    Some(found)
+                });
+            })
+        };
+        began.recv().unwrap();
+        let (said, heard) = mpsc::channel();
+        std::thread::spawn(move || said.send(coxswain_if_known()));
+        // The limit only guards against a hang: a choice that waited for the look would hang.
+        assert_eq!(heard.recv_timeout(std::time::Duration::from_secs(20)).expect("the choices waited for the look"), None);
+        finish.send(()).unwrap();
+        look.join().unwrap();
+        assert_eq!(coxswain_if_known(), Some(found));
+    }
+
     /// A stand-in picker: it prints its arguments to a file, then answers as `answer` says.
     #[cfg(unix)]
     fn fake(d: &Path, name: &str, answer: &str) -> PathBuf {

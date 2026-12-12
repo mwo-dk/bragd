@@ -342,13 +342,17 @@ pub fn save(name: &str, value: &Value) -> Result<Config, String> {
 
 /// Saves several options in one write: all of them, or none when one does not fit.
 pub fn save_all(values: &[(String, Value)]) -> Result<Config, String> {
+    save_all_at(&Config::path().ok_or_else(|| crate::t!("config.no_folder"))?, values)
+}
+
+/// `save_all`, to the config.toml at `path`.
+fn save_all_at(path: &std::path::Path, values: &[(String, Value)]) -> Result<Config, String> {
     let mut edits = vec![];
     for (name, value) in values {
         let o = find(name).ok_or_else(|| format!("no setting {name}"))?;
         edits.push((o.path, to_toml(&as_number(o, value)?)?));
     }
-    let path = Config::path().ok_or_else(|| crate::t!("config.no_folder"))?;
-    Config::save_values_at(&path, edits)
+    Config::save_values_at(path, edits)
 }
 
 /// A number typed into a text field, for an option that holds a number.
@@ -527,6 +531,23 @@ mod tests {
         let tb = find("tablebases_path").unwrap();
         assert!(tb.listed_for(&Config::default()) && !tb.listed_for(&cfg));
         assert!(find("theme").unwrap().listed_for(&cfg));
+    }
+
+    /// Issue 586: *Only chess* saves its switches in one write, all of them or none.
+    #[test]
+    fn only_one_family_is_saved_in_one_write() {
+        let path = std::env::temp_dir().join(format!("bragd-settings-only-{}", std::process::id())).join("config.toml");
+        let _ = std::fs::remove_file(&path);
+        let saved = save_all_at(&path, &only(&Config::default(), "chess")).unwrap();
+        assert!(Family::ALL.iter().all(|f| saved.family_on(f.key()) == (f.key() == "chess")));
+        assert_eq!(Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap().families, saved.families);
+        // A switch that does not fit: none of them is written.
+        let before = std::fs::read_to_string(&path).unwrap();
+        let mut switches = turn_on(&saved, "go");
+        switches.push(("nope".into(), Value::Bool(true)));
+        assert!(save_all_at(&path, &switches).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     /// Play with Friends' Chat, voice, camera and filter wait for a Bragd server address; the

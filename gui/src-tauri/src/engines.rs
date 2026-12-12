@@ -364,7 +364,7 @@ pub fn engine_move(cfg: &Config, held: &Held, variant: &str, initial: Option<&st
     if playing.as_ref().is_none_or(|(k, _)| *k != id) {
         *playing = None;
         let chosen = resolve(cfg, &key, variant)?;
-        let (e, _) = start(cfg, &chosen, variant, &stopped)?;
+        let (e, _) = start(cfg, &chosen, variant, &stopped).map_err(|e| if stopped() { i18n::tr("engines.stopped", &[]) } else { e })?;
         *playing = Some((id, e));
     }
     let (_, e) = playing.as_mut().expect("started above");
@@ -377,7 +377,7 @@ pub fn engine_move(cfg: &Config, held: &Held, variant: &str, initial: Option<&st
         Ok(a) => a,
         Err(err) => {
             *playing = None;
-            return Err(err.to_string());
+            return Err(if stopped() { i18n::tr("engines.stopped", &[]) } else { err.to_string() });
         }
     };
     let best = a.best.ok_or_else(|| i18n::tr("engines.no_move", &[]))?;
@@ -484,12 +484,13 @@ mod tests {
         let first = ask("slow");
         wait_thinking();
         let second = ask("quick");
-        assert!(first.recv_timeout(guard).expect("the first move was not stopped").is_err());
+        // Issue 586: a stopped move says so in the reader's language.
+        assert_eq!(first.recv_timeout(guard).expect("the first move was not stopped").err(), Some(i18n::tr("engines.stopped", &[])));
         assert_eq!(second.recv_timeout(guard).expect("the second move waited").unwrap().entry, "e7e5");
         let third = ask("slow");
         wait_thinking();
         stop_move(&held);
-        assert!(third.recv_timeout(guard).expect("leaving Play did not stop the move").is_err());
+        assert_eq!(third.recv_timeout(guard).expect("leaving Play did not stop the move").err(), Some(i18n::tr("engines.stopped", &[])));
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

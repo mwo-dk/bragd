@@ -640,6 +640,7 @@
  "engines.no_file": "За шляхом {path} програми немає.",
  "engines.no_move": "Рушій тут не має ходу.",
  "engines.none_for": "Жоден рушій не грає цей варіант.",
+ "engines.stopped": "Хід рушія було зупинено.",
  "engines.no_start": "{name} не запустився: {why}",
  "engines.not_ready": "не готовий",
  "engines.not_this_variant": "{name} не грає цей варіант.",
