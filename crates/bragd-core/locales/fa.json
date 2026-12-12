@@ -1661,6 +1661,8 @@
  "online.time": "زمان",
  "online.minutes_plus": "{m} دقیقه + {s} ثانیه",
  "online.rated": "امتیازی",
+ "online.byoyomi": "+ {seconds} ث",
+ "online.byoyomi_periods": "+ {periods} × {seconds} ث",
  "online.casual": "غیرامتیازی",
  "online.rated_hint": "در بازی امتیازی با یک فرد، تحلیل، موتورها، حرکت‌های کتاب و جدول‌های پایان‌بازی در هر پنجره‌ی Bragd قفل‌اند، همان‌طور که شرایط {server} می‌خواهد.",
  "online.seek": "جستجوی بازی",

@@ -1661,6 +1661,8 @@
  "online.time": "Time",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Rated",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Casual",
  "online.rated_hint": "During a rated Game against a person, Analyse, Engines, book moves and tablebases are locked in every Bragd window, as {server}'s terms ask.",
  "online.seek": "Seek a Game",

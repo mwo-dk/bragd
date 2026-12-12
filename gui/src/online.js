@@ -9,6 +9,6 @@
  */
 export function fresh(shown, next) {
   if (!shown || !next || shown.revision !== next.revision) return next;
-  if (shown.game && next.game) shown.game.clocks = next.game.clocks;
+  if (shown.game && next.game) [shown.game.clocks, shown.clocks] = [next.game.clocks, next.clocks];
   return shown;
 }

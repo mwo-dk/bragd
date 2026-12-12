@@ -235,17 +235,38 @@ pub fn match_start(setup: Setup, ctx: State<'_, Ctx>, k: State<'_, Knowledge>) -
     Ok(id)
 }
 
+/// An opening book or a file of opening lines, as chosen.
+#[derive(Serialize)]
+pub struct Book {
+    path: String,
+    /// It is a Polyglot book, followed to a depth; a file of lines is played as it is.
+    deep: bool,
+}
+
+fn book(path: PathBuf) -> Book {
+    Book { deep: bragd_library::chess::books::is_book(&path), path: path.display().to_string() }
+}
+
 /// Asks for an opening book or a file of opening lines; None when none was chosen.
 #[tauri::command(async)]
-pub fn match_book_pick(app: AppHandle, ctx: State<'_, Ctx>) -> Res<Option<String>> {
+pub fn match_book_pick(app: AppHandle, ctx: State<'_, Ctx>) -> Res<Option<Book>> {
     let ask = files::Ask { title: t!("matches.book_pick"), filters: vec![(t!("matches.book_files"), ["bin", "txt", "epd", "pgn"].iter().map(|e| e.to_string()).collect())], ..Default::default() };
-    Ok(files::pick(&app, &ctx.cfg(), &ask)?.into_iter().next().map(|p: PathBuf| p.display().to_string()))
+    Ok(files::pick(&app, &ctx.cfg(), &ask)?.into_iter().next().map(book))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use bragd_helper::jobs::{Report, Status};
+
+    /// The depth is asked for a Polyglot book only, which Rust tells by reading it.
+    #[test]
+    fn only_a_polyglot_book_is_followed_to_a_depth() {
+        let tiny = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/bragd-gamefiles/src/chess/polyglot-test/tiny.bin");
+        assert!(book(tiny).deep);
+        assert!(!book(PathBuf::from("/nowhere/openings.bin")).deep, "a .bin that is no book");
+        assert!(!book(PathBuf::from("/nowhere/openings.txt")).deep);
+    }
 
     fn setup(kind: Kind) -> Setup {
         Setup { variant: "chess".into(), engines: vec!["stockfish".into(), "fruit".into()], kind, rounds: 10, limit: Limit::Time(100), clock: None, parallel: 1, book: None, book_depth: 8, adjudication: Default::default(), library: "/x/matches.bragd".into(), seed: 0 }

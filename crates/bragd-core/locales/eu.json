@@ -1661,6 +1661,8 @@
  "online.time": "Denbora",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Puntuazio-partida",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Puntuaziorik gabea",
  "online.rated_hint": "Pertsona baten aurkako puntuazio-partida batean, Analisia, Motorrak, hasierako jokaldiak eta amaierako taulak Bragd-en leiho guztietan blokeatuta daude, {server}ren baldintzek eskatzen duten moduan.",
  "online.seek": "Bilatu partida bat",

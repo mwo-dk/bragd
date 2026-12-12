@@ -1668,6 +1668,8 @@
  "online.time": "Tiempo",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Puntuada",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Sin puntuar",
  "online.rated_hint": "Durante una partida puntuada contra una persona, el Análisis, los Motores, las jugadas de libro y las tablas de finales quedan bloqueados en todas las ventanas de Bragd, como piden las condiciones de {server}.",
  "online.seek": "Buscar una partida",

@@ -1671,6 +1671,8 @@
  "online.time": "Temps",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Puntuada",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "No puntuada",
  "online.rated_hint": "Durant una partida puntuada contra una persona, l'Anàlisi, els Motors, els moviments de llibre i les taules de finals estan bloquejats a totes les finestres de Bragd, com demanen les condicions de {server}.",
  "online.seek": "Busca una partida",

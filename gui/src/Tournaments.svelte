@@ -48,8 +48,8 @@
   let guestName = $state(/** @type {HTMLInputElement|null} */ (null));
   /** @type {any} */
   let whyBox;
-  /** The tiebreaks the system picked for a new Tournament starts with. @type {any[]} */
-  let defaults = $state([]);
+  /** What Rust says of the system picked for a new Tournament: its tiebreaks, and whether its Rounds are declared. @type {any} */
+  let defaults = $state({ tiebreaks: [], declaresRounds: true });
   $effect(() => {
     api.tournamentDefaults(systemOf(fresh)).then((v) => (defaults = v));
   });
@@ -72,8 +72,6 @@
   const free = $derived(club.members.filter((/** @type {any} */ m) => !registered.has(m.id)));
   /** The pairing systems as the picker offers them; Rust names and pairs each one. */
   const SYSTEMS = ["dutch", "monrad", "nordic", "drop_in", "round_robin", "double_round_robin", "knockout", "scheveningen", "double_scheveningen"];
-  /** Systems paired over a number of Rounds the director declares. */
-  const DECLARED = ["dutch", "monrad", "nordic", "drop_in"];
   /** The picker's choice as the System Rust takes. */
   function systemOf(/** @type {any} */ f) {
     const double = f.system.startsWith("double_");
@@ -83,8 +81,6 @@
     if (f.system.endsWith("scheveningen")) return { kind: "scheveningen", double };
     return { kind: f.system };
   }
-  const OUTCOMES = ["white", "draw", "black", "white_forfeit", "black_forfeit", "double_forfeit"];
-  const STATUS = $derived(T?.system.kind === "drop_in" ? ["here", "away", "withdrawn"] : ["here", "away", "half_bye", "withdrawn"]);
   const TABS = ["players", "round", "standings", "exports", "log"];
 
   async function run(/** @type {() => Promise<any>} */ f) {
@@ -242,7 +238,7 @@
             <td>
               <select aria-label={t("tournaments.result_of", { white: name(g.white), black: name(g.black) })} value={g.result ?? ""} disabled={!official} onchange={(e) => setResult(r, b, e.currentTarget.value)}>
                 <option value="">–</option>
-                {#each OUTCOMES.filter((o) => !(T.match_to && o === "draw")) as o}<option value={o}>{t(`tournaments.outcome.${o}`)}</option>{/each}
+                {#each tv.outcomes as o}<option value={o}>{t(`tournaments.outcome.${o}`)}</option>{/each}
               </select>
               {#if T.system.kind === "knockout" && (g.result === "draw" || g.result === "double_forfeit")}
                 <select aria-label={t("tournaments.playoff_of", { white: name(g.white), black: name(g.black) })} value={g.playoff ?? ""} disabled={!official} onchange={(e) => setPlayoff(r, b, e.currentTarget.value)}>
@@ -292,7 +288,7 @@
           </select>
         </label>
         <p class="dim wide" id="t-system-hint">{t(`tournaments.system.${fresh.system}.hint`)}</p>
-        {#if DECLARED.includes(fresh.system)}<label>{t("tournaments.rounds")} <input type="number" min="1" max="99" required bind:value={fresh.rounds} /></label>{/if}
+        {#if defaults.declaresRounds}<label>{t("tournaments.rounds")} <input type="number" min="1" max="99" required bind:value={fresh.rounds} /></label>{/if}
         {#if fresh.system === "drop_in"}
           <label
             >{t("tournaments.standings_by")}
@@ -325,7 +321,7 @@
         {/if}
       {/if}
       <p class="dim">{t("tournaments.new_hint")}</p>
-      {#if defaults.length}<p class="dim">{t("tournaments.new_tiebreaks", { list: defaults.map((x) => x.name).join(", ") })}</p>{/if}
+      {#if defaults.tiebreaks.length}<p class="dim">{t("tournaments.new_tiebreaks", { list: defaults.tiebreaks.map((/** @type {any} */ x) => x.name).join(", ") })}</p>{/if}
       <div class="row">
         <button class="primary" disabled={!official}>{t("tournaments.create")}</button>
         <button type="button" disabled={!official} onclick={importBundle}>{t("tournaments.import")}</button>
@@ -378,7 +374,7 @@
                   <td class="num" data-label={t("tournaments.points")}>{tv.points[i]}</td>
                   <td>
                     <select aria-label={t("tournaments.status_of", { name: p.name })} value={p.status} disabled={!official} onchange={(e) => change(() => api.tournamentStatus(by, tv.id, i, e.currentTarget.value))}>
-                      {#each STATUS as s}<option value={s}>{t(`tournaments.status.${s}`)}</option>{/each}
+                      {#each tv.statuses as s}<option value={s}>{t(`tournaments.status.${s}`)}</option>{/each}
                     </select>
                   </td>
                 </tr>

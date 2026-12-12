@@ -1671,6 +1671,8 @@
  "online.time": "Laikas",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Reitinguota",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Nereitinguota",
  "online.rated_hint": "Reitinguotos partijos su žmogumi metu Analizė, Varikliai, knygos ėjimai ir galūnių bazės užrakinti visuose Bragd languose, kaip reikalauja {server} taisyklės.",
  "online.seek": "Ieškoti partijos",

@@ -106,7 +106,7 @@
 
   const side = (/** @type {any} */ seat) => t(`side.${seat.name.toLowerCase()}`);
   const targets = $derived(st ? [...new Set(movesOf(st, sel).map((m) => m.to).filter(Boolean))] : []);
-  const scoring = $derived(st?.moves.some((/** @type {any} */ m) => m.wire === "dead:"));
+  const scoring = $derived(st?.moves.some((/** @type {any} */ m) => m.kind === "score"));
 
   /** The state `p` gives; `then` runs first, so the record and the state it shows change
    * together (an Engine's turn reads both: asked between them, it got the old record). */
@@ -336,20 +336,15 @@
     else if (h.seat === st.toMove?.index && st.moves.some((/** @type {any} */ m) => m.from === "waiting")) sel = { from: "waiting" };
   }
 
-  /** The text for a move that has no square: Pass, Double, Take, Drop, Accept, Resume. */
   // Analyse has no opponent to double or resign to.
-  const offered = (/** @type {string} */ wire) => wire === "double" || wire.startsWith("resign");
+  const offered = (/** @type {any} */ m) => m.wire === "double" || m.kind === "resign";
   let resigning = $state(false);
   /** @type {HTMLButtonElement | undefined} */
   let resignButton = $state();
   // Resigning is to an Engine, on your own turn: against yourself there is no one to resign to.
   const resigns = $derived(
-    !analyse && opponent === "engine" && st && st.toMove?.index !== engineSeat ? plainMoves(st).filter((/** @type {any} */ m) => m.wire.startsWith("resign")) : [],
+    !analyse && opponent === "engine" && st && st.toMove?.index !== engineSeat ? plainMoves(st).filter((/** @type {any} */ m) => m.kind === "resign") : [],
   );
-  const plainLabel = (/** @type {any} */ m) => {
-    const label = t(`move.${m.notation}`);
-    return label.startsWith("move.") ? m.notation : label;
-  };
   const hands = (/** @type {number} */ seat) => st?.board.hands.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
   const offs = (/** @type {number} */ seat) => st?.board.off.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
   const homeTarget = $derived(targets.find((x) => x === "home" || x === "off"));
@@ -489,13 +484,13 @@
           {#if st.awaiting === "throw"}
             <button class="primary" onclick={() => (doThrow(), actionRan("throw", false))} aria-keyshortcuts="T">{t("play.throw")} <kbd>T</kbd></button>
           {/if}
-          {#each plainMoves(st).filter((/** @type {any} */ m) => !m.wire.startsWith("resign") && (!analyse || !offered(m.wire))) as m}
-            {#if m.wire === "dead:"}
+          {#each plainMoves(st).filter((/** @type {any} */ m) => m.kind !== "resign" && (!analyse || !offered(m))) as m}
+            {#if m.kind === "score"}
               <button onclick={() => playEntry("dead:" + dead.join(","))}>{t("move.dead")}</button>
             {:else if m === pass}
-              <button onclick={() => (playEntry(m.wire), actionRan("pass", false))} aria-keyshortcuts="P">{plainLabel(m)} <kbd>P</kbd></button>
+              <button onclick={() => (playEntry(m.wire), actionRan("pass", false))} aria-keyshortcuts="P">{t(m.key)} <kbd>P</kbd></button>
             {:else}
-              <button onclick={() => playEntry(m.wire)}>{plainLabel(m)}</button>
+              <button onclick={() => playEntry(m.wire)}>{t(m.key)}</button>
             {/if}
           {/each}
           {#if resigns.length && !resigning}
@@ -506,7 +501,7 @@
           <div class="choose" role="group" aria-labelledby="{uid}-resign" use:choice={() => resignButton}>
             <p id="{uid}-resign">{t("play.resign_ask")}</p>
             {#each resigns as m}
-              <button onclick={() => ((resigning = false), playEntry(m.wire))}>{plainLabel(m)}</button>
+              <button onclick={() => ((resigning = false), playEntry(m.wire))}>{t(m.key)}</button>
             {/each}
             <button onclick={() => (resigning = false)}>{t("common.cancel")}</button>
           </div>

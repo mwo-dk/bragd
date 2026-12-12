@@ -1671,6 +1671,8 @@
  "online.time": "זמן",
  "online.minutes_plus": "{m} דקות + {s} שניות",
  "online.rated": "מדורג",
+ "online.byoyomi": "+ {seconds} ש׳",
+ "online.byoyomi_periods": "+ {periods} × {seconds} ש׳",
  "online.casual": "לא מדורג",
  "online.rated_hint": "במשחק מדורג מול אדם, ניתוח, מנועים, מהלכי ספר וטבלאות סיום נעולים בכל חלון של Bragd, כפי שתנאי {server} מבקשים.",
  "online.seek": "חפשו משחק",

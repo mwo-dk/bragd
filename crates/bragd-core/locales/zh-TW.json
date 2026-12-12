@@ -1651,6 +1651,8 @@
  "online.time": "時限",
  "online.minutes_plus": "{m} 分鐘 + {s} 秒",
  "online.rated": "計分",
+ "online.byoyomi": "+ {seconds} 秒",
+ "online.byoyomi_periods": "+ {periods} × {seconds} 秒",
  "online.casual": "非計分",
  "online.rated_hint": "在與真人進行的計分對局中，Bragd 的每個視窗都會鎖定分析、引擎、開局庫走法和殘局表，這是 {server} 條款的要求。",
  "online.seek": "尋找對局",

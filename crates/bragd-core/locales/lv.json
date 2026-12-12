@@ -1671,6 +1671,8 @@
  "online.time": "Laiks",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Ar reitingu",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Bez reitinga",
  "online.rated_hint": "Reitinga partijas laikā pret cilvēku visos Bragd logos ir bloķētas Analīze, Dzinēji, grāmatas gājieni un galu bāzes, kā prasa {server} noteikumi.",
  "online.seek": "Meklēt partiju",

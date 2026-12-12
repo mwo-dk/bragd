@@ -1661,6 +1661,8 @@
  "online.time": "Ժամանակ",
  "online.minutes_plus": "{m} րոպե + {s} վրկ",
  "online.rated": "Վարկանշվող",
+ "online.byoyomi": "+ {seconds} վրկ",
+ "online.byoyomi_periods": "+ {periods} × {seconds} վրկ",
  "online.casual": "Ոչ վարկանշվող",
  "online.rated_hint": "Մարդու դեմ վարկանշվող խաղի ընթացքում Bragd-ի բոլոր պատուհաններում Վերլուծությունը, Շարժիչները, գրքային քայլերը և վերջախաղի աղյուսակները փակ են, ինչպես պահանջում են {server}-ի պայմանները։",
  "online.seek": "Որոնել խաղ",

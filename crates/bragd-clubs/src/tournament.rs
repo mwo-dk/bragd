@@ -590,6 +590,18 @@ impl Tournament {
         Ok(())
     }
 
+    /// The results a game can be given: a backgammon match has no draw.
+    pub fn outcomes(&self) -> Vec<Outcome> {
+        let all = [Outcome::White, Outcome::Draw, Outcome::Black, Outcome::WhiteForfeit, Outcome::BlackForfeit, Outcome::DoubleForfeit];
+        all.into_iter().filter(|&o| !(self.match_to.is_some() && o == Outcome::Draw)).collect()
+    }
+
+    /// Where a player can be put for the next Round: a drop-in has no half-point bye.
+    pub fn statuses(&self) -> Vec<Status> {
+        let all = [Status::Here, Status::Away, Status::HalfBye, Status::Withdrawn];
+        all.into_iter().filter(|&s| !(s == Status::HalfBye && matches!(self.system, System::DropIn { .. }))).collect()
+    }
+
     /// Checks a player in or out, gives a half-point bye, or withdraws them. A withdrawal and
     /// a return are logged.
     pub fn set_status(&mut self, who: &str, p: usize, status: Status) -> Result<()> {
@@ -597,7 +609,7 @@ impl Tournament {
         if old == status {
             return Ok(());
         }
-        if status == Status::HalfBye && matches!(self.system, System::DropIn { .. }) {
+        if !self.statuses().contains(&status) {
             return Err(Error::Invalid("tournaments.error.drop_in_half_bye"));
         }
         if old == Status::Withdrawn || status == Status::Withdrawn {
@@ -991,7 +1003,7 @@ impl Tournament {
         if g.result == result {
             return Ok(());
         }
-        if self.match_to.is_some() && result == Some(Outcome::Draw) {
+        if result.is_some_and(|r| !self.outcomes().contains(&r)) {
             return Err(Error::Invalid("tournaments.error.match_draw"));
         }
         self.settled(round, g, Game { result, ..g })?;
@@ -1597,6 +1609,19 @@ mod tests {
         assert_eq!(t.check(&[(a, c), (b, d)], None).unwrap(), [Warning::NotSchedule]);
         assert_eq!(t.set_team(a, 2), Err(Error::Invalid("tournaments.error.started")));
         assert_eq!(t.register(Player { name: "Eva".into(), ..Player::default() }), Err(Error::Invalid("tournaments.error.round_robin_started")));
+    }
+
+    /// The page offers what Rust allows: a backgammon match has no draw, a drop-in no
+    /// half-point bye.
+    #[test]
+    fn the_results_and_statuses_offered_are_the_ones_allowed() {
+        let mut t = Tournament::new("Club evening", System::Dutch { baku: false }, 5, "2026-11-05").unwrap();
+        assert_eq!(t.outcomes(), [Outcome::White, Outcome::Draw, Outcome::Black, Outcome::WhiteForfeit, Outcome::BlackForfeit, Outcome::DoubleForfeit]);
+        assert_eq!(t.statuses(), [Status::Here, Status::Away, Status::HalfBye, Status::Withdrawn]);
+        t.set_game("backgammon", None, Some(7)).unwrap();
+        assert!(!t.outcomes().contains(&Outcome::Draw));
+        let d = Tournament::new("Drop-in", System::DropIn { standings: DropIn::Total }, 5, "2026-11-05").unwrap();
+        assert_eq!(d.statuses(), [Status::Here, Status::Away, Status::Withdrawn]);
     }
 
     #[test]

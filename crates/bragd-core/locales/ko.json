@@ -1651,6 +1651,8 @@
  "online.time": "시간",
  "online.minutes_plus": "{m}분 + {s}초",
  "online.rated": "레이팅",
+ "online.byoyomi": "+ {seconds}초",
+ "online.byoyomi_periods": "+ {periods} × {seconds}초",
  "online.casual": "캐주얼",
  "online.rated_hint": "사람과 하는 등급전 대국 중에는 {server}의 이용 약관에 따라 모든 Bragd 창에서 분석, 엔진, 정석 수, 테이블베이스가 잠깁니다.",
  "online.seek": "대국 찾기",

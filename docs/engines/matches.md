@@ -76,7 +76,7 @@ With a clock, Bragd times each move. An Engine whose time runs out loses the Gam
 | A Polyglot book (`.bin`, chess) | Each game pair follows the book for **Book moves** moves, each move chosen by its weight |
 | A file of opening lines (`.txt`, `.epd`, …) | One opening a line, taken in turn: a set-up position (FEN, SFEN, or an EPD line) or moves from the start, such as `1. e4 e5 2. Nf3` or `e2e4 e7e5`. Empty lines and lines starting with `#` are left out |
 
-Bragd checks every line before the match starts. A line that is not an opening of the Variant stops the match from starting, and the message names the line.
+Bragd reads the file you pick to tell which it is: **Book moves** shows only for a real Polyglot book, not for any file ending in `.bin`. Bragd checks every line before the match starts. A line that is not an opening of the Variant stops the match from starting, and the message names the line.
 
 ### Adjudication
 

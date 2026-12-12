@@ -1681,6 +1681,8 @@
  "online.time": "Czas",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Rankingowa",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Bez rankingu",
  "online.rated_hint": "W grze rankingowej przeciwko człowiekowi analiza, silniki, ruchy z biblioteki otwarć i bazy końcówek są zablokowane we wszystkich oknach Bragda, zgodnie z warunkami {server}.",
  "online.seek": "Szukaj partii",

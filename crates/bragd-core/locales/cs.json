@@ -1671,6 +1671,8 @@
  "online.time": "Čas",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Hodnocená",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Nehodnocená",
  "online.rated_hint": "Během hodnocené partie proti člověku jsou Analýza, Enginy, knižní tahy a tablebáze v každém okně Bragdu uzamčené, jak vyžadují podmínky {server}.",
  "online.seek": "Hledat partii",

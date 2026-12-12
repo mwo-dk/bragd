@@ -94,8 +94,8 @@ pub enum Awaiting {
     Nothing,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// A legal move as the page gets it: its fields, its [`MoveKind`] and the text key of its button.
+#[derive(Clone, Debug, PartialEq)]
 pub struct LegalMove {
     /// The entry to send back to [`apply`].
     pub wire: String,
@@ -107,7 +107,64 @@ pub struct LegalMove {
     pub drop: Option<String>,
 }
 
+/// Where the page puts a move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MoveKind {
+    /// On the board: it has a square.
+    Board,
+    /// A button of its own: Pass, Throw, Double, Take, Drop, Accept, Resume.
+    Plain,
+    /// Giving the Game up, at any of backgammon's grades.
+    Resign,
+    /// Go's dead stones, picked on the board while the score is counted.
+    Score,
+}
+
+/// Every move played off the board, by its notation: its kind and the text key of its button.
+pub const OFF_BOARD: [(&str, MoveKind, &str); 11] = [
+    ("pass", MoveKind::Plain, "move.pass"),
+    ("throw", MoveKind::Plain, "move.throw"),
+    ("double", MoveKind::Plain, "move.double"),
+    ("take", MoveKind::Plain, "move.take"),
+    ("drop", MoveKind::Plain, "move.drop"),
+    ("accept", MoveKind::Plain, "move.accept"),
+    ("resume", MoveKind::Plain, "move.resume"),
+    ("resign", MoveKind::Resign, "move.resign"),
+    ("resign_gammon", MoveKind::Resign, "move.resign_gammon"),
+    ("resign_backgammon", MoveKind::Resign, "move.resign_backgammon"),
+    ("dead:", MoveKind::Score, "move.dead"),
+];
+
+impl Serialize for LegalMove {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let (kind, key) = self.kind();
+        let mut m = s.serialize_struct("LegalMove", 7)?;
+        m.serialize_field("wire", &self.wire)?;
+        m.serialize_field("notation", &self.notation)?;
+        m.serialize_field("from", &self.from)?;
+        m.serialize_field("to", &self.to)?;
+        m.serialize_field("drop", &self.drop)?;
+        m.serialize_field("kind", &kind)?;
+        m.serialize_field("key", &key)?;
+        m.end()
+    }
+}
+
 impl LegalMove {
+    /// Its kind, and for a move off the board the text key of its button. One missing from
+    /// [`OFF_BOARD`] still gets a key, which shows as itself, so the missing text is seen.
+    pub fn kind(&self) -> (MoveKind, Option<String>) {
+        if self.from.is_some() || self.to.is_some() || self.drop.is_some() {
+            return (MoveKind::Board, None);
+        }
+        match OFF_BOARD.iter().find(|(n, ..)| *n == self.notation) {
+            Some(&(_, kind, key)) => (kind, Some(key.into())),
+            None => (MoveKind::Plain, Some(format!("move.{}", self.notation))),
+        }
+    }
+
     pub(crate) fn plain(wire: String) -> LegalMove {
         LegalMove {
             notation: wire.clone(),
@@ -572,5 +629,43 @@ mod sprite_sheets {
         }
         let missing: Vec<_> = ids.iter().filter(|id| !sheets.contains(*id)).collect();
         assert!(missing.is_empty(), "no sprite for {missing:?}");
+    }
+}
+
+#[cfg(test)]
+mod move_kinds {
+    use super::*;
+
+    fn json(m: &LegalMove) -> serde_json::Value {
+        serde_json::to_value(m).unwrap()
+    }
+
+    /// The page sorts moves by Rust's kind and labels them by Rust's text key, not by the wire.
+    #[test]
+    fn a_move_names_its_kind_and_the_text_of_its_button() {
+        let resign = json(&LegalMove::plain("resign_gammon".into()));
+        assert_eq!((&resign["kind"], &resign["key"]), (&"resign".into(), &"move.resign_gammon".into()));
+        let pass = json(&LegalMove::plain("pass".into()));
+        assert_eq!((&pass["kind"], &pass["key"]), (&"plain".into(), &"move.pass".into()));
+        let dead = json(&LegalMove::plain("dead:".into()));
+        assert_eq!((&dead["kind"], &dead["key"]), (&"score".into(), &"move.dead".into()));
+        let state = replay::<&str>("chess", None, &[]).unwrap();
+        assert!(state.moves.iter().map(json).all(|m| m["kind"] == "board" && m["key"].is_null()));
+        assert_eq!(json(&state.moves[0])["wire"], state.moves[0].wire.as_str(), "the other fields are as before");
+    }
+
+    /// A move off the board nobody gave a text shows its key, so the missing text is seen.
+    #[test]
+    fn an_unknown_move_off_the_board_shows_a_key_not_its_notation() {
+        assert_eq!(json(&LegalMove::plain("castle_in_the_air".into()))["key"], "move.castle_in_the_air");
+    }
+
+    #[test]
+    fn every_move_off_the_board_has_its_text() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../bragd-core/locales/en-GB.json");
+        let texts: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        for (notation, _, key) in OFF_BOARD {
+            assert!(texts[key].is_string(), "{notation}: no text {key}");
+        }
     }
 }

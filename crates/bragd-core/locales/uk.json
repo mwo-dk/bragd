@@ -1681,6 +1681,8 @@
  "online.time": "Час",
  "online.minutes_plus": "{m} хв + {s} с",
  "online.rated": "З рейтингом",
+ "online.byoyomi": "+ {seconds} с",
+ "online.byoyomi_periods": "+ {periods} × {seconds} с",
  "online.casual": "Без рейтингу",
  "online.rated_hint": "Під час партії з рейтингом проти людини аналіз, рушії, дебютні ходи та ендшпільні бази заблоковані у кожному вікні Bragd, як того вимагають умови {server}.",
  "online.seek": "Знайти партію",

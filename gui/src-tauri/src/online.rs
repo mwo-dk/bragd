@@ -120,6 +120,8 @@ pub struct Page {
     view: View,
     /// Everything but the running clocks, as one number ([`revision`]).
     revision: u64,
+    /// The Game's clocks, written out.
+    clocks: Option<[bragd_online::session::Clock; 2]>,
     server: ServerView,
     terms: &'static str,
     variants: Vec<Choice>,
@@ -155,6 +157,7 @@ fn page(s: &dyn Play, ctx: &Ctx) -> Page {
     let ready = s.ready();
     let mut page = Page {
         revision: 0,
+        clocks: view.game.as_ref().map(|g| g.shown()),
         server: ServerView { id: info.id, name: info.name, site: info.site, family, ready },
         terms: info.terms,
         variants,
@@ -181,6 +184,9 @@ fn revision(page: &impl Serialize) -> u64 {
     let mut value = serde_json::to_value(page).unwrap_or_default();
     if let Some(game) = value.get_mut("game").and_then(|g| g.as_object_mut()) {
         game.remove("clocks");
+    }
+    if let Some(page) = value.as_object_mut() {
+        page.remove("clocks");
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     value.to_string().hash(&mut hasher);
@@ -331,7 +337,7 @@ mod tests {
 
     #[test]
     fn revision_moves_with_the_game_but_not_with_its_clocks() {
-        let page = |entries: &[&str], clocks: [u64; 2]| serde_json::json!({ "signedIn": "me", "game": { "entries": entries, "clocks": clocks } });
+        let page = |entries: &[&str], clocks: [u64; 2]| serde_json::json!({ "signedIn": "me", "clocks": [{ "left": clocks[0].to_string() }], "game": { "entries": entries, "clocks": clocks } });
         let shown = revision(&page(&["e2e4"], [60_000, 60_000]));
         assert_eq!(revision(&page(&["e2e4"], [59_700, 60_000])), shown, "a clock running changes nothing else");
         assert_ne!(revision(&page(&["e2e4", "e7e5"], [59_700, 60_000])), shown, "a move is news");
