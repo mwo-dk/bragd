@@ -321,6 +321,17 @@ impl ImageState {
             .collect()
     }
 
+    /// What a round of `housekeeping` that started from `before` changed, applied to `used` as
+    /// it is saved now: the images it forgot go, and each image keeps its later use, so an
+    /// engine that ran while the round pulled images keeps its use.
+    pub fn changes_onto(&self, before: &BTreeMap<String, u64>, used: &mut BTreeMap<String, u64>) {
+        used.retain(|i, _| self.used.contains_key(i) || !before.contains_key(i));
+        for (i, &t) in &self.used {
+            let last = used.entry(i.clone()).or_insert(t);
+            *last = (*last).max(t);
+        }
+    }
+
     /// Copies of Bragd's images an engine ran in that are pinned no more, each with the pin
     /// that took its place (`current`): the same name and tag under another digest, or the
     /// bare tag. Nothing else is ever part of it.
@@ -457,6 +468,17 @@ mod tests {
         assert_eq!(st.used.get("c"), Some(&now), "first seen: counted as used now");
         assert_eq!(st.stale(&pulled, now + 89 * DAY), ["a", "b"]);
         assert_eq!(st.stale(&pulled, now + 90 * DAY), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn a_use_saved_during_a_round_is_kept() {
+        let before = BTreeMap::from([("a".to_string(), 1), ("b".to_string(), 1)]);
+        // The round forgot b (removed) and first saw c.
+        let round = ImageState { used: BTreeMap::from([("a".to_string(), 1), ("c".to_string(), 5)]), checked: 9 };
+        // Meanwhile an engine ran in a and in d.
+        let mut saved = BTreeMap::from([("a".to_string(), 7), ("b".to_string(), 1), ("d".to_string(), 8)]);
+        round.changes_onto(&before, &mut saved);
+        assert_eq!(saved, BTreeMap::from([("a".to_string(), 7), ("c".to_string(), 5), ("d".to_string(), 8)]));
     }
 
     #[test]

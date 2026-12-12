@@ -73,7 +73,7 @@ pub fn housekeeping(cfg: &Config) {
 fn housekeep(cfg: &Config) {
     let now = bragd_core::fs::now();
     let st = AppState::load();
-    let mut images = images::ImageState { used: st.images_used, checked: st.images_checked };
+    let mut images = images::ImageState { used: st.images_used.clone(), checked: st.images_checked };
     if std::env::var_os("BRAGD_OFFLINE").is_some() || !images.due(now) {
         return;
     }
@@ -81,9 +81,10 @@ fn housekeep(cfg: &Config) {
     let stop = std::sync::atomic::AtomicBool::new(false);
     // One try per round: a pin that could not move is tried again tomorrow.
     images::housekeeping(&rt.path, &mut images, &known::images(), now, |i| images::pull(&rt.path, i, &stop, &|_| false));
-    let _ = AppState::update(|st| {
-        st.images_used = images.used;
-        st.images_checked = images.checked;
+    // The round can take minutes: an engine's use saved meanwhile is kept.
+    let _ = AppState::update(|saved| {
+        images.changes_onto(&st.images_used, &mut saved.images_used);
+        saved.images_checked = images.checked;
     });
 }
 

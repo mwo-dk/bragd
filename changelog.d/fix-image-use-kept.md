@@ -1,0 +1,1 @@
+| **An Engine image you used while Bragd tidied its images keeps its use.** The daily round that moves image pins and removes unused images no longer puts back the old last-use times when it saves, so an image you used during the round is not counted as unused sooner. | [Engine container images](engines/container-images.md#how-an-image-runs) |
