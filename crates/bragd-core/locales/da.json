@@ -1661,6 +1661,8 @@
  "online.time": "Tid",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Rangeret",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Uden rating",
  "online.rated_hint": "Under et rangeret parti mod en person er Analyse, Motorer, bogtræk og slutspilstabeller låst i hvert Bragd-vindue, som vilkårene hos {server} kræver.",
  "online.seek": "Søg et parti",

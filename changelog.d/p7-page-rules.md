@@ -1,0 +1,1 @@
+| **Play online's byoyomi reads in your language, and Book moves shows only for a real Polyglot book.** The seconds after a go or shogi clock use your language's unit, and an engine match asks how deep to follow a book only when Bragd has read the file as one. | [Matches](engines/matches.md#openings) |

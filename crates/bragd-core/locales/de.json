@@ -1661,6 +1661,8 @@
  "online.time": "Zeit",
  "online.minutes_plus": "{m} Min. + {s} Sek.",
  "online.rated": "Gewertet",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Ungewertet",
  "online.rated_hint": "Während einer gewerteten Partie gegen einen Menschen sind Analyse, Engines, Eröffnungszüge und Endspieltabellen in jedem Bragd-Fenster gesperrt, wie es die Bedingungen von {server} verlangen.",
  "online.seek": "Partie suchen",

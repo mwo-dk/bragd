@@ -1671,6 +1671,8 @@
  "online.time": "Tempo",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Classificata",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Amichevole",
  "online.rated_hint": "Durante una partita classificata contro una persona, Analisi, Motori, mosse di apertura e tablebase sono bloccati in ogni finestra di Bragd, come chiedono le condizioni di {server}.",
  "online.seek": "Cerca una partita",

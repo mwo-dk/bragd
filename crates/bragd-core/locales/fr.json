@@ -1671,6 +1671,8 @@
  "online.time": "Temps",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Classée",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Amicale",
  "online.rated_hint": "Pendant une partie classée contre une personne, Analyse, Moteurs, coups d’ouverture et tables de finales sont verrouillés dans chaque fenêtre de Bragd, comme le demandent les conditions de {server}.",
  "online.seek": "Chercher une partie",

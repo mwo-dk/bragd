@@ -1661,6 +1661,8 @@
  "online.time": "დრო",
  "online.minutes_plus": "{m} წთ + {s} წმ",
  "online.rated": "რეიტინგული",
+ "online.byoyomi": "+ {seconds} წმ",
+ "online.byoyomi_periods": "+ {periods} × {seconds} წმ",
  "online.casual": "არარეიტინგული",
  "online.rated_hint": "რეიტინგული თამაშის დროს ადამიანის წინააღმდეგ Bragd-ის ყველა ფანჯარაში ანალიზი, ძრავები, წიგნის სვლები და დასრულების ბაზები ჩაკეტილია, როგორც {server}-ის პირობები ითხოვს.",
  "online.seek": "თამაშის ძიება",

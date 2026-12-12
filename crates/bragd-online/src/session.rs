@@ -87,6 +87,34 @@ pub struct GameView {
     pub part: usize,
 }
 
+/// A seat's clock as the page shows it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Clock {
+    /// The main time left: `m:ss`, or `h:mm:ss` from an hour.
+    pub left: String,
+    /// The byoyomi after it, with the periods when more than one is left; empty for none.
+    pub byoyomi: String,
+}
+
+impl GameView {
+    /// The first and the second seat's clocks, written out.
+    pub fn shown(&self) -> [Clock; 2] {
+        [0, 1].map(|i| clock(self.clocks[i], self.byoyomi, self.periods[i]))
+    }
+}
+
+fn clock(ms: u64, byoyomi: u64, periods: u64) -> Clock {
+    let s = ms.div_ceil(1000);
+    let (h, m, x) = (s / 3600, s / 60 % 60, s % 60);
+    let left = if h > 0 { format!("{h}:{m:02}:{x:02}") } else { format!("{m}:{x:02}") };
+    let byoyomi = match (byoyomi, periods) {
+        (0, _) => String::new(),
+        (b, 0 | 1) => t!("online.byoyomi", "seconds" => b.to_string()),
+        (b, p) => t!("online.byoyomi_periods", "seconds" => b.to_string(), "periods" => p.to_string()),
+    };
+    Clock { left, byoyomi }
+}
+
 /// Everything the page shows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -695,6 +723,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         panic!("never came: {:?}", online.view());
+    }
+
+    #[test]
+    fn a_clock_reads_minutes_and_seconds_and_hours_from_an_hour() {
+        let left = |ms| clock(ms, 0, 0).left;
+        assert_eq!([left(0), left(1), left(59_001), left(600_000), left(3_599_000), left(3_600_000), left(36_061_000)], ["0:00", "0:01", "1:00", "10:00", "59:59", "1:00:00", "10:01:01"]);
+        assert_eq!(clock(5000, 0, 0).byoyomi, "", "no byoyomi");
+        assert_eq!(clock(5000, 30, 1).byoyomi, "+ 30 s");
+        assert_eq!(clock(5000, 30, 3).byoyomi, "+ 3 × 30 s");
     }
 
     /// The browser: follows the sign-in page's redirect back to Bragd with a code.

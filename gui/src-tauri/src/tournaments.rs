@@ -50,6 +50,10 @@ pub struct View {
     tiebreaks: Vec<Named>,
     /// Every tiebreak there is, for adding one.
     all: Vec<Named>,
+    /// The results a game can be given.
+    outcomes: Vec<Outcome>,
+    /// Where a player can be put for the next Round.
+    statuses: Vec<Status>,
     /// Why the next Round cannot be paired, if it cannot.
     blocked: Option<String>,
     /// Every Round is played and has its results: it can be rated.
@@ -121,6 +125,8 @@ fn view(id: i64, t: Tournament) -> View {
         standings,
         tiebreaks: t.tiebreaks.iter().map(|&tb| named(tb)).collect(),
         all: Tiebreak::ALL.iter().map(|&tb| named(tb)).collect(),
+        outcomes: t.outcomes(),
+        statuses: t.statuses(),
         blocked: t.can_pair().err().map(|e| e.to_string()),
         over: t.over(),
         variant: t!(&format!("variant.{}", t.variant)),
@@ -185,10 +191,19 @@ pub fn tournament_register(by: i64, id: i64, player: Player, here: bool, held: S
     })
 }
 
-/// The tiebreaks a new Tournament of `system` starts with, by name.
+/// What the New Tournament form shows for `system`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Defaults {
+    /// The tiebreaks it starts with, by name.
+    tiebreaks: Vec<Named>,
+    /// The director declares how many Rounds are played.
+    declares_rounds: bool,
+}
+
 #[tauri::command]
-pub fn tournament_defaults(system: tournament::System) -> Vec<Named> {
-    bragd_clubs::tiebreak::defaults(system).into_iter().map(named).collect()
+pub fn tournament_defaults(system: tournament::System) -> Defaults {
+    Defaults { tiebreaks: bragd_clubs::tiebreak::defaults(system).into_iter().map(named).collect(), declares_rounds: system.swiss() }
 }
 
 /// Registers the guests of a pasted list, a line each (`Player::list`): all of them or none.

@@ -60,10 +60,10 @@
   const st = $derived(game?.state ?? null);
   const mine = $derived(!!st && game.seat !== null && !game.over && st.toMove?.index === game.seat);
   // Moves with no square: Throw, Double, Pass, and backgammon's resignations (one menu, not a button each).
-  const plain = $derived(mine ? plainMoves(st).filter((/** @type {any} */ m) => !m.wire.startsWith("dead:")) : []);
+  const plain = $derived(mine ? plainMoves(st).filter((/** @type {any} */ m) => m.kind !== "score") : []);
   const throwMove = $derived(plain.find((/** @type {any} */ m) => m.wire === "throw"));
   // Backgammon gives up at three grades; elsewhere the one Resign button is enough.
-  const grades = $derived(plain.filter((/** @type {any} */ m) => m.wire.startsWith("resign")));
+  const grades = $derived(plain.filter((/** @type {any} */ m) => m.kind === "resign"));
   const resigns = $derived(grades.length > 1 ? grades : []);
   let resigning = $state(false);
   /** @type {HTMLButtonElement | undefined} */
@@ -136,11 +136,6 @@
     if (mine && st.moves.some((/** @type {any} */ m) => m.drop === piece.sprite && !m.from)) sel = { drop: piece.sprite };
   }
   const hands = (/** @type {number} */ seat) => st?.board.hands.filter((/** @type {any} */ h) => h.seat === seat) ?? [];
-  /** The text for a move that has no square: Pass. */
-  const plainLabel = (/** @type {any} */ m) => {
-    const label = t(`move.${m.notation}`);
-    return label.startsWith("move.") ? m.notation : label;
-  };
   function press(/** @type {string} */ square, /** @type {PointerEvent} */ e) {
     if (!mine || !movesOf(st, { from: square }).length) return;
     sel = { from: square };
@@ -154,13 +149,6 @@
     e.preventDefault();
   }
 
-  /** `m:ss`, or `h:mm:ss` from an hour. */
-  function clock(/** @type {number} */ ms) {
-    const s = Math.ceil(ms / 1000);
-    const [h, m, x] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
-    const two = (/** @type {number} */ n) => String(n).padStart(2, "0");
-    return h ? `${h}:${two(m)}:${two(x)}` : `${m}:${two(x)}`;
-  }
   const variantName = (/** @type {any} */ c) => (c.variant ? t(`variant.${c.variant}`) : c.variantName);
   /** The Game has a clock: a Game on the Bragd server may have none. */
   const timed = $derived(!!game && (game.running !== null || game.clocks.some((/** @type {number} */ c) => c > 0)));
@@ -288,7 +276,7 @@
     <div class="game" bind:clientHeight={gameH}>
       <div class="board-side" style:max-width={fit} bind:offsetHeight={sideH}>
         {#if st}
-          <div class="player"><span>{game.names[seats[0]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[0]}>{clock(game.clocks[seats[0]])}{#if game.byoyomi}<small class="byo">+ {game.periods[seats[0]] > 1 ? `${game.periods[seats[0]]} × ` : ""}{game.byoyomi} s</small>{/if}</span>{/if}</div>
+          <div class="player"><span>{game.names[seats[0]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[0]}>{view.clocks[seats[0]].left}{#if view.clocks[seats[0]].byoyomi}<small class="byo">{view.clocks[seats[0]].byoyomi}</small>{/if}</span>{/if}</div>
           {@render tray(seats[0])}
           <div class="board-wrap" bind:offsetHeight={wrapH}>
             {#if (view.gameFamily ?? family.id) === "backgammon"}
@@ -298,7 +286,7 @@
             {/if}
           </div>
           {@render tray(seats[1])}
-          <div class="player"><span>{game.names[seats[1]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[1]}>{clock(game.clocks[seats[1]])}{#if game.byoyomi}<small class="byo">+ {game.periods[seats[1]] > 1 ? `${game.periods[seats[1]]} × ` : ""}{game.byoyomi} s</small>{/if}</span>{/if}</div>
+          <div class="player"><span>{game.names[seats[1]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[1]}>{view.clocks[seats[1]].left}{#if view.clocks[seats[1]].byoyomi}<small class="byo">{view.clocks[seats[1]].byoyomi}</small>{/if}</span>{/if}</div>
         {:else}
           <p>{t("online.no_rules", { variant: game.variantName, site: view.server.site })}</p>
           <button class="link" onclick={() => api.openUrl(game.url)}>{t("online.open_on", { site: view.server.site })}</button>
@@ -341,7 +329,7 @@
           <div class="actions" role="group" aria-labelledby="{uid}-resign" use:choice={() => resignButton}>
             <p id="{uid}-resign">{t("play.resign_ask")}</p>
             {#each resigns as m}
-              <button onclick={() => ((resigning = false), playEntry(m.wire))}>{plainLabel(m)}</button>
+              <button onclick={() => ((resigning = false), playEntry(m.wire))}>{t(m.key)}</button>
             {/each}
             <button onclick={() => (resigning = false)}>{t("common.cancel")}</button>
           </div>
@@ -375,8 +363,8 @@
               {#if throwMove}
                 <button class="primary" onclick={() => (playEntry("throw"), actionRan("throw", false))} disabled={busy} aria-keyshortcuts="T">{t("play.throw")} <kbd>T</kbd></button>
               {/if}
-              {#each plain.filter((/** @type {any} */ m) => m !== throwMove && !m.wire.startsWith("resign")) as m}
-                <button onclick={() => playEntry(m.wire)} disabled={busy}>{plainLabel(m)}</button>
+              {#each plain.filter((/** @type {any} */ m) => m !== throwMove && m.kind !== "resign") as m}
+                <button onclick={() => playEntry(m.wire)} disabled={busy}>{t(m.key)}</button>
               {/each}
             {/if}
             {#if resigns.length}

@@ -1661,6 +1661,8 @@
  "online.time": "Tijd",
  "online.minutes_plus": "{m} min + {s} sec",
  "online.rated": "Gerangschikt",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Ongerangschikt",
  "online.rated_hint": "Tijdens een gerangschikte partij tegen een mens zijn Analyseren, Engines, boekzetten en eindspeltabellen in elk Bragd-venster vergrendeld, zoals de voorwaarden van {server} vragen.",
  "online.seek": "Zoek een partij",

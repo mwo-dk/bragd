@@ -1661,6 +1661,8 @@
  "online.time": "Aika",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Rankattu",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Rankkaamaton",
  "online.rated_hint": "Ihmistä vastaan pelatun rankatun pelin aikana Analyysi, Enginet, kirjasiirrot ja loppupelitaulukot ovat lukittuina kaikissa Bragdin ikkunoissa, kuten palvelun {server} ehdot vaativat.",
  "online.seek": "Etsi peli",

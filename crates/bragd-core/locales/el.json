@@ -1661,6 +1661,8 @@
  "online.time": "Χρόνος",
  "online.minutes_plus": "{m} λεπτά + {s} δευτ.",
  "online.rated": "Βαθμολογούμενη",
+ "online.byoyomi": "+ {seconds} δλ",
+ "online.byoyomi_periods": "+ {periods} × {seconds} δλ",
  "online.casual": "Μη βαθμολογούμενη",
  "online.rated_hint": "Κατά τη διάρκεια βαθμολογούμενης παρτίδας με άνθρωπο, η Ανάλυση, οι Μηχανές, οι κινήσεις βιβλίου και οι βάσεις τελικών είναι κλειδωμένα σε κάθε παράθυρο του Bragd, όπως απαιτούν οι όροι του {server}.",
  "online.seek": "Αναζήτηση παρτίδας",

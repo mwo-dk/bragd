@@ -1651,6 +1651,8 @@
  "online.time": "时限",
  "online.minutes_plus": "{m} 分钟 + {s} 秒",
  "online.rated": "计分",
+ "online.byoyomi": "+ {seconds} 秒",
+ "online.byoyomi_periods": "+ {periods} × {seconds} 秒",
  "online.casual": "非计分",
  "online.rated_hint": "在与真人进行的计分对局中，Bragd 的每个窗口都会锁定分析、引擎、开局库走法和残局库，这是 {server} 条款的要求。",
  "online.seek": "寻找对局",

@@ -26,7 +26,7 @@
   let inc = $state(1);
   let period = $state(0);
   let parallel = $state(1);
-  /** @type {string|null} */
+  /** The book picked, as Rust gives it: its path, and whether it is followed to a depth. @type {{path: string, deep: boolean} | null} */
   let book = $state(null);
   let bookDepth = $state(8);
   let elo0 = $state(0);
@@ -90,7 +90,7 @@
       limit: { Time: +ms },
       clock: clock ? { base_ms: Math.round(+base * 1000), inc_ms: Math.round(+inc * 1000), moves: +period || null } : null,
       parallel: +parallel,
-      book,
+      book: book?.path ?? null,
       book_depth: +bookDepth,
       adjudication: {
         resign_cp: resign ? +resignCp : null,
@@ -169,11 +169,11 @@
       </fieldset>
       <fieldset>
         <legend>{t("matches.book")}</legend>
-        <p class="path">{book ?? t("matches.book_none")}</p>
+        <p class="path">{book?.path ?? t("matches.book_none")}</p>
         <div class="actions">
           <button type="button" onclick={pickBook}>{t("matches.book_pick")}</button>
           {#if book}<button type="button" onclick={() => (book = null)}>{t("matches.book_clear")}</button>{/if}
-          {#if book?.toLowerCase().endsWith(".bin")}<label>{t("matches.book_depth")} <input type="number" min="1" max="40" bind:value={bookDepth} /></label>{/if}
+          {#if book?.deep}<label>{t("matches.book_depth")} <input type="number" min="1" max="40" bind:value={bookDepth} /></label>{/if}
         </div>
       </fieldset>
       <fieldset>

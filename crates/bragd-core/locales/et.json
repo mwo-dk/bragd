@@ -1661,6 +1661,8 @@
  "online.time": "Aeg",
  "online.minutes_plus": "{m} min + {s} s",
  "online.rated": "Reitinguga",
+ "online.byoyomi": "+ {seconds} s",
+ "online.byoyomi_periods": "+ {periods} × {seconds} s",
  "online.casual": "Reitinguta",
  "online.rated_hint": "Reitinguga partii ajal inimese vastu on Analüüs, Engine'id, avangukäigud ja lõpumängutabelid kõigis Bragdi aknates lukus, nagu {server}'i tingimused nõuavad.",
  "online.seek": "Otsi partiid",

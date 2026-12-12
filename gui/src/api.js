@@ -92,7 +92,7 @@ export const engineNetworkDownload = (/** @type {string} */ key) => invoke("engi
 export const matchesPage = (/** @type {string} */ familyKey) => invoke("matches_page", { familyKey });
 /** Starts a match in the Helper: its job id. @returns {Promise<number>} */
 export const matchStart = (/** @type {any} */ setup) => invoke("match_start", { setup });
-/** Asks for an opening book or a file of opening lines. @returns {Promise<string|null>} */
+/** Asks for an opening book or a file of opening lines: its path, and whether it is a Polyglot book, followed to a depth. @returns {Promise<{path: string, deep: boolean}|null>} */
 export const matchBookPick = () => invoke("match_book_pick");
 /** The engines there to run for a Variant, whether more could be got, and Bragd's own Bot where it plays. @returns {Promise<{engines: {key: string, name: string}[], default: string|null, more: boolean, sides: string[], bot: {key: string, name: string}|null}>} */
 export const engineChoices = (/** @type {string} */ variant) => invoke("engine_choices", { variant });
@@ -191,7 +191,7 @@ export const tournamentView = (/** @type {number} */ id) => invoke("tournament_v
 export const tournamentRemove = (/** @type {By} */ by, /** @type {number} */ id) => invoke("tournament_remove", { by, id });
 /** @returns {Promise<any>} */
 export const tournamentRegister = (/** @type {By} */ by, /** @type {number} */ id, /** @type {any} */ player, /** @type {boolean} */ here) => invoke("tournament_register", { by, id, player, here });
-/** @returns {Promise<any[]>} */
+/** What the New Tournament form shows for a system: its tiebreaks, and whether the director declares its Rounds. @returns {Promise<{tiebreaks: {code: string, name: string}[], declaresRounds: boolean}>} */
 export const tournamentDefaults = (/** @type {any} */ system) => invoke("tournament_defaults", { system });
 /** @returns {Promise<any>} */
 export const tournamentRegisterList = (/** @type {By} */ by, /** @type {number} */ id, /** @type {string} */ text, /** @type {boolean} */ here) => invoke("tournament_register_list", { by, id, text, here });

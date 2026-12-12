@@ -1651,6 +1651,8 @@
  "online.time": "持ち時間",
  "online.minutes_plus": "{m} 分 + {s} 秒",
  "online.rated": "レーティングあり",
+ "online.byoyomi": "+ {seconds} 秒",
+ "online.byoyomi_periods": "+ {periods} × {seconds} 秒",
  "online.casual": "カジュアル",
  "online.rated_hint": "人間とのレーティングのある対局中は、Bragd のすべてのウィンドウで解析、エンジン、定跡の手、テーブルベースが使えません。{server} の規約によるものです。",
  "online.seek": "対局を探す",
