@@ -177,6 +177,11 @@ impl Dialect for Uci {
         "stop\n".into()
     }
 
+    // USI says `usinewgame` with every position; UCCI has no such word.
+    fn new_game(&self) -> String {
+        if self.protocol == Protocol::Uci { "ucinewgame\n".into() } else { String::new() }
+    }
+
     fn quit(&self) -> String {
         "quit\n".into()
     }

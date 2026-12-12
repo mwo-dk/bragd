@@ -269,6 +269,10 @@ pub trait Dialect: Send {
     fn set_option(&self, name: &str, value: &str) -> String;
     /// Sets up `p`, with the options the Variant needs (`UCI_Variant`, `UCI_Chess960`).
     fn position(&mut self, about: &About, p: &Position) -> String;
+    /// What tells it a new Game starts; empty where `position` already starts afresh.
+    fn new_game(&self) -> String {
+        String::new()
+    }
     /// Starts thinking about the position set, for `lines` lines where the engine can.
     fn go(&mut self, about: &About, limit: Limit, lines: u32) -> String;
     /// What one line the engine wrote says.

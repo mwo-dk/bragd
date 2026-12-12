@@ -72,6 +72,8 @@ pub trait Session {
     fn about(&self) -> &About;
     fn set_option(&mut self, name: &str, value: &str) -> std::io::Result<()>;
     fn set_position(&mut self, p: &Position) -> std::io::Result<()>;
+    /// Tells it the positions from now on are of a new Game, so it drops what it kept of the last.
+    fn new_game(&mut self) -> std::io::Result<()>;
     /// Starts thinking about the position set; its reports come from `next`.
     fn go(&mut self, limit: Limit, lines: u32) -> std::io::Result<()>;
     /// What it said next, waiting at most `wait`; None when it said nothing in that time.
@@ -229,6 +231,11 @@ impl Session for Engine {
     fn set_position(&mut self, p: &Position) -> std::io::Result<()> {
         self.queued.clear();
         let text = self.dialect.position(&self.about, p);
+        self.send(&text)
+    }
+
+    fn new_game(&mut self) -> std::io::Result<()> {
+        let text = self.dialect.new_game();
         self.send(&text)
     }
 

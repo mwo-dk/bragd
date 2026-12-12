@@ -25,7 +25,7 @@ Every Family with an outside Engine has the page: chess, xiangqi, shogi, go, dra
 | Kind | Round robin, gauntlet or SPRT (below) |
 | Game pairs per pairing | How often each pairing meets. A pair is two Games from the same opening, each Engine taking each Side once. For an SPRT: the most game pairs it plays before it stops undecided |
 | Time | A fixed time per move, or a clock for each Engine (below) |
-| Games at once | How many Games run side by side, each with its own two Engines. At most one per processor |
+| Games at once | How many Games run side by side, each with its own two Engines, which play on from Game to Game. At most one per processor |
 | Openings | From the start, a Polyglot book (chess) or a file of opening lines |
 | Book moves | How deep a Polyglot book is followed |
 | Adjudication | When a Game is ended before its rules end it (below) |
@@ -113,7 +113,11 @@ Yes. The match runs in the Helper. When the Helper stops, the match goes on wher
 
 #### What happens when a Game cannot be stored?
 
-The match stops with the reason, for example a full disk or a Library folder that cannot be written. That Game is not counted, so the tally holds only Games that are in the Library. When the match goes on, the Game is played again.
+The match stops with the reason, for example a full disk or a Library folder that cannot be written. That Game is not counted, so the tally holds only Games that are in the Library. Games finished after it are not counted either. When the match goes on, they are played again.
+
+#### Are the Engines started again for every Game?
+
+No. Each of the **Games at once** keeps its two Engines running and tells them when a new Game starts, so an Engine in a container is not started a thousand times in a long SPRT. An Engine that stopped answering is started afresh for the next Game. Storing a Game in the Library happens beside the play, so the next Game does not wait for it.
 
 #### Does a match hold up my Sources?
 

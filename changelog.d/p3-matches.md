@@ -1,0 +1,1 @@
+| **Engine matches start each Engine once, not for every Game.** Each of the Games at once keeps its two Engines running from Game to Game, and storing a Game no longer holds up the next one, so a long SPRT with Engines in containers runs much faster. | [Engine matches](engines/matches.md#are-the-engines-started-again-for-every-game) |
