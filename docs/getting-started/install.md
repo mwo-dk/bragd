@@ -111,7 +111,7 @@ On macOS without GNU coreutils, use `shasum -a 256 -c SHA256SUMS --ignore-missin
 
 #### Does Bragd update itself?
 
-No. It checks for a newer release and shows the command that upgrades your copy, such as `brew upgrade --cask bragd` or `winget upgrade mwo-dk.Bragd`. Your package manager stays in charge. See [Privacy](../reference/privacy.md).
+No. It checks for a newer release and shows the command that upgrades your copy, such as `brew upgrade --cask bragd`, `winget upgrade mwo-dk.Bragd`, `pkg upgrade bragd` or `yay -Syu`. It knows a BSD package or an AUR package from the package manager's own records, and runs nothing. Your package manager stays in charge. See [Privacy](../reference/privacy.md).
 
 #### Which file do I take on Linux?
 
