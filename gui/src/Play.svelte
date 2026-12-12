@@ -157,6 +157,9 @@
         .finally(done);
   });
 
+  // Leaving Play stops the Engine's move under way.
+  $effect(() => () => api.engineMoveStop());
+
   // A throw that leaves one legal move: the dice show, then Rust's one move plays by itself.
   $effect(() => {
     if (analyse || !forcedOn || !st?.forced || thinking || error) return;

@@ -149,7 +149,7 @@ fn choices(name: &str, cfg: &Config) -> Vec<Choice> {
         "language" => std::iter::once(choice("auto", i18n::tr("settings.language_auto", &[]), ""))
             .chain(i18n::LANGUAGES.iter().map(|l| choice(l.code, l.name.to_string(), l.group)))
             .collect(),
-        "file_picker" => picker_choices(files::coxswain().is_some()),
+        "file_picker" => picker_choices(files::coxswain_if_known().is_some()),
         // What a request for a Chat or a Call channel does.
         "bragd_chat" | "bragd_voice" | "bragd_camera" => ["ask", "off"].iter().map(|c| choice(c, i18n::tr(&format!("online.consent.{c}"), &[]), "")).collect(),
         "tips" => bragd_core::tips::FREQUENCIES.iter().map(|f| choice(f, i18n::tr(&format!("tips.{f}"), &[]), "")).collect(),
@@ -277,20 +277,22 @@ fn register_helper(on: bool) -> std::io::Result<()> {
 /// Turns the Family `family` back on, with its Variants when every one was off.
 #[tauri::command]
 fn family_turn_on(family: String, ctx: tauri::State<'_, Ctx>) -> Result<Snapshot, String> {
-    for (name, value) in settings::turn_on(&ctx.cfg(), &family) {
-        // Each switch saved is kept at once, so the window never disagrees with config.toml.
-        *ctx.cfg.write().unwrap_or_else(|e| e.into_inner()) = settings::save(&name, &value)?;
-    }
-    Ok(snapshot(&ctx.cfg()))
+    save_switches(&settings::turn_on(&ctx.cfg(), &family), &ctx)
 }
 
-/// Only the Family `family` shows: the wizard's *Only chess*. Each switch is kept at once.
+/// Only the Family `family` shows: the wizard's *Only chess*. Its switches are written together, in one write.
 #[tauri::command]
 fn families_only(family: String, ctx: tauri::State<'_, Ctx>) -> Result<Snapshot, String> {
-    for (name, value) in settings::only(&ctx.cfg(), &family) {
-        *ctx.cfg.write().unwrap_or_else(|e| e.into_inner()) = settings::save(&name, &value)?;
-    }
+    let snap = save_switches(&settings::only(&ctx.cfg(), &family), &ctx)?;
     bragd_core::tips::used("families");
+    Ok(snap)
+}
+
+/// Saves the Family and Variant switches in one write, and keeps what was written.
+fn save_switches(switches: &[(String, Value)], ctx: &Ctx) -> Result<Snapshot, String> {
+    if !switches.is_empty() {
+        *ctx.cfg.write().unwrap_or_else(|e| e.into_inner()) = settings::save_all(switches)?;
+    }
     Ok(snapshot(&ctx.cfg()))
 }
 
@@ -398,6 +400,7 @@ fn main() {
         .manage(tablebases::Held::default())
         .setup(|app| {
             knowledge::start(app.handle());
+            files::look_early();
             online::start_fairplay(app.handle());
             let mut window = app.config().app.windows.first().cloned().ok_or("no window in the config")?;
             if let Some((w, h)) = window_size() {
@@ -593,6 +596,7 @@ fn main() {
             engine_commands::engine_pull,
             engine_commands::engine_choices,
             engine_commands::engine_move,
+            engine_commands::engine_move_stop,
             engine_commands::analysis_start,
             engine_commands::analysis_now,
             engine_commands::analysis_stop,

@@ -22,6 +22,8 @@ const RETRY: Duration = Duration::from_secs(30);
 #[derive(Default)]
 pub struct Link {
     conn: Mutex<Option<Conn>>,
+    /// Held while one request dials, so only one does.
+    dialing: Mutex<()>,
     /// The last failure to reach it, and when.
     failed: Mutex<Option<(Instant, String)>>,
 }
@@ -29,35 +31,59 @@ pub struct Link {
 impl Link {
     /// One request, one reply; the Helper's own refusals come back as errors.
     pub fn ask(&self, request: &Request) -> Result<Reply, String> {
-        let mut conn = lock(&self.conn);
-        for _ in 0..2 {
-            if conn.is_none() {
-                if let Some((at, e)) = &*lock(&self.failed)
-                    && at.elapsed() < RETRY
-                {
-                    return Err(e.clone());
-                }
-                let program = helper::program();
-                match program.as_ref().map_err(|e| io::Error::new(e.kind(), e.to_string())).and_then(|p| helper::connect_or_start(p)) {
-                    Ok(c) => {
-                        *conn = Some(c);
-                        *lock(&self.failed) = None;
+        self.ask_by(request, || {
+            let program = helper::program();
+            program.as_ref().map_err(|e| io::Error::new(e.kind(), e.to_string())).and_then(|p| helper::connect_or_start(p)).map_err(|e| unreachable(program.as_deref().ok(), &e))
+        })
+    }
+
+    /// `ask`, the line dialled by `dial`. The dial (up to 15 s while the Helper starts) holds
+    /// no lock the other requests wait on: asked meanwhile, they hear at once that it is being
+    /// reached.
+    fn ask_by(&self, request: &Request, dial: impl Fn() -> Result<Conn, String>) -> Result<Reply, String> {
+        let mut broke = false;
+        loop {
+            {
+                let mut conn = lock(&self.conn);
+                if let Some(c) = conn.as_mut() {
+                    match c.ask(request) {
+                        Ok(Reply::Error { error }) => return Err(error),
+                        Ok(reply) => return Ok(reply),
+                        // The line broke: dial again, once.
+                        Err(_) if broke => {
+                            *conn = None;
+                            return Err(t!("helper.lost"));
+                        }
+                        Err(_) => (*conn, broke) = (None, true),
                     }
-                    Err(e) => {
-                        let e = unreachable(program.as_deref().ok(), &e);
-                        *lock(&self.failed) = Some((Instant::now(), e.clone()));
-                        return Err(e);
-                    }
+                    continue;
                 }
             }
-            match conn.as_mut().map(|c| c.ask(request)) {
-                Some(Ok(Reply::Error { error })) => return Err(error),
-                Some(Ok(reply)) => return Ok(reply),
-                // The line broke: dial again, once.
-                _ => *conn = None,
+            if let Some((at, e)) = &*lock(&self.failed)
+                && at.elapsed() < RETRY
+            {
+                return Err(e.clone());
+            }
+            let _dialing = match self.dialing.try_lock() {
+                Ok(g) => g,
+                Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return Err(t!("helper.connecting")),
+            };
+            if lock(&self.conn).is_some() {
+                // Another request dialled while this one looked.
+                continue;
+            }
+            match dial() {
+                Ok(c) => {
+                    *lock(&self.conn) = Some(c);
+                    *lock(&self.failed) = None;
+                }
+                Err(e) => {
+                    *lock(&self.failed) = Some((Instant::now(), e.clone()));
+                    return Err(e);
+                }
             }
         }
-        Err(t!("helper.lost"))
     }
 
     /// One slow request (it waits on the network) on a line of its own, so the window's other
@@ -237,7 +263,9 @@ pub fn view(link: &Link) -> HelperView {
         Ok(Reply::Status(s)) => s,
         Ok(_) => helper::Status::default(),
         Err(error) => {
-            return HelperView { on: false, line: t!("helper.off"), error, paused: false, active: 0, progress: None, jobs: vec![], notices: vec![], analysis_waits: String::new() };
+            // While another request dials, it is being reached, not out of reach.
+            let line = if error == t!("helper.connecting") { error.clone() } else { t!("helper.off") };
+            return HelperView { on: false, line, error, paused: false, active: 0, progress: None, jobs: vec![], notices: vec![], analysis_waits: String::new() };
         }
     };
     let jobs = link.jobs().unwrap_or_default();
@@ -278,6 +306,41 @@ mod tests {
         assert!(!text.contains("os error"), "{text}");
         let here = std::env::current_exe().unwrap();
         assert_eq!(unreachable(Some(&here), &e), t!("helper.unreachable", "why" => e));
+    }
+
+    /// Issue 490: while one request dials a Helper that is starting, the others do not wait
+    /// behind it; they hear it is being reached, and only one dial is made.
+    #[test]
+    fn a_dial_does_not_hold_up_other_requests() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, mpsc};
+        let link = Arc::new(Link::default());
+        let dials = Arc::new(AtomicUsize::new(0));
+        let (entered, dialling) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let first = {
+            let (link, dials) = (link.clone(), dials.clone());
+            std::thread::spawn(move || {
+                link.ask_by(&Request::Status, || {
+                    dials.fetch_add(1, Ordering::SeqCst);
+                    entered.send(()).unwrap();
+                    let _ = released.recv();
+                    Err("no Helper answered".into())
+                })
+            })
+        };
+        dialling.recv().unwrap();
+        // Asked from another thread with a guard against a hang: the old code waited here.
+        let (said, heard) = mpsc::channel();
+        let second = link.clone();
+        std::thread::spawn(move || {
+            let _ = said.send(second.ask_by(&Request::Status, || unreachable!("a second dial")));
+        });
+        let answer = heard.recv_timeout(std::time::Duration::from_secs(20)).expect("the second request waited for the dial");
+        assert_eq!(answer.unwrap_err(), t!("helper.connecting"));
+        release.send(()).unwrap();
+        assert_eq!(first.join().unwrap().unwrap_err(), "no Helper answered");
+        assert_eq!(dials.load(Ordering::SeqCst), 1);
     }
 
     #[test]

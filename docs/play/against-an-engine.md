@@ -14,7 +14,7 @@ An Engine plays one Side and you play the other. You choose the Engine, its Side
 2. In the bar, set *Opponent* to *Against an engine*.
 3. Choose the Engine, its Side (*Engine plays Black*), the thinking time and the strength.
 
-When the Engine's Side is to move, *The engine is thinking…* shows and the Engine answers. If it is set to play the first Side, it moves at once.
+When the Engine's Side is to move, *The engine is thinking…* shows and the Engine answers. If it is set to play the first Side, it moves at once. Leaving Play, or starting a Game with another Engine, stops a move the Engine is still thinking about.
 
 | Control | Choices | What it does |
 |---|---|---|

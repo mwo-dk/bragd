@@ -99,6 +99,8 @@ export const engineChoices = (/** @type {string} */ variant) => invoke("engine_c
 /** @returns {Promise<{entry: string, notation: string}>} */
 export const engineMove = (/** @type {Game} */ g, /** @type {string|null} */ engine, /** @type {number} */ ms, /** @type {number|null} */ skill) =>
   invoke("engine_move", { ...g, engine, ms, skill });
+/** Stops the Engine's move under way in Play. @returns {Promise<void>} */
+export const engineMoveStop = () => invoke("engine_move_stop");
 /** @returns {Promise<void>} */
 export const analysisStart = (/** @type {Game} */ g, /** @type {string|null} */ engine, /** @type {number} */ lines) =>
   invoke("analysis_start", { ...g, engine, lines });

@@ -12,7 +12,7 @@ The Helper is a background process, `bragd-helper`, shared by every Bragd window
 
 ## How to reach it
 
-- The sidebar's footer shows the Helper: *Helper idle*, *N jobs* with the running job's progress, *Paused on battery*, or *Helper out of reach*. Click it to open the **Jobs** page.
+- The sidebar's footer shows the Helper: *Helper idle*, *N jobs* with the running job's progress, *Paused on battery*, *Reaching the Helper…* while it starts or restarts, or *Helper out of reach*. Click it to open the **Jobs** page.
 - The Jobs page lists every job, its progress and status (queued, running, done, failed, cancelled). **Cancel** stops one. **Try again** dials a Helper that could not be reached.
 - *Start with my session* is in *Settings → Knowledge* and in the install wizard's last step.
 

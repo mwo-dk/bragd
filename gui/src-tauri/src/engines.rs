@@ -19,12 +19,14 @@ use serde::Serialize;
 use serde_json::Value;
 
 /// What the Engines items keep between calls: each engine's options as it last said them,
-/// the engine playing a Side, the pulls that failed, the pulls under way (each with the flag
+/// the engine playing a Side with a count of the moves asked of it (a newer ask stops the one
+/// thinking), the pulls that failed, the pulls under way (each with the flag
 /// that cuts its wait short), and the network downloads, by engine.
 #[derive(Default)]
 pub struct Held {
     info: Mutex<HashMap<String, EngineInfo>>,
     playing: Mutex<Option<(String, Engine)>>,
+    asked: std::sync::atomic::AtomicU64,
     pulls: std::sync::Arc<Mutex<HashMap<String, String>>>,
     running: std::sync::Arc<Mutex<HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>>,
     networks: std::sync::Arc<Mutex<HashMap<String, NetworkJob>>>,
@@ -352,13 +354,17 @@ pub struct Moved {
 /// stays running for the next move.
 #[allow(clippy::too_many_arguments, reason = "the Game, the engine and how it plays, as the command takes them")]
 pub fn engine_move(cfg: &Config, held: &Held, variant: &str, initial: Option<&str>, entries: &[String], key: Option<&str>, ms: u32, skill: Option<u8>) -> Result<Moved, String> {
+    use std::sync::atomic::Ordering;
     let key = key.filter(|k| !k.is_empty()).map(String::from).or_else(|| default_for(cfg, variant)).ok_or_else(|| i18n::tr("engines.none_for", &[]))?;
+    // Asking stops the move asked before, so this one waits only for that engine to stop.
+    let me = held.asked.fetch_add(1, Ordering::SeqCst) + 1;
+    let stopped = || held.asked.load(Ordering::SeqCst) != me;
     let mut playing = crate::lock(&held.playing);
     let id = format!("{key} {variant}");
     if playing.as_ref().is_none_or(|(k, _)| *k != id) {
         *playing = None;
         let chosen = resolve(cfg, &key, variant)?;
-        let (e, _) = start(cfg, &chosen, variant, &|| false)?;
+        let (e, _) = start(cfg, &chosen, variant, &stopped)?;
         *playing = Some((id, e));
     }
     let (_, e) = playing.as_mut().expect("started above");
@@ -367,7 +373,7 @@ pub fn engine_move(cfg: &Config, held: &Held, variant: &str, initial: Option<&st
         let _ = e.set_option(&o.name, &s.to_string());
     }
     let (asked, state) = seam::position(variant, initial, entries, notation)?;
-    let a = match think(e, &asked, Limit::Time(ms.clamp(50, 60_000)), 1, &|| false, &mut |_| {}) {
+    let a = match think(e, &asked, Limit::Time(ms.clamp(50, 60_000)), 1, &stopped, &mut |_| {}) {
         Ok(a) => a,
         Err(err) => {
             *playing = None;
@@ -377,6 +383,11 @@ pub fn engine_move(cfg: &Config, held: &Held, variant: &str, initial: Option<&st
     let best = a.best.ok_or_else(|| i18n::tr("engines.no_move", &[]))?;
     let m = seam::entry(&state, notation, &best).ok_or_else(|| i18n::tr("engines.illegal", &[("move", &best)]))?;
     Ok(Moved { entry: m.wire.clone(), notation: m.notation.clone() })
+}
+
+/// Stops the engine's move under way in Play, if any: Play was left.
+pub fn stop_move(held: &Held) {
+    held.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[cfg(test)]
@@ -433,6 +444,52 @@ mod tests {
         assert!(engine_move(&cfg, &held, "seirawan", None, &[], Some("fake"), 100, None).is_err());
         // Its move must be legal: after 1. e4 e5 it is White's turn, and e7e5 is not a move.
         assert!(engine_move(&cfg, &held, "chess", None, &["e2e4".into(), "e7e5".into()], Some("fake"), 100, None).is_err());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Issue 490: a move asked of another engine (a new Game, or Play left and opened again)
+    /// does not wait behind one still thinking; that one is stopped. So is one Play left.
+    #[cfg(unix)]
+    #[test]
+    fn a_newer_move_stops_the_one_thinking() {
+        use std::sync::{Arc, mpsc};
+        let d = std::env::temp_dir().join(format!("bragd-gui-engine-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let thinking = d.join("thinking");
+        // Thinks until told to stop; says when it began.
+        let slow = bragd_engines::fake_program(&d, "slow", &format!("while read l; do case \"$l\" in uci) echo 'id name Slow 1'; echo uciok;; go*) touch '{}';; stop) echo 'bestmove e7e5';; quit) exit 0;; esac; done", thinking.display()));
+        let quick = bragd_engines::fake_program(&d, "quick", "while read l; do case \"$l\" in uci) echo 'id name Quick 1'; echo uciok;; go*) echo 'bestmove e7e5';; quit) exit 0;; esac; done");
+        let mut cfg = Config::default();
+        for (k, p) in [("slow", &slow), ("quick", &quick)] {
+            cfg.engines.added.insert(k.into(), "chess".into());
+            cfg.engines.paths.insert(k.into(), p.display().to_string());
+        }
+        let (cfg, held) = (Arc::new(cfg), Arc::new(Held::default()));
+        let ask = |key: &'static str| {
+            let (cfg, held, (said, heard)) = (cfg.clone(), held.clone(), mpsc::channel());
+            std::thread::spawn(move || said.send(engine_move(&cfg, &held, "chess", None, &["e2e4".into()], Some(key), 60_000, None)));
+            heard
+        };
+        let wait_thinking = || {
+            for _ in 0..400 {
+                if thinking.exists() {
+                    return std::fs::remove_file(&thinking).unwrap();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            panic!("the slow engine never began");
+        };
+        // Time limits here only guard against a hang: the slow engine thinks for 60 s.
+        let guard = std::time::Duration::from_secs(20);
+        let first = ask("slow");
+        wait_thinking();
+        let second = ask("quick");
+        assert!(first.recv_timeout(guard).expect("the first move was not stopped").is_err());
+        assert_eq!(second.recv_timeout(guard).expect("the second move waited").unwrap().entry, "e7e5");
+        let third = ask("slow");
+        wait_thinking();
+        stop_move(&held);
+        assert!(third.recv_timeout(guard).expect("leaving Play did not stop the move").is_err());
         std::fs::remove_dir_all(&d).unwrap();
     }
 }
