@@ -32,6 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The one list of BSD systems: packaging/release-assets.sh reads the targets from here, and
+        # release.yml packs each `bragd-bsd-<sys>` artifact.
         include:
           - { sys: freebsd, name: "FreeBSD 14.5", target: x86_64-unknown-freebsd }
           - { sys: netbsd, name: "NetBSD 10.1", target: x86_64-unknown-netbsd }

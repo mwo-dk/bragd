@@ -384,8 +384,7 @@ jobs:
         uses: ./.github/actions/apt-install
         timeout-minutes: 10
         with:
-          # GStreamer's WebRTC plugins: the AppImage carries them for Calls (bundleMediaFramework).
-          packages: libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
+          gui: true
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
@@ -575,9 +574,10 @@ jobs:
           # Its .sha256 is made by `verify`, as every installer's is.
           cp flatpak/bragd.flatpak "files/Bragd_${TAG#v}_x86_64.flatpak"
           cp boms/THIRD-PARTY-NOTICES.md .
-          for sys in freebsd netbsd openbsd; do
-            chmod +x "bsd/bragd-bsd-$sys"/*
-            sh packaging/bsd/pack.sh "$TAG" "x86_64-unknown-$sys" "bsd/bragd-bsd-$sys" files
+          # One artifact per system in bsd.yml's matrix; `verify` finds one missing.
+          for dir in bsd/bragd-bsd-*; do
+            chmod +x "$dir"/*
+            sh packaging/bsd/pack.sh "$TAG" "x86_64-unknown-${dir#bsd/bragd-bsd-}" "$dir" files
           done
           packaging/retry.sh gh release upload --clobber "$TAG" files/*
 

@@ -408,7 +408,7 @@ impl Play for Online {
             .collect();
         let game = i.game.as_ref().map(|(g, since)| {
             let entries = g.entries();
-            let state = g.variant.and_then(|v| bragd_games::replay(v, g.initial.as_deref(), &entries).ok());
+            let state = g.variant.and_then(|v| game::REPLAYS.state(v, g.initial.as_deref(), &entries, &[]));
             GameView {
                 id: g.id.clone(),
                 url: format!("{}/{}", self.base, g.id),

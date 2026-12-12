@@ -236,7 +236,7 @@ impl Game {
             offered: (false, false),
             offering: (false, false),
             opponent_gone: false,
-            state: variant.and_then(|v| bragd_games::replay(v, None, &self.entries).ok()),
+            state: variant.and_then(|v| crate::game::REPLAYS.state(v, None, &self.entries, &[])),
             initial: None,
             entries: self.entries.clone(),
             dead: (self.phase == "stone removal").then(|| points(&self.removed, self.size)),

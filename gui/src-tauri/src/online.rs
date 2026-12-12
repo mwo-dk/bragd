@@ -118,6 +118,8 @@ pub fn offered(cfg: &bragd_core::config::Config) -> Vec<ServerView> {
 pub struct Page {
     #[serde(flatten)]
     view: View,
+    /// Everything but the running clocks, as one number ([`revision`]).
+    revision: u64,
     server: ServerView,
     terms: &'static str,
     variants: Vec<Choice>,
@@ -150,22 +152,39 @@ fn page(s: &dyn Play, ctx: &Ctx) -> Page {
     let colours = std::iter::once("random").chain(s.colours()).map(|c| Choice { value: c.into(), label: if c == "random" { tr("online.color.random") } else { tr(&format!("side.{c}")) } }).collect();
     let family = info.families.iter().find(|f| cfg.family_shown(f)).copied().unwrap_or(info.families[0]);
     let view = s.view();
-    Page {
-        server: ServerView { id: info.id, name: info.name, site: info.site, family, ready: s.ready() },
+    let ready = s.ready();
+    let mut page = Page {
+        revision: 0,
+        server: ServerView { id: info.id, name: info.name, site: info.site, family, ready },
         terms: info.terms,
         variants,
         times,
         challenge_times,
         colours,
         can: s.can(),
-        ready: s.ready(),
+        ready,
         chat_on: cfg.online.chat,
         game_family: view_family(&view),
         call: if info.id == "bragd" { crate::friends::server().call_view() } else { None },
         ratings: if info.id == "bragd" { crate::friends::server().ratings().into_iter().filter(|r| cfg.family_shown(&r.family)).collect() } else { vec![] },
         talk: if info.id == "bragd" { crate::friends::server().chat_view(cfg.online.bragd_filter) } else { None },
         view,
+    };
+    page.revision = revision(&page);
+    page
+}
+
+/// A hash of everything on `page` but the running clocks, which change every tick: while it
+/// stays the same, the page keeps what it drew and moves only the clocks.
+fn revision(page: &impl Serialize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut value = serde_json::to_value(page).unwrap_or_default();
+    if let Some(game) = value.get_mut("game").and_then(|g| g.as_object_mut()) {
+        game.remove("clocks");
     }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.to_string().hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The Family of the Game in `view`, by its Variant.
@@ -309,6 +328,15 @@ pub fn online_say(server: String, text: String) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn revision_moves_with_the_game_but_not_with_its_clocks() {
+        let page = |entries: &[&str], clocks: [u64; 2]| serde_json::json!({ "signedIn": "me", "game": { "entries": entries, "clocks": clocks } });
+        let shown = revision(&page(&["e2e4"], [60_000, 60_000]));
+        assert_eq!(revision(&page(&["e2e4"], [59_700, 60_000])), shown, "a clock running changes nothing else");
+        assert_ne!(revision(&page(&["e2e4", "e7e5"], [59_700, 60_000])), shown, "a move is news");
+        assert_ne!(revision(&serde_json::json!({ "signedIn": "you", "game": null })), revision(&serde_json::json!({ "signedIn": "me", "game": null })));
+    }
 
     #[test]
     fn fairplay_another_windows_word_holds_until_it_goes_stale() {

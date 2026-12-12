@@ -253,6 +253,70 @@ impl Live {
     }
 }
 
+/// A Game's moves, as a key to the [`Replays`] cache: Variant, set-up, entries, and the checkers
+/// of a backgammon turn moved so far.
+type Played = (&'static str, Option<String>, Vec<String>, Vec<String>);
+
+/// The last few Games replayed and their States. The page asks for the view a few times a second
+/// and the moves rarely change in between, so the rules replay a Game only when they did.
+pub(crate) struct Replays {
+    last: std::sync::Mutex<Vec<(Played, Option<bragd_games::State>)>>,
+    /// How many times the rules replayed a Game: work, counted for the tests.
+    replayed: std::sync::atomic::AtomicUsize,
+}
+
+/// The pages' cache: a few slots, so that two servers' pages do not push each other out.
+pub(crate) static REPLAYS: Replays = Replays::new();
+
+impl Replays {
+    const SLOTS: usize = 4;
+
+    pub(crate) const fn new() -> Replays {
+        Replays { last: std::sync::Mutex::new(Vec::new()), replayed: std::sync::atomic::AtomicUsize::new(0) }
+    }
+
+    /// The State after `entries` from `initial` (or the start), with the checkers of `part`
+    /// moved; none where the rules refuse it.
+    pub(crate) fn state(&self, variant: &'static str, initial: Option<&str>, entries: &[String], part: &[String]) -> Option<bragd_games::State> {
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        let hit = |(k, _): &&(Played, Option<bragd_games::State>)| k.0 == variant && k.1.as_deref() == initial && k.2 == entries && k.3 == part;
+        if let Some((_, state)) = last.iter().find(hit) {
+            return state.clone();
+        }
+        self.replayed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let state = match part {
+            [] => bragd_games::replay(variant, initial, entries).ok(),
+            _ => bragd_games::step(variant, initial, entries, part).ok().map(|r| r.state),
+        };
+        last.truncate(Self::SLOTS - 1);
+        last.insert(0, ((variant, initial.map(str::to_string), entries.to_vec(), part.to_vec()), state.clone()));
+        state
+    }
+}
+
+#[cfg(test)]
+mod replays {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn a_game_is_replayed_again_only_when_its_moves_changed() {
+        let r = Replays::new();
+        let moves = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let first = r.state("chess", None, &moves(&["e2e4"]), &[]);
+        assert!(first.is_some());
+        for _ in 0..10 {
+            assert_eq!(r.state("chess", None, &moves(&["e2e4"]), &[]), first);
+        }
+        assert_eq!(r.replayed.load(Ordering::Relaxed), 1, "ten views of the same moves replay once");
+        let second = r.state("chess", None, &moves(&["e2e4", "e7e5"]), &[]);
+        assert_ne!(second, first);
+        assert_eq!(r.replayed.load(Ordering::Relaxed), 2, "a new move is replayed");
+        assert_eq!(r.state("chess", None, &moves(&["e2e4"]), &[]), first);
+        assert_eq!(r.replayed.load(Ordering::Relaxed), 2, "an earlier Game is still kept");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

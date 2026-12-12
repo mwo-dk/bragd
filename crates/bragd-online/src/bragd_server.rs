@@ -51,8 +51,33 @@ fn due(news: bool, live: bool, since: Duration) -> bool {
 }
 
 /// The address set in Settings, or the one `BRAGD_FRIENDS_URL` names; empty when none is set.
+/// config.toml is read again only when it changed: the pages ask several times a second.
 pub fn address() -> String {
-    bragd_core::config::Config::load().unwrap_or_default().bragd_server()
+    static LAST: Address = Address::new();
+    let path = bragd_core::config::Config::path();
+    let stamp = path.and_then(|p| std::fs::metadata(p).ok()).map(|m| (m.modified().ok(), m.len()));
+    LAST.get(stamp, || bragd_core::config::Config::load().unwrap_or_default().bragd_server())
+}
+
+/// When config.toml was last written, and its size; none when there is no file.
+type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
+
+/// The address last read, and the [`Stamp`] of the file it was read from.
+struct Address(Mutex<Option<(Stamp, String)>>);
+
+impl Address {
+    const fn new() -> Address {
+        Address(Mutex::new(None))
+    }
+
+    /// The address for the file at `stamp`: `read` only when the file changed since.
+    fn get(&self, stamp: Stamp, read: impl FnOnce() -> String) -> String {
+        let mut last = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        match &*last {
+            Some((was, address)) if *was == stamp => address.clone(),
+            _ => last.insert((stamp, read())).1.clone(),
+        }
+    }
 }
 
 /// What the game service says before signing in (`/v1/config`).
@@ -636,10 +661,7 @@ impl BragdServer {
         let variant = bragd_games::variant(&s(&g["variant"])).ok().map(|v| v.key());
         let entries = strings(&g["moves"]);
         let initial = g["initial"].as_str().map(str::to_string);
-        let mut state = variant.and_then(|v| match part {
-            [] => bragd_games::replay(v, initial.as_deref(), &entries).ok(),
-            _ => bragd_games::step(v, initial.as_deref(), &entries, part).ok().map(|r| r.state),
-        });
+        let mut state = variant.and_then(|v| crate::game::REPLAYS.state(v, initial.as_deref(), &entries, part));
         let first = g["first"].as_bool().unwrap_or(false);
         // The referee throws; where the player may double first (backgammon), it waits for them
         // to ask, so the page offers *Throw* beside *Double*.
@@ -1036,6 +1058,24 @@ mod tests {
         let b = BragdServer::at(&fake.url);
         b.sign_in_email("tester@example.org", fake_bragd::PASSWORD).unwrap();
         (b, fake, world)
+    }
+
+    #[test]
+    fn bragd_server_the_address_is_read_again_only_when_config_changed() {
+        let at = |secs| Some((Some(std::time::UNIX_EPOCH + Duration::from_secs(secs)), 100));
+        let a = Address::new();
+        let reads = std::cell::Cell::new(0);
+        let read = |url: &str| {
+            reads.set(reads.get() + 1);
+            url.to_string()
+        };
+        for _ in 0..10 {
+            assert_eq!(a.get(at(1), || read("https://one")), "https://one");
+        }
+        assert_eq!(reads.get(), 1, "ten asks of an unchanged file read it once");
+        assert_eq!(a.get(at(2), || read("https://two")), "https://two", "a changed file is read again");
+        assert_eq!(a.get(None, || read("")), "", "a removed file gives no address");
+        assert_eq!(reads.get(), 3);
     }
 
     #[test]
