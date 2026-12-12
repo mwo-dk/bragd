@@ -3,7 +3,7 @@
 //! all are read without a panic: a move that cannot be played ends the positions of its line
 //! (the moves after it are still listed), and what is not PGN is skipped.
 
-use rules_chess::{Color, Move, MoveKind, Position, Square};
+use rules_chess::{shatranj, Color, Move, MoveKind, Position, Shatranj, Square, Variant};
 use serde::Serialize;
 use super::lex::{Movetext, Tok};
 
@@ -357,6 +357,11 @@ pub(crate) fn is_result(w: &str) -> bool {
 
 /// A word, with a move number glued to its front taken off ("12.e4", "12...Nf6").
 pub(crate) fn word(w: &str) -> Word<'_> {
+    word_of(w, "KQRBNPOo0abcdefgh")
+}
+
+/// [`word`], a move being a word that starts with one of `first`.
+fn word_of<'a>(w: &'a str, first: &str) -> Word<'a> {
     if is_result(w) {
         return Word::Result(w);
     }
@@ -375,8 +380,8 @@ pub(crate) fn word(w: &str) -> Word<'_> {
     }
     let body = w.trim_end_matches(['!', '?']);
     let nag = suffix_nag(&w[body.len()..]);
-    let first = body.chars().next().unwrap_or(' ');
-    if body.len() >= 2 && ("KQRBNPOo0abcdefgh".contains(first) || body == "--" || body == "Z0") {
+    let (first_chars, first) = (first, body.chars().next().unwrap_or(' '));
+    if body.len() >= 2 && (first_chars.contains(first) || body == "--" || body == "Z0") {
         Word::Move(body, nag)
     } else {
         Word::Other
@@ -479,9 +484,68 @@ impl Rules for Chess {
     }
 }
 
-/// The game `text` (its tags and moves), read and played out.
+/// Shatranj, by `rules_chess::Shatranj`, for a game tagged `[Variant "Shatranj"]`. Files that
+/// write the alfil and the ferz with the bishop's and the queen's letters (`B`, `Q`) are read
+/// too: shatranj has neither piece, so the letters cannot mean anything else.
+pub(crate) struct ShatranjRules;
+
+/// `text` with the bishop's and the queen's letters as the alfil's and the ferz's.
+fn ancient_letters(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            'B' => 'E',
+            'b' => 'e',
+            'Q' => 'F',
+            'q' => 'f',
+            c => c,
+        })
+        .collect()
+}
+
+impl Rules for ShatranjRules {
+    type Board = Position;
+    const MARKS: bool = true;
+
+    fn start(&self, tags: &[(String, String)], _: &str) -> (Position, String) {
+        tags.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("FEN"))
+            .and_then(|(_, f)| {
+                // The pieces' letters in the board field only, and no castling or en passant,
+                // whatever it says. Not `board`: its leniency knows chess's pieces only.
+                let mut fields: Vec<String> = full_fen(f).split(' ').map(String::from).collect();
+                fields[0] = ancient_letters(&fields[0]);
+                (fields[2], fields[3]) = ("-".into(), "-".into());
+                let f = fields.join(" ");
+                Position::from_fen(&f).ok().map(|b| (b, f))
+            })
+            .unwrap_or_else(|| (Shatranj.starting_position(), shatranj::STARTING_POSITION.to_string()))
+    }
+
+    fn word<'a>(&self, w: &'a str) -> Word<'a> {
+        word_of(w, "KQRBNPEFOo0abcdefgh")
+    }
+
+    fn turn(&self, b: &Position) -> (bool, u32) {
+        Chess.turn(b)
+    }
+
+    fn play(&self, b: &Position, san: &str) -> Option<(Position, String, Option<u8>, Option<u8>)> {
+        if san == "--" || san == "Z0" {
+            return Chess.play(b, san);
+        }
+        let san = ancient_letters(san);
+        // A promotion can only be to a ferz, so some files leave it unsaid: `a8`.
+        let mv = rules_chess::from_san(&Shatranj, b, &san).or_else(|| rules_chess::from_san(&Shatranj, b, &format!("{san}=F")))?;
+        let nb = b.make_move(mv);
+        Some((nb, fen(&nb), Some(mv.from().index()), Some(mv.to().index())))
+    }
+}
+
+/// The game `text` (its tags and moves), read and played out: by shatranj's rules when its
+/// `Variant` tag says so, by chess's otherwise.
 pub fn parse(text: &str) -> Game {
-    parse_with(text, &Chess)
+    let shatranj = tags(text).0.iter().any(|(k, v)| k.eq_ignore_ascii_case("Variant") && v.trim().eq_ignore_ascii_case("shatranj"));
+    if shatranj { parse_with(text, &ShatranjRules) } else { parse_with(text, &Chess) }
 }
 
 /// A game's tags, every `[` line before its moves, and the text after them.
@@ -853,6 +917,38 @@ mod tests {
         // A tag value no longer than MAX_TAG.
         let long = format!("[White \"{}\"]", "x".repeat(100_000));
         assert_eq!(tag_pair(&long).unwrap().1.len(), MAX_TAG);
+    }
+
+    /// A game tagged `[Variant "Shatranj"]` is played by shatranj's rules: alfils leap two
+    /// squares diagonally, a ferz steps one, there is no castling, and a pawn becomes a ferz.
+    #[test]
+    fn a_shatranj_game_plays_out() {
+        let g = parse("[Variant \"Shatranj\"]\n1. c3 c6 2. Fc2 Fc7 3. Ee3 Ee6 4. Na3 Na6 5. Ec5 *");
+        assert_eq!(g.error, None);
+        assert_eq!(g.start, rules_chess::shatranj::STARTING_POSITION);
+        let main = g.main_line();
+        assert_eq!(main.len(), 9);
+        // 3.Ee3: the alfil leaps from c1 over d2.
+        let leap = &g.nodes[main[4] as usize];
+        assert_eq!((leap.from, leap.to), (Some(2), Some(20)));
+        assert!(g.nodes[main[8] as usize].fen.as_deref().unwrap().starts_with("r3kenr/ppfppppp/n1p1e3/2E5/8/N1P5/PPFPPPPP/R3KENR b - - "));
+        // Chess's moves are not shatranj's: no queen, no bishop's long move, no castling.
+        assert_eq!(parse("[Variant \"shatranj\"]\n1. e4 *").error.as_deref(), Some("1.e4"));
+        assert_eq!(parse("[Variant \"Shatranj\"]\n1. Nf3 Nf6 2. g3 g6 3. Eh3 Eh6 4. O-O *").error.as_deref(), Some("4.O-O"));
+        // The same game is chess without the tag.
+        assert_eq!(parse("1. c3 c6 2. Fc2 *").main_line().len(), 2);
+        // A pawn reaching the last rank becomes a ferz, from a FEN tag.
+        let g = parse("[Variant \"Shatranj\"]\n[FEN \"4k3/P7/8/8/8/8/8/4K3 w - - 0 1\"]\n1. a8=F Kd7 *");
+        assert_eq!(g.error, None);
+        assert!(g.nodes[1].fen.as_deref().unwrap().starts_with("F7/3k4/8/8/8/8/8/4K3 w - - "));
+        // Files that write the alfil and the ferz with the bishop's and the queen's letters.
+        let g = parse("[Variant \"Shatranj\"]\n[FEN \"rnbkqbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1\"]\n1. c3 f6 2. Bh3 Qf7 *");
+        assert_eq!(g.error, None);
+        assert!(g.start.starts_with("rnekfenr/"), "{}", g.start);
+        assert!(g.nodes[3].fen.as_deref().unwrap().starts_with("rnek1enr/pppppfpp/5p2/8/8/2P4E/PP1PPPPP/RNEFK1NR w - - "), "{:?}", g.nodes[3].fen);
+        let g = parse("[Variant \"Shatranj\"]\n[FEN \"4k3/P7/8/8/8/8/8/4K3 w - - 0 1\"]\n1. a8=Q *");
+        assert_eq!(g.error, None);
+        assert_eq!(g.nodes[0].san, "a8=Q");
     }
 
     #[test]

@@ -1,0 +1,1 @@
+| **The update notice names the upgrade command for the BSD packages and the AUR.** A copy installed by FreeBSD's `pkg`, OpenBSD's `pkg_add`, pkgsrc's `pkgin` or an AUR helper shows `pkg upgrade bragd`, `pkg_add -u bragd`, `pkgin upgrade`, or `paru -Syu` or `yay -Syu`, and learns of a new version from that channel. | [Docs](reference/privacy.md#the-update-check) |

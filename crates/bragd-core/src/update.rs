@@ -1,6 +1,6 @@
 //! The built-in version, and a check for a newer release: when the app starts, then once a day
 //! while it runs, unless `[updates] check` is off. It asks the channel this copy came from
-//! (WinGet, Flathub, nixpkgs), or GitHub for the rest, and names the command that upgrades the
+//! (WinGet, Flathub, nixpkgs, the BSDs' ports, the AUR), or GitHub for the rest, and names the command that upgrades the
 //! copy. Bragd never installs an update itself.
 
 use std::path::{Path, PathBuf};
@@ -79,6 +79,14 @@ pub enum Channel {
     Flathub,
     /// The package file on nixpkgs' master.
     Nixpkgs,
+    /// The port's Makefile on this quarter's branch of the ports tree, which `pkg` installs from.
+    FreeBsdPorts,
+    /// The port's Makefile in OpenBSD's ports tree.
+    OpenBsdPorts,
+    /// The package's Makefile in pkgsrc, which `pkgin` installs from (NetBSD).
+    Pkgsrc,
+    /// Both AUR packages, `bragd` and `bragd-bin`, by the AUR's own interface.
+    Aur,
 }
 
 impl Channel {
@@ -89,6 +97,10 @@ impl Channel {
             Channel::WinGet => "WinGet",
             Channel::Flathub => "Flathub",
             Channel::Nixpkgs => "nixpkgs",
+            Channel::FreeBsdPorts => "FreeBSD ports",
+            Channel::OpenBsdPorts => "OpenBSD ports",
+            Channel::Pkgsrc => "pkgsrc",
+            Channel::Aur => "AUR",
         }
     }
 
@@ -98,10 +110,14 @@ impl Channel {
             Channel::WinGet => "microsoft/winget-pkgs",
             Channel::Flathub => "flathub/io.github.mwo_dk.Bragd",
             Channel::Nixpkgs => "NixOS/nixpkgs",
+            Channel::FreeBsdPorts => "freebsd/freebsd-ports",
+            Channel::OpenBsdPorts => "openbsd/ports",
+            Channel::Pkgsrc => "NetBSD/pkgsrc",
+            Channel::Aur => "bragd, bragd-bin",
         }
     }
 
-    /// The one file (or folder listing) asked, all on GitHub.
+    /// The one file (or folder listing) asked, all on GitHub but the AUR's.
     fn url(self) -> String {
         const RAW: &str = "https://raw.githubusercontent.com";
         match self {
@@ -115,6 +131,15 @@ impl Channel {
             Channel::Flathub => format!("{RAW}/flathub/{FLATPAK_ID}/master/{FLATPAK_ID}.yml"),
             Channel::Nixpkgs => {
                 format!("{RAW}/NixOS/nixpkgs/master/pkgs/by-name/br/bragd/package.nix")
+            }
+            Channel::FreeBsdPorts => format!(
+                "{RAW}/freebsd/freebsd-ports/{}/games/bragd/Makefile",
+                quarter(crate::fs::now())
+            ),
+            Channel::OpenBsdPorts => format!("{RAW}/openbsd/ports/master/games/bragd/Makefile"),
+            Channel::Pkgsrc => format!("{RAW}/NetBSD/pkgsrc/trunk/games/bragd/Makefile"),
+            Channel::Aur => {
+                "https://aur.archlinux.org/rpc/v5/info?arg[]=bragd&arg[]=bragd-bin".to_string()
             }
         }
     }
@@ -142,6 +167,27 @@ impl Channel {
                         .strip_prefix('=')
                 })
                 .and_then(version_in),
+            // `DISTVERSION=\t1.1.0`, `GH_TAGNAME =\tv1.1.0`, `DISTNAME=\tbragd-1.1.0`.
+            Channel::FreeBsdPorts | Channel::OpenBsdPorts | Channel::Pkgsrc => {
+                let key = match self {
+                    Channel::FreeBsdPorts => "DISTVERSION",
+                    Channel::OpenBsdPorts => "GH_TAGNAME",
+                    _ => "DISTNAME",
+                };
+                body.lines().find_map(|l| {
+                    let v = l.strip_prefix(key)?.trim_start().strip_prefix('=')?.trim();
+                    version_in(v.strip_prefix("bragd-").unwrap_or(v))
+                })
+            }
+            // The older of the two packages' versions (`1.1.0-1`).
+            Channel::Aur => {
+                let v: serde_json::Value = serde_json::from_str(body).ok()?;
+                v["results"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(|r| version_in(r["Version"].as_str()?))
+                    .min_by_key(|v| parse(v))
+            }
             // Our source: an archive whose URL names the tag, or a git URL with a `tag:` below.
             Channel::Flathub => {
                 let lines: Vec<&str> = body.lines().collect();
@@ -205,6 +251,20 @@ fn fetch_latest() -> Option<(String, &'static str)> {
     Some((gh.read(&get(API_URL)?)?, gh.name()))
 }
 
+/// The quarterly branch of FreeBSD's ports tree at `secs` since 1970, UTC: `2026Q4`.
+fn quarter(secs: u64) -> String {
+    // Days to a civil date (Howard Hinnant's `civil_from_days`), year and month only.
+    let z = (secs / DAY) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year}Q{}", (month - 1) / 3 + 1)
+}
+
 /// Has this run of the app asked yet? Each start asks once, then once a day while it runs.
 static ASKED: AtomicBool = AtomicBool::new(false);
 
@@ -263,7 +323,7 @@ pub fn check(cfg: &Config) -> Option<(String, Upgrade)> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Upgrade {
     pub cmd: Option<&'static str>,
-    /// The channel (WinGet, Flathub, nixpkgs) that takes a release days after GitHub, while the
+    /// The channel (WinGet, Flathub, nixpkgs, the BSDs' ports, the AUR) that takes a release days after GitHub, while the
     /// last answer was GitHub's (`hint`), so its command may find nothing new yet.
     pub lags: Option<&'static str>,
     #[serde(skip)]
@@ -308,6 +368,78 @@ struct Seen {
     winget: bool,
     /// Built by our flake (it sets `BRAGD_FROM_FLAKE`), not by nixpkgs.
     flake: bool,
+    /// The system's package manager lists Bragd.
+    package: Option<Package>,
+}
+
+/// A package of Bragd that a system's package manager installed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Package {
+    FreeBsd,
+    OpenBsd,
+    /// pkgsrc's, by `pkgin` (NetBSD).
+    Pkgsrc,
+    /// `bragd` or `bragd-bin` from the AUR; `paru` when it is installed, `yay` otherwise.
+    Aur { paru: bool },
+}
+
+impl Package {
+    /// The folder the package puts `bragd-gui` in, the command that upgrades it, and the channel
+    /// that says when it has a new version.
+    const fn parts(self) -> (&'static str, &'static str, Channel) {
+        match self {
+            Package::FreeBsd => ("/usr/local/bin/", "pkg upgrade bragd", Channel::FreeBsdPorts),
+            Package::OpenBsd => ("/usr/local/bin/", "pkg_add -u bragd", Channel::OpenBsdPorts),
+            Package::Pkgsrc => ("/usr/pkg/bin/", "pkgin upgrade", Channel::Pkgsrc),
+            Package::Aur { paru: true } => ("/usr/bin/", "paru -Syu", Channel::Aur),
+            Package::Aur { paru: false } => ("/usr/bin/", "yay -Syu", Channel::Aur),
+        }
+    }
+}
+
+/// The package of Bragd this system's package manager lists, by its own records. Nothing is run.
+fn package() -> Option<Package> {
+    if cfg!(target_os = "freebsd") {
+        rusqlite::Connection::open_with_flags(
+            "/var/db/pkg/local.sqlite",
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .is_ok_and(|db| pkg_lists(&db, "bragd"))
+        .then_some(Package::FreeBsd)
+    } else if cfg!(target_os = "openbsd") {
+        listed(Path::new("/var/db/pkg"), "bragd").then_some(Package::OpenBsd)
+    } else if cfg!(target_os = "netbsd") {
+        ["/usr/pkg/pkgdb", "/var/db/pkg"]
+            .iter()
+            .any(|d| listed(Path::new(d), "bragd"))
+            .then_some(Package::Pkgsrc)
+    } else if cfg!(target_os = "linux") {
+        ["bragd", "bragd-bin"]
+            .iter()
+            .any(|n| listed(Path::new("/var/lib/pacman/local"), n))
+            .then(|| Package::Aur {
+                paru: Path::new("/usr/bin/paru").exists(),
+            })
+    } else {
+        None
+    }
+}
+
+/// Does package folder `dir` hold one for package `name`: `name-<version>`, as OpenBSD's,
+/// pkgsrc's and pacman's records name them?
+fn listed(dir: &Path, name: &str) -> bool {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+        e.file_name()
+            .to_str()
+            .and_then(|f| f.strip_prefix(name)?.strip_prefix('-'))
+            .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+/// Does FreeBSD's package database list package `name`?
+fn pkg_lists(db: &rusqlite::Connection, name: &str) -> bool {
+    db.query_row("SELECT 1 FROM packages WHERE name = ?1 LIMIT 1", [name], |_| Ok(()))
+        .is_ok()
 }
 
 /// The command that upgrades this copy, from where it is installed. Worked out once a run.
@@ -329,6 +461,7 @@ pub fn upgrade_hint() -> Upgrade {
             mac_cask: cfg!(target_os = "macos") && cask,
             winget: cfg!(windows) && winget_installed(WINGET_ID),
             flake: option_env!("BRAGD_FROM_FLAKE").is_some(),
+            package: package(),
         };
         hint_for(&exe.to_string_lossy(), seen)
     })
@@ -400,6 +533,10 @@ fn hint_for(exe: &str, seen: Seen) -> Upgrade {
         }
     } else if seen.winget {
         Upgrade::via("winget upgrade mwo-dk.Bragd", Channel::WinGet)
+    } else if let Some((dir, cmd, channel)) = seen.package.map(Package::parts)
+        && p.starts_with(dir)
+    {
+        Upgrade::via(cmd, channel)
     } else {
         Upgrade::DOWNLOAD
     }
@@ -504,6 +641,62 @@ mod tests {
         assert_eq!(answered(u, &st).lags, None);
     }
 
+    /// A copy from a BSD package or the AUR, found in the package manager's records, names the
+    /// package manager's command and asks that channel; a copy elsewhere on the same machine
+    /// does not.
+    #[test]
+    fn update_hint_knows_the_bsd_packages_and_the_aur() {
+        let with = |p| Seen { package: Some(p), ..Seen::default() };
+        for (exe, p, cmd, c) in [
+            ("/usr/local/bin/bragd-gui", Package::FreeBsd, "pkg upgrade bragd", Channel::FreeBsdPorts),
+            ("/usr/local/bin/bragd-gui", Package::OpenBsd, "pkg_add -u bragd", Channel::OpenBsdPorts),
+            ("/usr/pkg/bin/bragd-gui", Package::Pkgsrc, "pkgin upgrade", Channel::Pkgsrc),
+            ("/usr/bin/bragd-gui", Package::Aur { paru: false }, "yay -Syu", Channel::Aur),
+            ("/usr/bin/bragd-gui", Package::Aur { paru: true }, "paru -Syu", Channel::Aur),
+        ] {
+            assert_eq!(hint_for(exe, with(p)), Upgrade::via(cmd, c), "{p:?}");
+            // The package is installed, but this copy was built or unpacked somewhere else.
+            assert_eq!(h("/home/me/.local/bin/bragd-gui", with(p)), None, "{p:?}");
+        }
+        assert_eq!(h("/usr/pkg/bin/bragd-gui", with(Package::FreeBsd)), None);
+        assert_eq!(h("/usr/local/bin/bragd-gui", Seen::default()), None);
+    }
+
+    #[test]
+    fn update_finds_the_package_in_each_package_managers_records() {
+        let dir = std::env::temp_dir().join(format!("bragd-pkgdb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bragd-bin-1.0.0-1")).unwrap();
+        std::fs::create_dir_all(dir.join("bragd-tools-2.0")).unwrap();
+        // pacman's folder for bragd-bin, not bragd's.
+        assert!(listed(&dir, "bragd-bin"));
+        assert!(!listed(&dir, "bragd"));
+        // OpenBSD's and pkgsrc's folders: name-version.
+        std::fs::create_dir_all(dir.join("bragd-1.1.0")).unwrap();
+        assert!(listed(&dir, "bragd"));
+        assert!(!listed(&dir.join("missing"), "bragd"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        // FreeBSD's pkg keeps an SQLite database.
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE packages(id INTEGER PRIMARY KEY, name TEXT, version TEXT); INSERT INTO packages(name, version) VALUES ('bragd-tools', '1');").unwrap();
+        assert!(!pkg_lists(&db, "bragd"));
+        db.execute("INSERT INTO packages(name, version) VALUES ('bragd', '1.0.0')", []).unwrap();
+        assert!(pkg_lists(&db, "bragd"));
+    }
+
+    /// FreeBSD's `pkg` installs from the quarterly branch of the ports tree by default.
+    #[test]
+    fn update_freebsd_asks_this_quarters_branch() {
+        assert_eq!(quarter(0), "1970Q1");
+        // 2026-12-01 and 2027-01-01 00:00 UTC, 2024-03-31 23:59:59 (a leap year), 2024-04-01.
+        assert_eq!(quarter(1_796_083_200), "2026Q4");
+        assert_eq!(quarter(1_798_761_600), "2027Q1");
+        assert_eq!(quarter(1_711_929_599), "2024Q1");
+        assert_eq!(quarter(1_711_929_600), "2024Q2");
+        assert!(Channel::FreeBsdPorts.url().starts_with("https://raw.githubusercontent.com/freebsd/freebsd-ports/20"));
+        assert!(Channel::FreeBsdPorts.url().ends_with("/games/bragd/Makefile"));
+    }
+
     #[test]
     fn update_each_channel_asks_its_own_source_on_github() {
         assert_eq!(
@@ -520,11 +713,16 @@ mod tests {
                 .url()
                 .starts_with("https://raw.githubusercontent.com/flathub/io.github.mwo_dk.Bragd/")
         );
+        assert!(Channel::OpenBsdPorts.url().ends_with("/openbsd/ports/master/games/bragd/Makefile"));
+        assert!(Channel::Pkgsrc.url().ends_with("/NetBSD/pkgsrc/trunk/games/bragd/Makefile"));
         for c in [
             Channel::GitHub,
             Channel::WinGet,
             Channel::Flathub,
             Channel::Nixpkgs,
+            Channel::FreeBsdPorts,
+            Channel::OpenBsdPorts,
+            Channel::Pkgsrc,
         ] {
             let host = host_of(&c.url()).to_string();
             assert!(
@@ -532,6 +730,11 @@ mod tests {
                 "{c:?}"
             );
         }
+        // The AUR is not on GitHub: its own RPC interface, for both packages at once.
+        assert_eq!(
+            Channel::Aur.url(),
+            "https://aur.archlinux.org/rpc/v5/info?arg[]=bragd&arg[]=bragd-bin"
+        );
     }
 
     #[test]
@@ -584,5 +787,16 @@ mod tests {
             "        url: https://github.com/mwo-dk/bragd/archive/refs/tags/v0.4.1.tar.gz\n";
         assert_eq!(Channel::Flathub.read(flathub_archive), Some("0.4.1".into()));
         assert_eq!(Channel::Flathub.read("id: io.github.mwo_dk.Bragd\n"), None);
+        let freebsd = "PORTNAME=\tbragd\nDISTVERSIONPREFIX=\tv\nDISTVERSION=\t1.1.0\nCATEGORIES=\tgames\n";
+        assert_eq!(Channel::FreeBsdPorts.read(freebsd), Some("1.1.0".into()));
+        let openbsd = "COMMENT =\t\tplay\nGH_ACCOUNT =\t\tmwo-dk\nGH_TAGNAME =\t\tv1.1.2\n";
+        assert_eq!(Channel::OpenBsdPorts.read(openbsd), Some("1.1.2".into()));
+        let pkgsrc = "# $NetBSD$\n\nDISTNAME=\tbragd-1.2.0\nCATEGORIES=\tgames\n";
+        assert_eq!(Channel::Pkgsrc.read(pkgsrc), Some("1.2.0".into()));
+        assert_eq!(Channel::Pkgsrc.read("404: Not Found"), None);
+        // Both packages: the older of the two, so the command finds it whichever is installed.
+        let aur = r#"{"resultcount":2,"results":[{"Name":"bragd","Version":"1.3.0-1"},{"Name":"bragd-bin","Version":"1.2.9-2"}],"type":"multiinfo","version":5}"#;
+        assert_eq!(Channel::Aur.read(aur), Some("1.2.9".into()));
+        assert_eq!(Channel::Aur.read(r#"{"resultcount":0,"results":[],"type":"multiinfo","version":5}"#), None);
     }
 }

@@ -69,6 +69,10 @@ The check asks for one small file and reads a version number from it. It never d
 | WinGet | The package's folder in `microsoft/winget-pkgs` on GitHub, then GitHub's release |
 | Flathub | The app's manifest in `flathub/io.github.mwo_dk.Bragd` on GitHub, then GitHub's release |
 | nixpkgs | The package file in `NixOS/nixpkgs` on GitHub, then GitHub's release |
+| FreeBSD's `pkg` | The port's Makefile on this quarter's branch of `freebsd/freebsd-ports` on GitHub, then GitHub's release |
+| OpenBSD's `pkg_add` | The port's Makefile in `openbsd/ports` on GitHub, then GitHub's release |
+| pkgsrc's `pkgin` | The package's Makefile in `NetBSD/pkgsrc` on GitHub, then GitHub's release |
+| The AUR | `aur.archlinux.org`, the versions of `bragd` and `bragd-bin`, then GitHub's release |
 
 When the channel cannot be asked, GitHub's answer is used, and the notice says the channel may not have the version yet. That is one request a day, two at most. Each waits at most 5 s, and no answer means no news.
 
