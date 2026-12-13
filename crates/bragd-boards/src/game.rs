@@ -6,7 +6,7 @@ use bragd_gamefiles::chess::{Format, pgn};
 use bragd_gamefiles::go;
 use rules_chess::{CastlingNotation, Move, Position};
 
-use crate::{Cell, Event, Family, Marks, View, Work, pieces};
+use crate::{Arrow, Cell, Event, Family, Marks, View, Work, pieces};
 
 /// A game open for viewing and playing. [`Game::apply`] takes an event; [`Game::view`] lends
 /// what to draw.
@@ -235,6 +235,27 @@ impl Game {
         Some(write_pgn(&line))
     }
 
+    /// The game's moves as read (chess, shogi, xiangqi, draughts), with the moves played here
+    /// added as variations: each node's SAN, NAGs, comments before and after it, parent and
+    /// children, and the roots; `pgn::Game::layout` writes them out with the variations and
+    /// comments inline. Node numbers are those of [`View::line`] and [`View::branches`].
+    /// `None` for Go.
+    pub fn tree(&self) -> Option<&pgn::Game> {
+        match &self.record {
+            Record::Tree(g) => Some(g),
+            Record::Go(..) => None,
+        }
+    }
+
+    /// A Go game's nodes, as `tree` gives the others': node 0 is the start. `None` for the
+    /// other families.
+    pub fn go_tree(&self) -> Option<&go::Game> {
+        match &self.record {
+            Record::Go(g, _) => Some(g),
+            Record::Tree(_) => None,
+        }
+    }
+
     // ------------------------------------------------------------ the tree
 
     fn nodes(&self) -> usize {
@@ -456,6 +477,7 @@ impl Game {
         v.comment.clear();
         v.options.clear();
         v.cells.clear();
+        v.marks_drawn.clear();
         for h in &mut v.hands {
             h.clear();
         }
@@ -465,6 +487,14 @@ impl Game {
                     None => &g.comment,
                     Some(n) => &g.nodes[n as usize].after,
                 });
+                if self.family == Family::Chess {
+                    let marks = match self.at {
+                        None => &g.marks,
+                        Some(n) => &g.nodes[n as usize].marks,
+                    };
+                    let cell = |s: u8| ((7 - s / 8) * 8 + s % 8) as u32;
+                    v.marks_drawn.extend(marks.iter().filter(|m| m.from < 64 && m.to < 64).map(|m| Arrow { from: cell(m.from), to: cell(m.to), colour: m.colour }));
+                }
                 let last = self.at.map(|n| (g.nodes[n as usize].from, g.nodes[n as usize].to));
                 self.tree_cells(&mut v, self.fen(g), last);
             }
@@ -493,6 +523,10 @@ impl Game {
         }
         pieces::labels(self.family, v.columns, v.rows, &mut v.files, &mut v.ranks);
         if v.flipped {
+            let n = v.cells.len() as u32;
+            for a in &mut v.marks_drawn {
+                (a.from, a.to) = (n - 1 - a.from, n - 1 - a.to);
+            }
             v.cells.reverse();
             v.files.reverse();
             v.ranks.reverse();
@@ -801,6 +835,33 @@ mod tests {
         let g = Game::open(Format::Pdn, b"[GameType \"20\"]\n\n1. 32-28 *\n");
         let v = g.view();
         assert_eq!((v.columns, v.rows, v.cells.iter().filter(|c| c.piece == Some("draughts:wM")).count()), (10, 10, 20));
+    }
+
+    #[test]
+    fn the_tree_and_the_marks_a_comment_draws() {
+        let mut g = chess("{[%csl Ye4]} 1. e4! {good [%cal Gg1f3,Rd2d4]} (1. d4?! {also}) e5 $14 *");
+        assert_eq!(g.view().marks_drawn, [Arrow { from: at("e4"), to: at("e4"), colour: 'Y' }]);
+        g.apply(Event::Step(1));
+        assert_eq!(g.view().marks_drawn, [Arrow { from: at("g1"), to: at("f3"), colour: 'G' }, Arrow { from: at("d2"), to: at("d4"), colour: 'R' }]);
+        g.apply(Event::Flip);
+        assert_eq!(g.view().marks_drawn[0], Arrow { from: 63 - at("g1"), to: 63 - at("f3"), colour: 'G' });
+        g.apply(Event::Step(1));
+        assert!(g.view().marks_drawn.is_empty());
+        let t = g.tree().unwrap();
+        let e4 = t.roots[0] as usize;
+        assert_eq!((t.nodes[e4].nags.as_slice(), t.nodes[e4].after.as_str()), (&[1u8][..], "good"));
+        let d4 = t.roots[1] as usize;
+        assert_eq!((t.nodes[d4].san.as_str(), t.nodes[d4].nags.as_slice(), t.nodes[d4].after.as_str()), ("d4", &[6u8][..], "also"));
+        assert_eq!(t.nodes[t.nodes[e4].children[0] as usize].nags, [14]);
+        assert!(t.layout().iter().any(|k| matches!(k, pgn::Token::Open { depth: 1 })));
+        // A move played is in the tree too.
+        g.apply(Event::Flip);
+        g.apply(Event::Pick(at("g1")));
+        g.apply(Event::Pick(at("f3")));
+        assert_eq!(g.tree().unwrap().nodes.last().unwrap().san, "Nf3");
+        assert!(g.go_tree().is_none());
+        let go = Game::open(Format::Sgf, b"(;SZ[9];B[ee]C[centre])");
+        assert_eq!((go.tree().is_none(), go.go_tree().unwrap().nodes[1].comment.as_str()), (true, "centre"));
     }
 
     #[test]

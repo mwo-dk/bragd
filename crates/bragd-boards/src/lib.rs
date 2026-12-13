@@ -23,6 +23,8 @@ mod games;
 mod pieces;
 
 pub use game::Game;
+// The trees `Game::tree` and `Game::go_tree` lend, as their readers make them.
+pub use bragd_gamefiles::{chess::pgn, go};
 pub use games::Games;
 
 /// The Game family a board belongs to, which names its pieces (`"chess:wN"`) and its look.
@@ -135,6 +137,19 @@ pub struct View {
     pub tags: Vec<(String, String)>,
     /// `1-0`, `0-1`, `1/2-1/2`, or `*`.
     pub result: String,
+    /// The squares (`from == to`) and arrows that the comment at the position shown draws
+    /// (`[%csl Gd4]`, `[%cal Re2e4]`), as drawn cells. Chess only; empty for the other families.
+    pub marks_drawn: Vec<Arrow>,
+}
+
+/// A coloured square or an arrow drawn by a comment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Arrow {
+    /// Cells, as indices into [`View::cells`] (flipping already applied).
+    pub from: u32,
+    pub to: u32,
+    /// `G`, `R`, `Y` or `B`.
+    pub colour: char,
 }
 
 /// A user's input to a game. [`Game::apply`] takes it and says whether the view changed.
