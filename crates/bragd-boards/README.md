@@ -29,6 +29,11 @@ writes whatever adapter its own screens need.
 | `branches` | The moves that go on from the position shown, when there is more than one |
 | `comment`, `tags`, `result` | The comment at the position shown, the game's tags and result |
 | `options` | A question the last pick asked (which piece a pawn promotes to); empty when none |
+| `marks_drawn` | The squares and arrows the comment at the position shown draws (`[%csl]`, `[%cal]`), with their colours, as drawn cells (chess) |
+
+`Game::tree()` lends the game's moves as `bragd-gamefiles` read them, with the moves played here
+added: each node's SAN, NAGs, comments, parent and children, the roots, and `layout()` to write
+every variation and comment inline. `Game::go_tree()` does the same for Go.
 
 Piece names are `&'static str`, `family:code`: `chess:wN`, `shogi:+R`, `xiangqi:rC`, `go:b`,
 `draughts:wK`. A name a host does not know is drawn as text; `text:?` is a piece this crate does
