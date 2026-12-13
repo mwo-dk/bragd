@@ -80,6 +80,8 @@ impl Marks {
     pub const LAST: u8 = 4;
     /// A king in check.
     pub const CHECK: u8 = 8;
+    /// A piece the side to move can move, or a point it can play on: what a pick may start with.
+    pub const PICKABLE: u8 = 16;
 
     pub fn has(self, flag: u8) -> bool {
         self.0 & flag != 0

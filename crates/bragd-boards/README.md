@@ -35,7 +35,8 @@ Piece names are `&'static str`, `family:code`: `chess:wN`, `shogi:+R`, `xiangqi:
 not know.
 
 Marks are bit flags: `Marks::SELECTED` (the piece picked), `TARGET` (where it can go), `LAST`
-(the last move) and `CHECK` (a king in check).
+(the last move), `CHECK` (a king in check) and `PICKABLE` (a piece the side to move can move, or
+a point it can play on).
 
 ## Events
 
@@ -44,13 +45,14 @@ Marks are bit flags: `Marks::SELECTED` (the piece picked), `TARGET` (where it ca
 | `Step(n)`, `First`, `Last`, `Go(step)` | Moves through the line shown |
 | `Branch(i)` | Takes the move `view.branches[i]` |
 | `Pick(cell)` | Picks a piece, then where it goes; in Go, the point to play |
-| `Answer(Some(i))`, `Answer(None)` | Answers the view's question, or goes back to the view before the pick |
+| `Answer(Some(i))`, `Answer(None)` | Answers the view's question, or goes back to the view before the pick, nothing picked |
 | `Flip` | Turns the board round |
 
 `Game::apply` returns whether the view changed. A move picked that is not in the game is added
 as a variation. `Game::position` gives the position shown in its notation (FEN, SFEN, SGF set-up)
 and `Game::play` makes a move given in notation (UCI or SAN, a Go point): both for engines, which
-a host runs itself. `Game::text` writes the game, with what was played, as PGN.
+a host runs itself. `Game::text` writes the game, with what was played, as PGN; `Game::line_text`
+writes only the line from the start to the position shown.
 
 ## What 0.1.0 plays
 

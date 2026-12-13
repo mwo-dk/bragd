@@ -121,8 +121,13 @@ impl Game {
             Event::Answer(answer) => {
                 let mv = answer.and_then(|i| self.pending.get(i as usize).copied());
                 self.pending.clear();
-                if let Some(mv) = mv {
-                    self.play_chess(mv);
+                match mv {
+                    Some(mv) => self.play_chess(mv),
+                    // Esc: back to the view before the pick, nothing picked.
+                    None => {
+                        self.picked = None;
+                        self.from_picked.clear();
+                    }
                 }
             }
         }
@@ -202,6 +207,32 @@ impl Game {
             return None;
         }
         Some(write_pgn(g))
+    }
+
+    /// The line from the start to the position shown, alone, as PGN (PDN for draughts): the
+    /// game's tags and those moves, with their comments and NAGs, without the other variations.
+    /// For saving a line played. `None` for shogi and Go.
+    pub fn line_text(&self) -> Option<String> {
+        let Record::Tree(g) = &self.record else { return None };
+        if self.family == Family::Shogi {
+            return None;
+        }
+        let path = &self.view.line[..self.view.step as usize];
+        let mut line = pgn::Game { tags: g.tags.clone(), start: g.start.clone(), comment: g.comment.clone(), result: "*".into(), ..Default::default() };
+        for (i, &n) in path.iter().enumerate() {
+            let mut node = g.nodes[n as usize].clone();
+            node.parent = i.checked_sub(1).map(|p| p as u32);
+            node.children = if i + 1 < path.len() { vec![i as u32 + 1] } else { vec![] };
+            node.depth = 0;
+            line.nodes.push(node);
+        }
+        if !path.is_empty() {
+            line.roots.push(0);
+        }
+        if let Some(r) = line.tags.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("Result")) {
+            r.1 = "*".into();
+        }
+        Some(write_pgn(&line))
     }
 
     // ------------------------------------------------------------ the tree
@@ -447,6 +478,10 @@ impl Game {
                 {
                     c.marks.0 |= Marks::LAST;
                 }
+                // Every empty point is a move to try; the pick says whether it is legal.
+                for c in v.cells.iter_mut().filter(|c| c.piece.is_none()) {
+                    c.marks.0 |= Marks::PICKABLE;
+                }
             }
         }
         for m in &self.pending {
@@ -490,6 +525,11 @@ impl Game {
                     && b.is_check()
                 {
                     mark(v, cell(b.king_square(b.side_to_move()).index()), Marks::CHECK);
+                }
+                if let Some(b) = pgn::board(fen) {
+                    for m in b.legal_moves().as_slice() {
+                        mark(v, cell(m.from().index()), Marks::PICKABLE);
+                    }
                 }
                 if let Some(p) = self.picked {
                     mark(v, p as usize, Marks::SELECTED);
@@ -663,6 +703,9 @@ mod tests {
     fn a_piece_picked_shows_where_it_goes_and_a_new_move_is_a_variation() {
         let mut g = chess(PGN);
         assert!(!g.apply(Event::Pick(at("e5"))), "an empty square is no pick");
+        // White's pawns and knights can move, nothing else.
+        let pickable = marked(g.view(), Marks::PICKABLE);
+        assert_eq!((pickable.len(), pickable.contains(&at("g1")), pickable.contains(&at("e1"))), (10, true, false));
         assert!(g.apply(Event::Pick(at("e2"))));
         assert_eq!(marked(g.view(), Marks::SELECTED), [at("e2")]);
         assert_eq!(marked(g.view(), Marks::TARGET), [at("e4"), at("e3")]);
@@ -681,6 +724,12 @@ mod tests {
         assert!(text.contains("1. e4 e5 {open} (1... Nc6) 2. Nf3"), "{text}");
         let again = chess(&text);
         assert_eq!(again.view().line.len(), 4);
+        // The line played alone: 1. e4 Nc6, no other moves.
+        let line = g.line_text().unwrap();
+        assert!(line.contains("1. e4 *") && !line.contains("Nf3") && line.contains("[White \"Morphy\"]"), "{line}");
+        g.apply(Event::Branch(1));
+        let line = g.line_text().unwrap();
+        assert!(line.contains("1. e4 Nc6 *") && !line.contains("e5"), "{line}");
         // Castling by the king's square.
         let mut c = chess("[FEN \"r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1\"]\n\n*");
         c.apply(Event::Pick(at("e1")));
@@ -698,7 +747,10 @@ mod tests {
         assert_eq!(g.view().options, ["chess:wQ", "chess:wR", "chess:wB", "chess:wN"]);
         assert!(g.apply(Event::Answer(None)));
         assert!(g.view().options.is_empty());
-        assert_eq!((g.view().step, marked(g.view(), Marks::SELECTED)), (0, vec![at("a7")]));
+        assert_eq!((g.view().step, marked(g.view(), Marks::SELECTED), marked(g.view(), Marks::TARGET)), (0, vec![], vec![]));
+        // Picked again, it is picked, not let go.
+        g.apply(Event::Pick(at("a7")));
+        assert_eq!(marked(g.view(), Marks::SELECTED), [at("a7")]);
         g.apply(Event::Pick(at("a8")));
         assert!(g.apply(Event::Answer(Some(3))));
         assert_eq!((g.label(g.view().line[0]), g.view().cells[at("a8") as usize].piece), ("a8=N", Some("chess:wN")));
@@ -724,6 +776,7 @@ mod tests {
         assert!(g.view().tags.contains(&("Black".to_string(), "Kim".to_string())));
         // A point taken is no move; an empty one is White's stone.
         assert!(!g.apply(Event::Pick(16)));
+        assert!(!g.view().cells[16].marks.has(Marks::PICKABLE) && g.view().cells[0].marks.has(Marks::PICKABLE));
         assert!(g.apply(Event::Pick(0)));
         let last = *g.view().line.last().unwrap();
         assert_eq!((g.view().cells[0].piece, g.label(last)), (Some("go:w"), "3 ○ A5"));
