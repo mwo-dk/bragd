@@ -377,6 +377,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bragd-boards"
+version = "0.1.0"
+dependencies = [
+ "bragd-gamefiles",
+ "rules-chess",
+ "rules-go",
+ "rules-shogi",
+]
+
+[[package]]
 name = "bragd-clubs"
 version = "0.1.0"
 dependencies = [

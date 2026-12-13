@@ -363,3 +363,30 @@ fn whatever_the_bytes() {
         }
     }
 }
+
+/// A page of a common position's games from far in: by a binary search on the blocks' first
+/// entries, the same games as going through from the start, for fewer reads.
+#[test]
+fn a_later_page_seeks_to_its_block() {
+    let texts: Vec<String> = (0..20_000).map(|i| game(&format!("W{i}"), "B", 2000, 2000, 2000, "1-0", "1. e4 e5")).collect();
+    let (_, _, files) = built(&texts, 2, 2);
+    let idx = opened(&files);
+    let key = key_of(super::super::Format::Pgn, &fen_after(&["e4"])).unwrap();
+    let mut all = vec![];
+    idx.entries(key, |g, _| {
+        all.push(g);
+        true
+    })
+    .unwrap();
+    assert_eq!(all.len(), 20_000);
+    let whole = idx.reads();
+    let mut page = vec![];
+    idx.entries_from(key, 19_000, |g, _| {
+        page.push(g);
+        page.len() < 50
+    })
+    .unwrap();
+    assert_eq!(page, all[19_000..19_050]);
+    let paged = idx.reads() - whole;
+    assert!(whole >= 5 && paged <= 4, "{whole} reads through, {paged} to the page");
+}
