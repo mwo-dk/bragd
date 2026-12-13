@@ -939,10 +939,27 @@ impl Index {
     }
 
     /// The entries of position `key` to `each`, in game order, until it says stop.
-    pub fn entries(&self, key: u64, mut each: impl FnMut(u32, u16) -> bool) -> io::Result<()> {
+    pub fn entries(&self, key: u64, each: impl FnMut(u32, u16) -> bool) -> io::Result<()> {
+        self.entries_from(key, 0, each)
+    }
+
+    /// The entries of position `key` from game `from` on, as `entries`: the block to start at
+    /// found by a binary search on the blocks' first entries, so a later page of a common
+    /// position costs a few reads more than the first, not the pages before it.
+    pub fn entries_from(&self, key: u64, from: u32, mut each: impl FnMut(u32, u16) -> bool) -> io::Result<()> {
         // The group may start in the block before the first one that starts with it.
         let mut b = self.keys.partition_point(|&k| k < key).saturating_sub(1);
         let mut f = self.postings.lock().unwrap_or_else(|e| e.into_inner());
+        if from > 0 {
+            // The last block of the group whose first entry is not past game `from`.
+            let (mut lo, mut hi) = (b + 1, self.keys.partition_point(|&k| k <= key));
+            let want = entry(key, from, 0);
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if self.first_entry(&mut **f, mid)? <= want { lo = mid + 1 } else { hi = mid }
+            }
+            b = lo - 1;
+        }
         f.seek(SeekFrom::Start(self.places.get(b).copied().unwrap_or(0)))?;
         let mut r = BufReader::with_capacity(64 << 10, &mut *f);
         let (mut buf, mut block) = (vec![], vec![]);
@@ -956,13 +973,34 @@ impl Index {
                 if k > key {
                     return Ok(());
                 }
-                if k == key && !each(g, c) {
+                if k == key && g >= from && !each(g, c) {
                     return Ok(());
                 }
             }
             b += 1;
         }
         Ok(())
+    }
+
+    /// The first entry of block `b`, read alone.
+    fn first_entry(&self, f: &mut dyn Source, b: usize) -> io::Result<Entry> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        f.seek(SeekFrom::Start(self.places.get(b).copied().ok_or_else(damaged)?))?;
+        // The head (length and count), then one entry: two numbers of at most 10 bytes and a code.
+        let mut buf = [0u8; 8 + 22];
+        let mut n = 0;
+        while n < buf.len() {
+            match f.read(&mut buf[n..])? {
+                0 => break,
+                k => n += k,
+            }
+        }
+        let mut first = None;
+        decode(buf.get(8..n).ok_or_else(damaged)?, 1, |e| {
+            first = Some(e);
+            false
+        })?;
+        first.ok_or_else(damaged)
     }
 
     fn sum_at(&self, f: &mut dyn Source, i: u64) -> io::Result<(u64, Sums)> {
