@@ -611,3 +611,161 @@ fn write_pgn(g: &pgn::Game) -> String {
     out.push('\n');
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PGN: &str = "[White \"Morphy\"]\n[Black \"Duke\"]\n[Result \"1-0\"]\n\n{Paris} 1. e4 e5 {open} 2. Nf3 (2. f4 exf4) d6 1-0\n";
+
+    fn chess(text: &str) -> Game {
+        Game::open(Format::Pgn, text.as_bytes())
+    }
+
+    /// The cell of a square named as `e4`, unflipped (rows from the top).
+    fn at(sq: &str) -> u32 {
+        let b = sq.as_bytes();
+        (b'8' - b[1]) as u32 * 8 + (b[0] - b'a') as u32
+    }
+
+    fn marked(v: &View, flag: u8) -> Vec<u32> {
+        (0..v.cells.len() as u32).filter(|&i| v.cells[i as usize].marks.has(flag)).collect()
+    }
+
+    #[test]
+    fn steps_through_a_game_and_its_variation() {
+        let mut g = chess(PGN);
+        let v = g.view();
+        assert_eq!((v.family, v.on, v.columns, v.rows, v.step, v.line.len()), (Family::Chess, crate::On::Cells, 8, 8, 0, 4));
+        assert_eq!((v.comment.as_str(), v.result.as_str(), v.tags[0].1.as_str()), ("Paris", "1-0", "Morphy"));
+        assert_eq!((v.cells[at("e1") as usize].piece, v.cells[at("d8") as usize].piece), (Some("chess:wK"), Some("chess:bQ")));
+        assert_eq!((v.files[0], v.ranks[0]), ("a", "8"));
+        assert!(g.apply(Event::Step(2)));
+        let v = g.view();
+        assert_eq!((v.step, v.comment.as_str(), g.label(v.line[1])), (2, "open", "e5"));
+        assert_eq!(marked(v, Marks::LAST), [at("e7"), at("e5")]);
+        assert_eq!(v.branches.iter().map(|&n| g.label(n)).collect::<Vec<_>>(), ["Nf3", "f4"]);
+        assert!(g.apply(Event::Branch(1)));
+        let v = g.view();
+        assert_eq!(v.line.iter().map(|&n| g.label(n)).collect::<Vec<_>>(), ["e4", "e5", "f4", "exf4"]);
+        assert!(g.apply(Event::Last));
+        assert_eq!(g.view().cells[at("f4") as usize].piece, Some("chess:bP"));
+        assert!(!g.apply(Event::Step(5)), "at the end already");
+        assert!(g.apply(Event::First));
+        assert_eq!(g.view().step, 0);
+        assert!(g.apply(Event::Flip));
+        let v = g.view();
+        assert_eq!((v.cells[0].piece, v.files[0], v.ranks[0]), (Some("chess:wR"), "h", "1"));
+        assert_eq!(g.position(), pgn::START);
+    }
+
+    #[test]
+    fn a_piece_picked_shows_where_it_goes_and_a_new_move_is_a_variation() {
+        let mut g = chess(PGN);
+        assert!(!g.apply(Event::Pick(at("e5"))), "an empty square is no pick");
+        assert!(g.apply(Event::Pick(at("e2"))));
+        assert_eq!(marked(g.view(), Marks::SELECTED), [at("e2")]);
+        assert_eq!(marked(g.view(), Marks::TARGET), [at("e4"), at("e3")]);
+        // The game's own move: no new node.
+        assert!(g.apply(Event::Pick(at("e4"))));
+        assert_eq!((g.view().step, g.work().moves_played, g.label(g.view().line[0])), (1, 6, "e4"));
+        assert!(marked(g.view(), Marks::SELECTED).is_empty());
+        // A move the game has not: a variation.
+        g.apply(Event::Pick(at("b8")));
+        g.apply(Event::Pick(at("c6")));
+        let v = g.view();
+        assert_eq!((v.step, g.work().moves_played, g.label(v.line[1])), (2, 7, "Nc6"));
+        g.apply(Event::Step(-1));
+        assert_eq!(g.view().branches.iter().map(|&n| g.label(n)).collect::<Vec<_>>(), ["e5", "Nc6"]);
+        let text = g.text().unwrap();
+        assert!(text.contains("1. e4 e5 {open} (1... Nc6) 2. Nf3"), "{text}");
+        let again = chess(&text);
+        assert_eq!(again.view().line.len(), 4);
+        // Castling by the king's square.
+        let mut c = chess("[FEN \"r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1\"]\n\n*");
+        c.apply(Event::Pick(at("e1")));
+        assert!(marked(c.view(), Marks::TARGET).contains(&at("g1")));
+        c.apply(Event::Pick(at("g1")));
+        assert_eq!(c.label(c.view().line[0]), "O-O");
+        assert_eq!(c.view().cells[at("f1") as usize].piece, Some("chess:wR"));
+    }
+
+    #[test]
+    fn a_promotion_asks_which_piece() {
+        let mut g = chess("[FEN \"7k/P7/8/8/8/8/8/K7 w - - 0 1\"]\n\n*");
+        g.apply(Event::Pick(at("a7")));
+        assert!(g.apply(Event::Pick(at("a8"))));
+        assert_eq!(g.view().options, ["chess:wQ", "chess:wR", "chess:wB", "chess:wN"]);
+        assert!(g.apply(Event::Answer(None)));
+        assert!(g.view().options.is_empty());
+        assert_eq!((g.view().step, marked(g.view(), Marks::SELECTED)), (0, vec![at("a7")]));
+        g.apply(Event::Pick(at("a8")));
+        assert!(g.apply(Event::Answer(Some(3))));
+        assert_eq!((g.label(g.view().line[0]), g.view().cells[at("a8") as usize].piece), ("a8=N", Some("chess:wN")));
+        // Check, marked on the king.
+        let mut g = chess("[FEN \"7k/8/8/8/8/8/8/K5R1 w - - 0 1\"]\n\n*");
+        assert!(g.play("g1h1"));
+        assert!(!g.play("h1h2"), "Black to move");
+        assert_eq!(marked(g.view(), Marks::CHECK), [at("h8")]);
+        assert!(g.play("Kg7"));
+        assert_eq!(g.position(), "8/6k1/8/8/8/8/8/K6R w - - 2 2");
+    }
+
+    #[test]
+    fn go_on_points() {
+        let mut g = Game::open(Format::Sgf, b"(;SZ[5]PB[Kim]AB[ae][ce];W[be];B[bd]C[taken])");
+        let v = g.view();
+        assert_eq!((v.on, v.columns, v.rows, v.files[0], v.ranks[0]), (crate::On::Points, 5, 5, "A", "5"));
+        g.apply(Event::Last);
+        let v = g.view();
+        // White's stone at b1 had no liberty left once Black played b2.
+        assert_eq!((v.cells[21].piece, v.cells[16].piece, v.comment.as_str()), (None, Some("go:b"), "taken"));
+        assert_eq!(marked(v, Marks::LAST), [16]);
+        assert!(g.view().tags.contains(&("Black".to_string(), "Kim".to_string())));
+        // A point taken is no move; an empty one is White's stone.
+        assert!(!g.apply(Event::Pick(16)));
+        assert!(g.apply(Event::Pick(0)));
+        let last = *g.view().line.last().unwrap();
+        assert_eq!((g.view().cells[0].piece, g.label(last)), (Some("go:w"), "3 ○ A5"));
+        assert!(g.play("pass"));
+        assert!(g.position().starts_with("SZ[5]AB[") && g.position().ends_with("PL[W]"), "{}", g.position());
+        assert!(!g.play("Z9"));
+    }
+
+    #[test]
+    fn shogi_xiangqi_and_draughts_shown() {
+        let kif = "手合割：平手\n先手：A\n後手：B\n手数----指手---------消費時間--\n   1 ７六歩(77)\n   2 ３四歩(33)\n   3 ２二角成(88)\n   4 同　銀(31)\n";
+        let mut g = Game::open(Format::Kif, kif.as_bytes());
+        g.apply(Event::Last);
+        let v = g.view();
+        assert_eq!((v.columns, v.rows, v.files[0], v.ranks[8]), (9, 9, "9", "九"));
+        assert_eq!(v.hands, [vec![("shogi:B", 1)], vec![("shogi:b", 1)]]);
+        assert_eq!(v.cells[0].piece, Some("shogi:l"));
+        assert!(!g.play("7g7f") && g.text().is_none());
+        let g = Game::open(Format::Xiangqi, b"[Game \"Chinese Chess\"]\n\n1. C2.5 *\n");
+        let v = g.view();
+        assert_eq!((v.on, v.cells.len(), v.cells[0].piece, v.cells[89].piece), (crate::On::Points, 90, Some("xiangqi:bR"), Some("xiangqi:rR")));
+        let g = Game::open(Format::Pdn, b"[GameType \"20\"]\n\n1. 32-28 *\n");
+        let v = g.view();
+        assert_eq!((v.columns, v.rows, v.cells.iter().filter(|c| c.piece == Some("draughts:wM")).count()), (10, 10, 20));
+    }
+
+    #[test]
+    fn whatever_the_bytes() {
+        let mut seed = 9u64;
+        for f in [Format::Pgn, Format::Sgf, Format::Kif, Format::Xiangqi, Format::Pdn, Format::Csa] {
+            for _ in 0..200 {
+                let bytes: Vec<u8> = (0..64).map(|_| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    b"1. e4 (;B[aa]) [] {} 7g7f -=+xXQK0123456789abcdefgh\n"[(seed >> 33) as usize % 51]
+                }).collect();
+                let mut g = Game::open(f, &bytes);
+                for e in [Event::Last, Event::Pick(0), Event::Pick(63), Event::Pick(9999), Event::Answer(Some(7)), Event::Branch(3), Event::Go(99), Event::Flip, Event::Step(-3)] {
+                    g.apply(e);
+                }
+                let _ = (g.position().len(), g.text());
+                g.play("e2e4");
+            }
+        }
+    }
+}

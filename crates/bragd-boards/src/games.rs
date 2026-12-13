@@ -279,3 +279,136 @@ impl table::Names for Names<'_> {
         Arc::new(rank)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Event;
+    use std::io::Cursor;
+
+    fn game(i: u32, moves: &str) -> String {
+        format!("[White \"W{i}\"]\n[Black \"B{}\"]\n[Result \"1-0\"]\n[Date \"{}.01.01\"]\n\n{moves} 1-0\n\n", i % 7, 1990 + i % 30)
+    }
+
+    fn file(n: u32) -> Vec<u8> {
+        (0..n).map(|i| game(i, if i % 3 == 0 { "1. d4 d5" } else { "1. e4 e5 2. Nf3" })).collect::<String>().into_bytes()
+    }
+
+    #[test]
+    fn games_listed_by_parts_counted_at_least_until_done() {
+        let bytes = file(2500);
+        // A range in a bigger source: bytes before and after it are not the file's.
+        let mut source = b"junk before\n".to_vec();
+        let start = source.len() as u64;
+        source.extend_from_slice(&bytes);
+        let end = source.len() as u64;
+        source.extend_from_slice(b"[White \"Not\"]\n\n1. a4 *\n");
+        let mut games = Games::open(Cursor::new(source), start..end, Format::Pgn).unwrap();
+        assert_eq!(games.count(), Count { n: 0, exact: false });
+        assert!(!games.more(1000).unwrap());
+        assert_eq!(games.count(), Count { n: 1000, exact: false });
+        let mut rows = vec![];
+        games.rows(998, 5, &mut rows);
+        assert_eq!(rows.iter().map(|r| r.white.as_str()).collect::<Vec<_>>(), ["W998", "W999"]);
+        while !games.more(1000).unwrap() {}
+        assert_eq!(games.count(), Count { n: 2500, exact: true });
+        assert_eq!(games.work().games_listed, 2500);
+        games.rows(1000, 2000, &mut rows);
+        assert_eq!((rows.len(), rows[0].white.as_str(), rows[0].n), (1000, "W1000", 1001));
+        let g = games.game(2499).unwrap();
+        assert_eq!((g.view().tags[0].1.as_str(), g.view().line.len()), ("W2499", 2));
+        assert_eq!(games.work().games_parsed, 1);
+        // Filtered and sorted.
+        let q = Query { player: "w12".into(), sort: table::Sort::White, desc: true, ..Query::default() };
+        games.set_query(&q).unwrap();
+        assert_eq!(games.count().n, 111);
+        games.rows(0, 1, &mut rows);
+        assert_eq!(rows[0].white, "W1299");
+        games.set_query(&Query::default()).unwrap();
+        assert_eq!(games.count().n, 2500);
+        assert!(Games::open(Cursor::new(vec![]), 0..0, Format::Senet).is_err());
+    }
+
+    /// The position index of `bytes`' games, as a host builds it.
+    fn index(games: &Games<Cursor<Vec<u8>>>, bytes: &[u8]) -> Index {
+        let mut entries = vec![];
+        let mut n = 0u32;
+        scan::scan(bytes, &AtomicBool::new(false), Format::Pgn, false, true, |h| {
+            positions::walk(&positions::Chess, &scan::text(&h.text), positions::plies(0), |k, c| entries.push(positions::entry(k, n, c)));
+            n += 1;
+            true
+        })
+        .unwrap();
+        entries.sort_unstable();
+        let mut w = positions::Writer::new(vec![]);
+        let mut t = positions::TreePart::new(vec![]);
+        let info = |g: u32| games.recs.get(g as usize).map(positions::Info::of);
+        for &e in &entries {
+            w.push(e).unwrap();
+            t.push(e, &info).unwrap();
+        }
+        let (postings, blocks, _) = w.finish().unwrap();
+        let blocks: Vec<u8> = blocks.iter().flat_map(|(k, at)| [k.to_le_bytes(), at.to_le_bytes()]).flatten().collect();
+        Index::open(&blocks, Box::new(Cursor::new(postings)), Box::new(Cursor::new(t.finish().unwrap()))).unwrap()
+    }
+
+    #[test]
+    fn the_tree_and_a_search_once_the_index_is_there() {
+        let bytes = file(9000);
+        let mut games = Games::open(Cursor::new(bytes.clone()), 0..bytes.len() as u64, Format::Pgn).unwrap();
+        while !games.more(4000).unwrap() {}
+        let mut tree = vec![];
+        let start = bragd_gamefiles::chess::pgn::START;
+        assert_eq!(games.tree(start, 0, 10, &mut tree).unwrap(), None, "no index, no tree");
+        let mut found = vec![];
+        assert_eq!(games.reaching(start, 0, 10, &mut found).unwrap(), None);
+        let idx = index(&games, &bytes);
+        games.set_index(idx, 0);
+        assert!(games.has_index());
+        assert_eq!(games.tree(start, 0, 10, &mut tree).unwrap(), Some((2, 9000)));
+        assert_eq!(tree.iter().map(|m| (m.san.as_str(), m.games)).collect::<Vec<_>>(), [("e4", 6000), ("d4", 3000)]);
+        assert_eq!(games.tree(start, 1, 10, &mut tree).unwrap(), Some((2, 9000)));
+        assert_eq!(tree[0].san, "d4");
+        assert_eq!(games.work().tree_rows, 4);
+        // The games after 1. e4, paged: a page far in costs about what the first does.
+        let mut b = rules_chess::Position::starting();
+        b = b.make_move(bragd_gamefiles::chess::pgn::san_move(&b, "e4").unwrap());
+        let e4 = bragd_gamefiles::chess::pgn::fen(&b);
+        let r0 = games.work().index_reads;
+        games.reaching(&e4, 0, 50, &mut found).unwrap();
+        let first = games.work().index_reads - r0;
+        assert_eq!(found[..3], [1, 2, 4]);
+        games.reaching(&e4, 8900, 50, &mut found).unwrap();
+        let late = games.work().index_reads - r0 - first;
+        assert_eq!((found[0], found.len()), (8900, 50));
+        assert!(late <= first + 3, "first page {first} reads, a late one {late}");
+        // A query on the position goes through the index.
+        games.set_query(&Query { position: e4.clone(), ..Query::default() }).unwrap();
+        assert_eq!(games.count().n, 6000);
+        // Opened from the table, the game steps and plays.
+        let mut g = games.game(1).unwrap();
+        assert!(g.apply(Event::Last));
+        assert_eq!(g.view().step, 3);
+    }
+
+    /// A database's files beside the fixture `name` of `bragd-gamefiles`.
+    fn beside(name: &str) -> Box<Files> {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src/chess").join(name);
+        Box::new(move |ext| Ok(Box::new(std::fs::File::open(p.with_extension(ext))?) as Box<dyn bragd_gamefiles::Source>))
+    }
+
+    #[test]
+    fn scid_and_chessbase_listed_at_once_and_read_by_seeking() {
+        for mut games in [Games::<Cursor<Vec<u8>>>::scid(beside("scid-test/test.si4"), false).unwrap(), Games::chessbase(beside("cbh-test/Games.cbh"))] {
+            assert!(games.more(1).unwrap());
+            let c = games.count();
+            assert!(c.exact && c.n > 0, "{c:?}");
+            let mut rows = vec![];
+            games.rows(0, 1, &mut rows);
+            assert!(!rows[0].white.is_empty());
+            let last = games.number(c.n - 1).unwrap();
+            let g = games.game(last).unwrap();
+            assert!(!g.view().line.is_empty() && g.view().tags.iter().any(|(k, _)| k == "White"));
+        }
+    }
+}
