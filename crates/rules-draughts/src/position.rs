@@ -110,6 +110,16 @@ impl Position {
         }
     }
 
+    /// A position set down piece by piece, as a game file or a board drawn gives it: each
+    /// side's squares, the kings among them, and whose move. A square both sides claim is
+    /// White's; a king on an empty square is left out. No count is checked.
+    pub fn from_pieces(geometry: Geometry, white: Bitboard, black: Bitboard, kings: Bitboard, to_move: Side) -> Position {
+        let all = geometry.all();
+        let white = white.intersection(all);
+        let black = black.intersection(all).difference(white);
+        Position { geometry, by_side: [white, black], kings: kings.intersection(white.union(black)), to_move }
+    }
+
     pub fn geometry(self) -> Geometry {
         self.geometry
     }
@@ -442,20 +452,20 @@ mod tests {
     use super::*;
     use crate::ruleset::BRAZILIAN;
 
-    /// A position built by hand, because the fields are private and the only
-    /// other way in is to play a real game to the position you want.
+    /// A position built by hand on the small board.
     fn position(white: &[u8], black: &[u8], kings: &[u8], to_move: Side) -> Position {
         let bits = |squares: &[u8]| {
             squares.iter().fold(Bitboard::EMPTY, |board, &index| {
                 board.with(Square::new(index))
             })
         };
-        Position {
-            geometry: Geometry::SMALL,
-            by_side: [bits(white), bits(black)],
-            kings: bits(kings),
-            to_move,
-        }
+        Position::from_pieces(Geometry::SMALL, bits(white), bits(black), bits(kings), to_move)
+    }
+
+    #[test]
+    fn pieces_set_down_keep_to_the_board_and_to_one_side() {
+        let p = Position::from_pieces(Geometry::SMALL, Bitboard(0b11), Bitboard(0b110 | 1 << 40), Bitboard(0b1001), Side::Black);
+        assert_eq!((p.side(Side::White).0, p.side(Side::Black).0, p.kings().0, p.to_move()), (0b11, 0b100, 0b1, Side::Black));
     }
 
     // The 8×8 numbering, so the squares below can be read: four dark squares to

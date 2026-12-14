@@ -24,11 +24,11 @@ writes whatever adapter its own screens need.
 | `family`, `on` | The Game family, and whether its pieces stand in cells or on points (Go and xiangqi) |
 | `columns`, `rows`, `cells` | The board as drawn, row by row from the top; each cell a piece name and marks |
 | `files`, `ranks` | Edge labels as drawn: a to h and 8 to 1; shogi 9 to 1 and 一 to 九; Go A to T without I |
-| `hands` | Shogi's pieces in hand, each a piece name and a count |
+| `hands` | Shogi's pieces in hand, each a piece name and a count; `Game::hand_marks()` gives their marks |
 | `line`, `step` | The line of moves shown (node numbers, `Game::label` names each) and the place in it |
 | `branches` | The moves that go on from the position shown, when there is more than one |
 | `comment`, `tags`, `result` | The comment at the position shown, the game's tags and result |
-| `options` | A question the last pick asked (which piece a pawn promotes to); empty when none |
+| `options` | A question the last pick asked: which piece a pawn promotes to, whether a shogi piece promotes, which capture path a draughts piece takes; empty when none. `Game::option_text(i)` writes option `i` as a move (`a7a8n`, `8h2b+`, `30x23x14`) |
 | `marks_drawn` | The squares and arrows the comment at the position shown draws (`[%csl]`, `[%cal]`), with their colours, as drawn cells (chess) |
 
 `Game::tree()` lends the game's moves as `bragd-gamefiles` read them, with the moves played here
@@ -49,25 +49,32 @@ a point it can play on).
 |---|---|
 | `Step(n)`, `First`, `Last`, `Go(step)` | Moves through the line shown |
 | `Branch(i)` | Takes the move `view.branches[i]` |
-| `Pick(cell)` | Picks a piece, then where it goes; in Go, the point to play |
+| `Pick(cell)` | Picks a piece, then where it goes; in Go, the point to play; `cells.len() + i` picks shogi's piece in hand `i` (the first player's hand, then the second's) |
 | `Answer(Some(i))`, `Answer(None)` | Answers the view's question, or goes back to the view before the pick, nothing picked |
 | `Flip` | Turns the board round |
 
 `Game::apply` returns whether the view changed. A move picked that is not in the game is added
 as a variation. `Game::position` gives the position shown in its notation (FEN, SFEN, SGF set-up)
-and `Game::play` makes a move given in notation (UCI or SAN, a Go point): both for engines, which
+and `Game::play` makes a move given in notation (UCI or SAN, USI, ICCS, PDN squares, a Go point): both for engines, which
 a host runs itself. `Game::text` writes the game, with what was played, as PGN; `Game::line_text`
 writes only the line from the start to the position shown.
 
-## What 0.1.0 plays
+## What it plays
 
-| Family | Shown | Played by picking | Formats |
-|---|---|---|---|
-| Chess | Yes | Yes, with the promotion question | PGN, SCID, ChessBase |
-| Go | Yes | Yes | SGF |
-| Shogi | Yes, with the hands | Not yet | KIF, CSA |
-| Xiangqi | Yes | Not yet | PGN, DhtmlXQ |
-| Draughts | Yes | Not yet | PDN |
+Legal moves come from the `rules-*` crates. Every family is played by picking from 0.1.1;
+0.1.0 played chess and Go only.
+
+| Family | Shown | Played by picking | `play` takes | Formats |
+|---|---|---|---|---|
+| Chess | Yes | Yes, with the promotion question | UCI, SAN | PGN, SCID, ChessBase |
+| Go | Yes | Yes | A point (`Q16`), `pass` | SGF |
+| Shogi | Yes, with the hands | Yes, with drops from the hand and the promotion question | USI (`7g7f`, `8h2b+`, `B*5e`) | KIF, CSA |
+| Xiangqi | Yes | Yes | ICCS (`h2e2`, `H2-E2`) | PGN, DhtmlXQ |
+| Draughts | Yes | International, English and Brazilian draughts, with the capture-path question; other variants are shown only | PDN squares (`32-28`, `28x19x10`; a capture by its ends only when one path fits) | PDN |
+
+A move played that is not in the game is added as a variation, written as the file writes its
+moves: in Japanese for shogi (`▲５五角打`), in ICCS for xiangqi, in PDN squares for draughts.
+`Game::text` writes xiangqi and draughts games; shogi and Go are not written back.
 
 ## Bytes and limits
 

@@ -130,8 +130,11 @@ pub struct View {
     pub branches: Vec<u32>,
     /// The comment at the position shown (before the game's first move: the game's own).
     pub comment: String,
-    /// A question the last pick asked: the options, each a piece name (`"chess:wQ"`). Empty
-    /// when there is none. [`Event::Answer`] answers it.
+    /// A question the last pick asked: the options, each a piece name. Which piece a pawn
+    /// promotes to (`"chess:wQ"`, the queen first), whether a shogi piece promotes
+    /// (`"shogi:+B"`, then `"shogi:B"`), or which capture path a draughts piece takes (the
+    /// piece as it lands, once per path; [`Game::option_text`] writes each path). Empty when
+    /// there is none. [`Event::Answer`] answers it.
     pub options: Vec<&'static str>,
     /// The game's tags, as the file writes them (`White`, `Black`, `Event`, …).
     pub tags: Vec<(String, String)>,
@@ -165,7 +168,9 @@ pub enum Event {
     /// The move `View::branches[i]`.
     Branch(u32),
     /// A cell picked, by its index in [`View::cells`]: a piece to move, or where the piece
-    /// picked goes. In Go, the point to play.
+    /// picked goes. In Go, the point to play. Past the cells, a shogi piece in hand:
+    /// `cells.len() + i`, `i` counting the first player's hand and then the second's
+    /// ([`Game::hand_marks`]).
     Pick(u32),
     /// The answer to the view's question, by its index in [`View::options`]; `None` (Esc) goes
     /// back to the view before the pick.
