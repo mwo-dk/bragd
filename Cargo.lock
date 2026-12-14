@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-boards"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bragd-gamefiles",
  "rules-chess",

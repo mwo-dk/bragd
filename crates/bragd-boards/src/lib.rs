@@ -10,11 +10,12 @@
 //! | Part | Type | How it is used |
 //! |---|---|---|
 //! | One game | [`Game`] | [`Game::apply`] an [`Event`], then [`Game::view`] borrows the [`View`], whose buffers are reused |
-//! | A file's games | [`Games`] | [`Games::more`] reads on through the file; [`Games::count`] is "at least" until it is done; [`Games::rows`] by range; [`Games::game`] by number |
+//! | A file's games | [`Games`] | [`Games::more`] reads on through the file; [`Games::count`] is "at least" until it is done; [`Games::rows`] by range; [`Games::game`] by number; [`Games::keep`] keeps the rows in the host's files; [`Games::stream`] reads a source that only streams |
 //! | Opening tree and position search | [`Games::tree`], [`Games::reaching`] | From a position index the host built with `bragd_gamefiles::chess::positions`, handed over by [`Games::set_index`]; none before |
 //! | Counting the work | [`Work`] | Plain `u64` counters, read through [`Game::work`] and [`Games::work`] |
 //!
-//! Every byte comes through the host's own source (`Read + Seek`); nothing here opens a path,
+//! Every byte comes through the host's own source (`Read + Seek`, or `Read` for a stream) and
+//! files; nothing here opens a path,
 //! reads a clock or goes on the network. Every byte is untrusted: no input makes a function
 //! here panic.
 

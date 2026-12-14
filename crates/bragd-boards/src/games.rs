@@ -1,7 +1,10 @@
 //! A file's games: listed by one pass the host drives, shown by range, filtered and sorted, each
-//! opened by number; the opening tree and position search from a position index.
+//! opened by number; the opening tree and position search from a position index. The rows can be
+//! kept in the host's files instead of memory (`Games::keep`), and the games read from a source
+//! that only streams (`Games::stream`).
 
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::fs::File;
+use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -9,7 +12,7 @@ use std::sync::atomic::AtomicBool;
 use bragd_gamefiles::Files;
 use bragd_gamefiles::chess::positions::{self, Index, TreeMove};
 use bragd_gamefiles::chess::scan::{self, MAX_GAME};
-use bragd_gamefiles::chess::table::{self, Indexer, Query, Rec, Row};
+use bragd_gamefiles::chess::table::{self, Indexer, Query, ROW, Rec, Row};
 use bragd_gamefiles::chess::{Format, cbh, scid};
 
 use crate::{Count, Game, Work};
@@ -18,8 +21,10 @@ use crate::{Count, Game, Work};
 pub struct Games<S> {
     from: From<S>,
     format: Format,
+    /// The rows listed; with `kept`, only those of the call to `more` under way.
     recs: Vec<Rec>,
     names: Vec<Box<str>>,
+    kept: Option<Kept>,
     indexer: Indexer,
     /// Where the pass goes on in the source.
     next: u64,
@@ -35,15 +40,87 @@ enum From<S> {
     Text(S, Range<u64>),
     Scid(scid::Base),
     ChessBase(Box<Files>),
+    /// Text games the host streams in (`Games::more_from`): the bytes read past the last game
+    /// listed, where the pass goes on.
+    Stream(Vec<u8>),
+}
+
+/// The rows and names kept in the host's files (`Games::keep`).
+struct Kept {
+    rows: File,
+    names: File,
+    /// Rows in `rows`.
+    count: u32,
+    /// Names written to `names`.
+    names_written: usize,
+}
+
+/// The start of a names file `Games::keep` writes; its last byte is the version. Then each name
+/// as a little-endian `u32` length and its UTF-8 bytes; once the pass is done, `u32::MAX` and the
+/// number of rows.
+const NAMES: &[u8; 8] = b"BBGAMES\x01";
+
+/// A stream read through with its bytes kept, so the pass can go on after the last game listed.
+struct Tape<'a, R> {
+    r: R,
+    seen: &'a mut Vec<u8>,
+}
+
+impl<R: Read> Read for Tape<'_, R> {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        let n = self.r.read(b)?;
+        self.seen.extend_from_slice(&b[..n]);
+        Ok(n)
+    }
+}
+
+fn text_format(format: Format) -> io::Result<()> {
+    if !matches!(format, Format::Pgn | Format::Pdn | Format::Xiangqi | Format::Kif | Format::Csa) {
+        return Err(io::Error::new(io::ErrorKind::Unsupported, "no board games of this format"));
+    }
+    Ok(())
+}
+
+/// The names in `names`, and the number of rows, when the two files hold a whole table of this
+/// version.
+fn whole(rows: &File, mut names: &File) -> io::Result<Option<(u32, Vec<Box<str>>)>> {
+    let mut b = vec![];
+    names.seek(SeekFrom::Start(0))?;
+    names.read_to_end(&mut b)?;
+    let Some(mut rest) = b.strip_prefix(NAMES) else { return Ok(None) };
+    let mut out = vec![];
+    while let Some((len, r)) = rest.split_first_chunk::<4>() {
+        let len = u32::from_le_bytes(*len);
+        if len == u32::MAX {
+            let count = match r.try_into() {
+                Ok(c) => u32::from_le_bytes(c),
+                Err(_) => return Ok(None),
+            };
+            return Ok((rows.metadata()?.len() == count as u64 * ROW as u64).then_some((count, out)));
+        }
+        let Some((s, r)) = r.split_at_checked(len as usize) else { return Ok(None) };
+        let Ok(s) = std::str::from_utf8(s) else { return Ok(None) };
+        out.push(s.into());
+        rest = r;
+    }
+    Ok(None)
+}
+
+impl Games<io::Empty> {
+    /// The games of a source that only streams, such as an unpacker: a file of `format`, as
+    /// [`Games::open`]. The host hands the source in to [`Games::more_from`] and
+    /// [`Games::game_from`]; [`Games::more`] and [`Games::game`] give an error.
+    pub fn stream(format: Format) -> io::Result<Games<io::Empty>> {
+        text_format(format)?;
+        Ok(Games::with(From::Stream(vec![]), format, 0))
+    }
 }
 
 impl<S: Read + Seek> Games<S> {
     /// The games in `range` of `source` (a whole file is `0..len`), a file of `format`: PGN,
     /// PDN, xiangqi PGN, KIF or CSA. Nothing is read until [`Games::more`].
     pub fn open(source: S, range: Range<u64>, format: Format) -> io::Result<Games<S>> {
-        if !matches!(format, Format::Pgn | Format::Pdn | Format::Xiangqi | Format::Kif | Format::Csa) {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "no board games of this format"));
-        }
+        text_format(format)?;
         let next = range.start;
         Ok(Games::with(From::Text(source, range), format, next))
     }
@@ -62,7 +139,7 @@ impl<S: Read + Seek> Games<S> {
     }
 
     fn with(from: From<S>, format: Format, next: u64) -> Games<S> {
-        Games { from, format, recs: vec![], names: vec![], indexer: Indexer::new(format), next, done: false, order: None, index: None, work: Work::default() }
+        Games { from, format, recs: vec![], names: vec![], kept: None, indexer: Indexer::new(format), next, done: false, order: None, index: None, work: Work::default() }
     }
 
     /// Lists up to `games` more games; true once every game is listed. A host calls it on its
@@ -107,6 +184,7 @@ impl<S: Read + Seek> Games<S> {
                 })?;
                 self.done = true;
             }
+            From::Stream(_) => return Err(io::Error::new(io::ErrorKind::Unsupported, "a stream is read by Games::more_from")),
             From::ChessBase(files) => {
                 let mut head = scan::Head { offset: 0, len: 0, tags: Default::default(), plies: 0, sans: vec![], text: vec![], format: Format::Pgn };
                 cbh::scan(files, &|| false, &|_| (), |l| {
@@ -126,26 +204,129 @@ impl<S: Read + Seek> Games<S> {
                 self.done = true;
             }
         }
+        // shortcut: a SCID or ChessBase database's rows are all held until here, as it is listed in one call; batch them if one is ever too big.
+        self.flush()?;
         Ok(self.done)
+    }
+
+    /// Lists up to `games` more games of a stream ([`Games::stream`]), read on from `source`,
+    /// which is the same stream each call, where the last call left it; true once every game
+    /// is listed. The bytes of one call's games are held until it returns.
+    pub fn more_from(&mut self, source: &mut impl Read, games: u32) -> io::Result<bool> {
+        let From::Stream(carry) = &mut self.from else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a stream: use Games::more"));
+        };
+        if self.done || games == 0 {
+            return Ok(self.done);
+        }
+        let (base, format, stop) = (self.next, self.format, AtomicBool::new(false));
+        let (recs, names, ix, work) = (&mut self.recs, &mut self.names, &mut self.indexer, &mut self.work);
+        let mut seen = vec![];
+        let tape = Tape { r: carry.as_slice().chain(source), seen: &mut seen };
+        let (mut listed, mut end) = (0u32, None);
+        scan::scan(BufReader::with_capacity(64 << 10, tape), &stop, format, true, false, |h| {
+            let mut r = ix.rec(h);
+            r.offset += base;
+            recs.push(r);
+            names.extend(ix.take_fresh().into_iter().map(|(_, n)| n));
+            work.games_listed += 1;
+            listed += 1;
+            end = Some(base + h.offset + h.len);
+            listed < games
+        })?;
+        match end {
+            Some(e) if listed >= games && e > base => {
+                *carry = seen.get((e - base) as usize..).unwrap_or_default().to_vec();
+                self.next = e;
+            }
+            _ => self.done = true,
+        }
+        self.flush()?;
+        Ok(self.done)
+    }
+
+    /// Keeps the rows in `rows` and the names in `names`, files the host keeps for this source,
+    /// open to read and write, instead of in memory: each row is read back by seeking when it is
+    /// shown. True when the files already hold the whole table from an earlier pass, which is
+    /// then done without reading the source. Otherwise they are emptied, the rows listed so far
+    /// are written there, and the pass writes on; the files hold a whole table once it is done.
+    /// The names stay in memory too, for the query. Whether the files are this source's is the
+    /// host's to know.
+    pub fn keep(&mut self, rows: File, names: File) -> io::Result<bool> {
+        if let Some((count, n)) = whole(&rows, &names)? {
+            (self.names, self.done, self.order) = (n, true, None);
+            self.recs.clear();
+            self.kept = Some(Kept { rows, names_written: self.names.len(), names, count });
+            return Ok(true);
+        }
+        rows.set_len(0)?;
+        names.set_len(0)?;
+        (&names).seek(SeekFrom::Start(0))?;
+        (&names).write_all(NAMES)?;
+        self.kept = Some(Kept { rows, names, count: 0, names_written: 0 });
+        self.flush()?;
+        Ok(false)
+    }
+
+    /// Writes the rows listed and the names met to the kept files, and the end once the pass is
+    /// done.
+    fn flush(&mut self) -> io::Result<()> {
+        let Some(k) = &mut self.kept else { return Ok(()) };
+        let mut b = Vec::with_capacity(self.recs.len() * ROW);
+        for r in &self.recs {
+            let mut row = [0; ROW];
+            r.put(&mut row);
+            b.extend_from_slice(&row);
+        }
+        (&k.rows).seek(SeekFrom::Start(k.count as u64 * ROW as u64))?;
+        (&k.rows).write_all(&b)?;
+        k.count += self.recs.len() as u32;
+        self.recs.clear();
+        b.clear();
+        for n in self.names.get(k.names_written..).unwrap_or_default() {
+            b.extend_from_slice(&(n.len() as u32).to_le_bytes());
+            b.extend_from_slice(n.as_bytes());
+        }
+        if self.done {
+            b.extend_from_slice(&u32::MAX.to_le_bytes());
+            b.extend_from_slice(&k.count.to_le_bytes());
+        }
+        (&k.names).seek(SeekFrom::End(0))?;
+        (&k.names).write_all(&b)?;
+        k.names_written = self.names.len();
+        Ok(())
+    }
+
+    /// Games listed so far.
+    fn listed(&self) -> u32 {
+        self.kept.as_ref().map_or(0, |k| k.count) + self.recs.len() as u32
+    }
+
+    /// Game `g`'s row, from memory or the kept file.
+    fn rec(&self, g: u32) -> io::Result<Option<Rec>> {
+        match &self.kept {
+            Some(k) => table::get(&mut &k.rows, g, k.count),
+            None => Ok(self.recs.get(g as usize).copied()),
+        }
     }
 
     /// How many games the table shows: those the query lets through, or all; at least so many
     /// until every game is listed.
     pub fn count(&self) -> Count {
-        let n = self.order.as_ref().map_or(self.recs.len(), Vec::len) as u64;
+        let n = self.order.as_ref().map_or(self.listed() as u64, |o| o.len() as u64);
         Count { n, exact: self.done }
     }
 
     /// The table's rows `from` to `from + n` (at most 1,000), in its order, into `out`, which
-    /// is emptied first.
+    /// is emptied first. Kept rows ([`Games::keep`]) are read by seeking, one read each.
     pub fn rows(&self, from: u64, n: u64, out: &mut Vec<Row>) {
         out.clear();
         let name = |id: u32| self.names.get(id as usize).map_or(String::new(), |n| n.to_string());
         let end = from.saturating_add(n.min(1000)).min(self.count().n);
         for i in from..end {
             let g = self.number(i).unwrap_or(u32::MAX);
-            if let Some(r) = self.recs.get(g as usize) {
-                out.push(table::row(g, r, self.format, &name));
+            if let Ok(Some(r)) = self.rec(g) {
+                out.push(table::row(g, &r, self.format, &name));
             }
         }
     }
@@ -154,7 +335,7 @@ impl<S: Read + Seek> Games<S> {
     pub fn number(&self, i: u64) -> Option<u32> {
         match &self.order {
             Some(o) => o.get(i as usize).copied(),
-            None => (i < self.recs.len() as u64).then_some(i as u32),
+            None => (i < self.listed() as u64).then_some(i as u32),
         }
     }
 
@@ -167,22 +348,25 @@ impl<S: Read + Seek> Games<S> {
             (Some((idx, _)), fen) => Some(positions::key_of(self.format, fen).map_or(Ok(vec![]), |k| idx.reaching(k))?),
             (None, _) => Some(vec![]),
         };
-        let recs = &self.recs;
+        let (recs, kept) = (&self.recs, &self.kept);
         let mut rows = |each: &mut dyn FnMut(u32, &Rec)| -> io::Result<()> {
+            if let Some(k) = kept {
+                return table::each(&mut &k.rows, k.count, |i, r| each(i, r));
+            }
             for (i, r) in recs.iter().enumerate() {
                 each(i as u32, r);
             }
             Ok(())
         };
         let all = *q == Query::default();
-        let order = table::query(q, recs.len() as u32, &mut rows, &Names(&self.names), within.as_deref())?;
+        let order = table::query(q, self.listed(), &mut rows, &Names(&self.names), within.as_deref())?;
         self.order = (!all).then_some(order);
         Ok(())
     }
 
     /// Game `n` of the file (from 0), read now and played out.
     pub fn game(&mut self, n: u32) -> io::Result<Game> {
-        let r = *self.recs.get(n as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
+        let r = self.rec(n)?.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
         let text = match &mut self.from {
             From::Text(source, range) => {
                 let len = (r.len as u64).min(MAX_GAME as u64).min(range.end.saturating_sub(r.offset));
@@ -193,11 +377,36 @@ impl<S: Read + Seek> Games<S> {
             }
             From::Scid(base) => base.pgn(r.offset as u32)?.into_bytes(),
             From::ChessBase(files) => cbh::pgn(files, r.offset as u32)?.into_bytes(),
+            From::Stream(_) => return Err(io::Error::new(io::ErrorKind::Unsupported, "a stream's game is read by Games::game_from")),
         };
-        let g = Game::open(self.format, &text);
+        Ok(self.opened(&text))
+    }
+
+    /// Game `n` of a text file or stream (from 0), read from `source`, which is at byte `at` of
+    /// it: 0 for a stream unpacked again from its start, or where the last call left it, or a
+    /// seek point the host keeps. The source is read on to the game, never back; the game
+    /// and where the source is now, to hand in again for a later game.
+    pub fn game_from(&mut self, n: u32, source: &mut impl Read, at: u64) -> io::Result<(Game, u64)> {
+        if matches!(self.from, From::Scid(_) | From::ChessBase(_)) {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "a database's game is read by Games::game"));
+        }
+        let r = self.rec(n)?.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
+        let Some(skip) = r.offset.checked_sub(at) else {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "the source is past this game: read it again from its start"));
+        };
+        if io::copy(&mut source.by_ref().take(skip), &mut io::sink())? < skip {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        let mut text = vec![];
+        source.take((r.len as u64).min(MAX_GAME as u64)).read_to_end(&mut text)?;
+        Ok((self.opened(&text), r.offset + text.len() as u64))
+    }
+
+    fn opened(&mut self, text: &[u8]) -> Game {
+        let g = Game::open(self.format, text);
         self.work.games_parsed += 1;
         self.work.moves_played += g.work().moves_played;
-        Ok(g)
+        g
     }
 
     /// The work done so far: games listed and read, the index's reads, the tree's rows.
@@ -225,9 +434,8 @@ impl<S: Read + Seek> Games<S> {
     pub fn tree(&mut self, fen: &str, from: u64, n: u64, out: &mut Vec<TreeMove>) -> io::Result<Option<(u64, u32)>> {
         out.clear();
         let Some((idx, depth)) = &self.index else { return Ok(None) };
-        let (recs, names) = (&self.recs, &self.names);
-        let rec = |g: u32| recs.get(g as usize).copied();
-        let name = |id: u32| names.get(id as usize).map_or(String::new(), |n| n.to_string());
+        let rec = |g: u32| self.rec(g).ok().flatten();
+        let name = |id: u32| self.names.get(id as usize).map_or(String::new(), |n| n.to_string());
         let t = if self.format == Format::Xiangqi {
             positions::tree(&positions::Xiangqi, idx, fen, *depth, &rec, &name)?
         } else {
@@ -342,7 +550,7 @@ mod tests {
         entries.sort_unstable();
         let mut w = positions::Writer::new(vec![]);
         let mut t = positions::TreePart::new(vec![]);
-        let info = |g: u32| games.recs.get(g as usize).map(positions::Info::of);
+        let info = |g: u32| games.rec(g).ok().flatten().map(|r| positions::Info::of(&r));
         for &e in &entries {
             w.push(e).unwrap();
             t.push(e, &info).unwrap();
@@ -389,6 +597,131 @@ mod tests {
         let mut g = games.game(1).unwrap();
         assert!(g.apply(Event::Last));
         assert_eq!(g.view().step, 3);
+    }
+
+    /// A source that counts the bytes read from it.
+    struct Counted<R> {
+        r: R,
+        read: u64,
+    }
+
+    impl<R: Read> Read for Counted<R> {
+        fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+            let n = self.r.read(b)?;
+            self.read += n as u64;
+            Ok(n)
+        }
+    }
+
+    impl<R: Seek> Seek for Counted<R> {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.r.seek(to)
+        }
+    }
+
+    /// Two files to keep a table in, under the system's temporary folder, and their paths.
+    fn files(name: &str) -> [(File, std::path::PathBuf); 2] {
+        ["rows", "names"].map(|k| {
+            let p = std::env::temp_dir().join(format!("bragd-boards-{}-{name}.{k}", std::process::id()));
+            (File::options().read(true).write(true).create(true).truncate(false).open(&p).unwrap(), p)
+        })
+    }
+
+    #[test]
+    fn rows_kept_on_disk_and_reopened_without_reading_the_file() {
+        let bytes = file(2500);
+        let open = || Games::open(Counted { r: Cursor::new(bytes.clone()), read: 0 }, 0..bytes.len() as u64, Format::Pgn).unwrap();
+        let [(rows, rp), (names, np)] = files("kept");
+        let mut games = open();
+        assert!(!games.more(100).unwrap());
+        // Rows listed before are written out too.
+        assert!(!games.keep(rows, names).unwrap());
+        assert_eq!(games.count(), Count { n: 100, exact: false });
+        while !games.more(1000).unwrap() {
+            assert_eq!(games.recs.len(), 0, "no row held in memory between calls");
+        }
+        assert_eq!((games.recs.len(), games.count()), (0, Count { n: 2500, exact: true }));
+        assert_eq!(std::fs::metadata(&rp).unwrap().len(), 2500 * ROW as u64);
+        let mut out = vec![];
+        games.rows(999, 2, &mut out);
+        assert_eq!(out.iter().map(|r| (r.white.as_str(), r.n)).collect::<Vec<_>>(), [("W999", 1000), ("W1000", 1001)]);
+        games.set_query(&Query { player: "w12".into(), sort: table::Sort::White, desc: true, ..Query::default() }).unwrap();
+        assert_eq!(games.count().n, 111);
+        games.rows(0, 1, &mut out);
+        assert_eq!(out[0].white, "W1299");
+        drop(games);
+
+        // Opened again: the table is there, and not a byte of the file is read for it.
+        let mut again = open();
+        let [(rows, _), (names, _)] = files("kept");
+        assert!(again.keep(rows, names).unwrap());
+        assert_eq!(again.count(), Count { n: 2500, exact: true });
+        assert_eq!(again.work().games_listed, 0);
+        assert!(again.more(1000).unwrap());
+        again.rows(2499, 1, &mut out);
+        assert_eq!(out[0].white, "W2499");
+        let g = again.game(2499).unwrap();
+        assert_eq!(g.view().tags[0].1, "W2499");
+        let one = again.rec(2499).unwrap().unwrap().len as u64;
+        assert!(one > 0 && again.source_read() == one, "only the game opened is read: {} bytes", again.source_read());
+
+        // A table cut short (no end written) is made again.
+        let [(rows, _), (names, _)] = files("kept");
+        names.set_len(std::fs::metadata(&np).unwrap().len() - 4).unwrap();
+        let mut cut = open();
+        assert!(!cut.keep(rows, names).unwrap());
+        assert_eq!(cut.count().n, 0);
+        drop((again, cut));
+        for p in [rp, np] {
+            std::fs::remove_file(p).unwrap();
+        }
+    }
+
+    impl<R> Games<Counted<R>> {
+        fn source_read(&self) -> u64 {
+            match &self.from {
+                From::Text(s, _) => s.read,
+                _ => 0,
+            }
+        }
+    }
+
+    #[test]
+    fn a_stream_listed_by_parts_and_its_games_read_on() {
+        let bytes = file(2500);
+        let mut games = Games::stream(Format::Pgn).unwrap();
+        assert!(games.more(10).is_err() && games.game(0).is_err());
+        // A source that only streams: no Seek.
+        let mut source = &bytes[..];
+        assert!(!games.more_from(&mut source, 1000).unwrap());
+        assert_eq!(games.count(), Count { n: 1000, exact: false });
+        while !games.more_from(&mut source, 1000).unwrap() {}
+        assert_eq!(games.count(), Count { n: 2500, exact: true });
+        let mut out = vec![];
+        games.rows(999, 2, &mut out);
+        assert_eq!(out.iter().map(|r| r.white.as_str()).collect::<Vec<_>>(), ["W999", "W1000"]);
+        assert!(games.rows_match(&bytes));
+
+        // Read from a fresh stream, then on from where it is: no byte twice.
+        let mut s = Counted { r: &bytes[..], read: 0 };
+        let (g, at) = games.game_from(2000, &mut s, 0).unwrap();
+        assert_eq!(g.view().tags[0].1, "W2000");
+        let (g, at2) = games.game_from(2001, &mut s, at).unwrap();
+        assert_eq!(g.view().tags[0].1, "W2001");
+        assert_eq!((s.read, at2), (at2, at2));
+        assert_eq!(games.game_from(5, &mut s, at2).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(games.work().games_parsed, 2);
+        assert_eq!(Games::open(Cursor::new(bytes), 0..0, Format::Pgn).unwrap().more_from(&mut &b""[..], 1).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+    }
+
+    impl<S: Read + Seek> Games<S> {
+        /// Whether every row's place is where its game starts in `bytes`.
+        fn rows_match(&self, bytes: &[u8]) -> bool {
+            (0..self.listed()).all(|g| {
+                let r = self.rec(g).unwrap().unwrap();
+                bytes[r.offset as usize..].starts_with(format!("[White \"W{g}\"]").as_bytes())
+            })
+        }
     }
 
     /// A database's files beside the fixture `name` of `bragd-gamefiles`.
