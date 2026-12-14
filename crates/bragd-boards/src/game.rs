@@ -16,12 +16,15 @@ pub struct Game {
     family: Family,
     /// The move shown (its node); `None`: the position before the first move.
     at: Option<u32>,
-    /// The cell picked (its index unflipped, rows from the top), with the moves from it.
+    /// The cell picked (its index unflipped, rows from the top; past the cells, a piece in
+    /// hand), with the moves from it.
     picked: Option<u32>,
     /// The moves the last pick could mean, waiting on the answer to the view's question.
-    pending: Vec<Move>,
-    /// The legal moves from the cell picked (chess).
-    from_picked: Vec<Move>,
+    pending: Vec<Pick>,
+    /// The legal moves from the cell picked.
+    from_picked: Vec<Pick>,
+    /// The marks of the pieces in hand, as `View::hands` lists them (shogi).
+    hand_marks: [Vec<Marks>; 2],
     view: View,
     work: Work,
 }
@@ -32,6 +35,25 @@ enum Record {
     Tree(pgn::Game),
     /// Go: node 0 is the start (`at` `None`), with each move's label made once.
     Go(go::Game, Vec<String>),
+}
+
+/// A legal move of a family played by picking.
+#[derive(Clone, Copy, Debug)]
+enum Mv {
+    Chess(Move),
+    Shogi(rules_shogi::Move),
+    Xiangqi(rules_xiangqi::Move),
+    Draughts(rules_draughts::Move),
+}
+
+/// A legal move with the cell a pick starts it from (a piece in hand: its place after the
+/// cells, as [`Event::Pick`] counts) and the cells a pick of its target may name (a castle:
+/// the rook's square and the king's).
+#[derive(Clone, Copy, Debug)]
+struct Pick {
+    mv: Mv,
+    from: u32,
+    to: [u32; 2],
 }
 
 fn family_of(format: Format) -> Family {
@@ -66,7 +88,7 @@ impl Game {
             };
             Record::Tree(bragd_gamefiles::chess::parse(format, &text))
         };
-        let mut game = Game { record, family, at: None, picked: None, pending: vec![], from_picked: vec![], view: View::default(), work: Work::default() };
+        let mut game = Game { record, family, at: None, picked: None, pending: vec![], from_picked: vec![], hand_marks: Default::default(), view: View::default(), work: Work::default() };
         game.work.games_parsed = 1;
         game.work.moves_played = game.nodes() as u64;
         game.view.family = family;
@@ -122,7 +144,7 @@ impl Game {
                 let mv = answer.and_then(|i| self.pending.get(i as usize).copied());
                 self.pending.clear();
                 match mv {
-                    Some(mv) => self.play_chess(mv),
+                    Some(p) => self.play_mv(p.mv),
                     // Esc: back to the view before the pick, nothing picked.
                     None => {
                         self.picked = None;
@@ -172,9 +194,26 @@ impl Game {
         }
     }
 
-    /// Plays a move given in notation, as an engine gives it: UCI or SAN (chess), a point or
-    /// `pass` (Go, `Q16`). False when it is no legal move here, or the family is not played
-    /// here yet (shogi, xiangqi, draughts are shown and stepped through only).
+    /// The marks of the pieces in hand, as [`View::hands`] lists them: [`Marks::PICKABLE`] on
+    /// those the side to move can drop, [`Marks::SELECTED`] on the one picked. Shogi only;
+    /// empty for the other families. A piece in hand is picked by [`Event::Pick`] of
+    /// `view.cells.len() + i`, `i` counting the first player's hand and then the second's.
+    pub fn hand_marks(&self) -> [&[Marks]; 2] {
+        [&self.hand_marks[0], &self.hand_marks[1]]
+    }
+
+    /// Option `i` of the view's question as its family's notation writes the move: UCI
+    /// (`a7a8n`), USI (`8h2b+`), ICCS (`h2e2`), or PDN with every square landed on
+    /// (`30x21x14`), which tells two capture paths apart. `None` when there is no such option.
+    pub fn option_text(&self, i: u32) -> Option<String> {
+        self.pending.get(i as usize).and_then(|p| self.notation(p.mv))
+    }
+
+    /// Plays a move given in notation, as an engine gives it: UCI or SAN (chess), USI (shogi,
+    /// `7g7f`, `8h2b+`, `B*5e`), ICCS (xiangqi, `h2e2`), PDN square numbers (draughts, `32-28`,
+    /// `28x19x10`; a capture by its two ends only when one path fits), a point or `pass` (Go,
+    /// `Q16`). False when it is no legal move here. Draughts is played in international,
+    /// English and Brazilian draughts, the variants the rules know; others are shown only.
     pub fn play(&mut self, mv: &str) -> bool {
         let done = match self.family {
             Family::Chess => {
@@ -184,14 +223,38 @@ impl Game {
                 });
                 match found.or_else(|| pgn::san_move(&b, mv)) {
                     Some(m) => {
-                        self.play_chess(m);
+                        self.play_mv(Mv::Chess(m));
                         true
                     }
                     None => false,
                 }
             }
             Family::Go => self.play_go(go_point(mv, self.go_size())),
-            _ => false,
+            _ => {
+                let t = mv.trim();
+                let iccs = t.replace('-', "").to_ascii_lowercase();
+                let found: Vec<Mv> = self
+                    .legal(&self.view.hands)
+                    .into_iter()
+                    .map(|p| p.mv)
+                    .filter(|&m| {
+                        let Some(n) = self.notation(m) else { return false };
+                        match m {
+                            Mv::Xiangqi(_) => n == iccs,
+                            // The two ends alone, as an engine may write a capture.
+                            Mv::Draughts(_) => n == t || n.split_once(['-', 'x']).zip(n.rsplit_once(['-', 'x'])).is_some_and(|((a, _), (_, z))| t == format!("{a}{}{z}", if n.contains('x') { 'x' } else { '-' })),
+                            _ => n == t,
+                        }
+                    })
+                    .collect();
+                match found[..] {
+                    [m] => {
+                        self.play_mv(m);
+                        true
+                    }
+                    _ => false,
+                }
+            }
         };
         if done {
             self.fill();
@@ -330,19 +393,16 @@ impl Game {
         pgn::board(self.fen(g))
     }
 
-    fn play_chess(&mut self, mv: Move) {
-        let Some(b) = self.board() else { return };
-        let san = pgn::san(&b, mv);
-        let after = b.make_move(mv);
-        let (white, number) = (b.side_to_move() == rules_chess::Color::White, b.fullmove_number());
+    /// A move from the position shown, as a node of the tree: the child that is the same move
+    /// (the same text, or the same cells and position after), else a new one.
+    fn add_tree(&mut self, san: String, fen: String, from: Option<u8>, to: Option<u8>, white: bool, number: u32) {
         let depth = self.depth(self.at, self.children(self.at).len() as u32);
-        let (from, to) = (mv.from().index(), shown_to(mv));
         self.add_child(
-            |r, c| matches!(r, Record::Tree(g) if g.nodes[c as usize].san == san),
+            |r, c| matches!(r, Record::Tree(g) if { let n = &g.nodes[c as usize]; n.san == san || (n.from, n.to, n.fen.as_deref()) == (from, to, Some(fen.as_str())) }),
             |r, at, _| {
-                let Record::Tree(g) = r else { unreachable!("a chess game is a tree") };
+                let Record::Tree(g) = r else { unreachable!("only a tree is played by add_tree") };
                 let n = g.nodes.len() as u32;
-                g.nodes.push(pgn::Node { san: san.clone(), parent: at, fen: Some(pgn::fen(&after)), from: Some(from), to: Some(to), white, number, depth, ..Default::default() });
+                g.nodes.push(pgn::Node { san: san.clone(), parent: at, fen: Some(fen.clone()), from, to, white, number, depth, ..Default::default() });
                 match at {
                     Some(p) => g.nodes[p as usize].children.push(n),
                     None => g.roots.push(n),
@@ -352,44 +412,259 @@ impl Game {
         );
     }
 
-    fn pick(&mut self, cell: u32) {
-        match self.family {
-            Family::Chess => self.pick_chess(cell),
-            Family::Go => {
-                let w = self.go_size().0 as u32;
-                if w > 0 {
-                    self.play_go(Some(Some(((cell % w) as u8, (cell / w) as u8))));
-                }
+    /// The number of a move from the position shown, where the file counts moves by pairs
+    /// (xiangqi, draughts): a sibling's, else the move before's, one on when that was the
+    /// second player's.
+    fn pair_number(&self) -> u32 {
+        let Record::Tree(g) = &self.record else { return 1 };
+        if let Some(&c) = self.children(self.at).first() {
+            return g.nodes[c as usize].number;
+        }
+        self.at.map_or(1, |n| {
+            let n = &g.nodes[n as usize];
+            n.number + !n.white as u32
+        })
+    }
+
+    fn play_mv(&mut self, mv: Mv) {
+        let Record::Tree(g) = &self.record else { return };
+        let fen = self.fen(g).to_string();
+        match mv {
+            Mv::Chess(mv) => {
+                let Some(b) = pgn::board(&fen) else { return };
+                let after = b.make_move(mv);
+                let (white, number) = (b.side_to_move() == rules_chess::Color::White, b.fullmove_number());
+                self.add_tree(pgn::san(&b, mv), pgn::fen(&after), Some(mv.from().index()), Some(shown_to(mv)), white, number);
             }
-            _ => {}
+            Mv::Shogi(mv) => {
+                use bragd_gamefiles::shogi::{Board, Piece, written};
+                let Some(before) = Board::from_sfen(&fen) else { return };
+                let (from, to, promote) = match mv {
+                    rules_shogi::Move::Board { from, to, promote } => (Some(shogi_cell(from) as usize), shogi_cell(to) as usize, promote),
+                    rules_shogi::Move::Drop { to, .. } => (None, shogi_cell(to) as usize, false),
+                };
+                let piece = match (from, mv) {
+                    (Some(f), _) => before.cells[f],
+                    (None, rules_shogi::Move::Drop { role, .. }) => role.letter().chars().next().map(|kind| Piece { kind, sente: before.sente, promoted: false }),
+                    _ => None,
+                };
+                let Some(piece) = piece else { return };
+                let promote = promote && !piece.promoted;
+                let Some(after) = before.play(from, to, piece.kind, promote) else { return };
+                let same = self.at.is_some_and(|n| g.nodes[n as usize].to == Some(to as u8));
+                let number = self.at.map_or(1, |n| g.nodes[n as usize].number + 1);
+                self.add_tree(written(before.sente, to, same, piece, from.is_none(), promote), after.sfen(), from.map(|f| f as u8), Some(to as u8), true, number);
+            }
+            Mv::Xiangqi(mv) => {
+                let Some(p) = rules_xiangqi::Position::from_fen_lenient(&fen) else { return };
+                let red = p.to_move() == rules_xiangqi::Side::Red;
+                let number = self.pair_number();
+                self.add_tree(iccs(mv), p.make_move(mv).to_short_fen(), Some(xiangqi_cell(mv.from) as u8), Some(xiangqi_cell(mv.to) as u8), red, number);
+            }
+            Mv::Draughts(mv) => {
+                let Some((before, path)) = self.draughts_path(mv) else { return };
+                let Some(text) = self.notation(Mv::Draughts(mv)) else { return };
+                let Some((after, from, to)) = before.play(&path, mv.is_capture(), &bragd_gamefiles::draughts::Captures::new()) else { return };
+                let first = before.white != before.v.black_first;
+                let number = self.pair_number();
+                self.add_tree(text, after.fen(), Some(from as u8), Some(to as u8), first, number);
+            }
         }
     }
 
-    fn pick_chess(&mut self, cell: u32) {
-        let Some(b) = self.board() else { return };
-        if cell >= 64 {
+    fn pick(&mut self, cell: u32) {
+        if self.family == Family::Go {
+            let w = self.go_size().0 as u32;
+            if w > 0 {
+                self.play_go(Some(Some(((cell % w) as u8, (cell / w) as u8))));
+            }
             return;
         }
-        let sq = rules_chess::Square::new(((7 - cell / 8) * 8 + cell % 8) as u8);
-        let legal = b.legal_moves();
         if self.picked.is_some() {
-            let moves: Vec<Move> = self.from_picked.iter().copied().filter(|m| m.to() == sq || shown_to(*m) == sq.index()).collect();
+            let moves: Vec<Pick> = self.from_picked.iter().copied().filter(|p| p.to.contains(&cell)).collect();
             if moves.len() == 1 {
-                self.play_chess(moves[0]);
+                self.play_mv(moves[0].mv);
                 return;
             }
             if !moves.is_empty() {
-                // A promotion: which piece, the queen first. The pick stays until it is answered.
+                // A question: which piece a pawn promotes to (the queen first), whether a shogi
+                // piece promotes (yes first), or which capture path. The pick stays until it is
+                // answered.
                 self.pending = moves;
-                self.pending.sort_by_key(|m| std::cmp::Reverse(m.promotion_role()));
+                self.pending.sort_by(|a, b| match (a.mv, b.mv) {
+                    (Mv::Chess(a), Mv::Chess(b)) => b.promotion_role().cmp(&a.promotion_role()),
+                    (Mv::Shogi(rules_shogi::Move::Board { promote: a, .. }), Mv::Shogi(rules_shogi::Move::Board { promote: b, .. })) => b.cmp(&a),
+                    _ => std::cmp::Ordering::Equal,
+                });
                 return;
             }
         }
+        let legal = self.legal(&self.view.hands);
         self.from_picked.clear();
-        self.from_picked.extend(legal.as_slice().iter().copied().filter(|m| m.from() == sq));
+        self.from_picked.extend(legal.into_iter().filter(|p| p.from == cell));
         self.picked = (!self.from_picked.is_empty() && self.picked != Some(cell)).then_some(cell);
         if self.picked.is_none() {
             self.from_picked.clear();
+        }
+    }
+
+    /// The legal moves at the position shown, from the family's rules crate. `hands` are the
+    /// view's, which number the pieces in hand.
+    fn legal(&self, hands: &[Vec<(&'static str, u8)>; 2]) -> Vec<Pick> {
+        let Record::Tree(g) = &self.record else { return vec![] };
+        let fen = self.fen(g);
+        match self.family {
+            Family::Chess => {
+                let Some(b) = pgn::board(fen) else { return vec![] };
+                let cell = |s: u8| ((7 - s / 8) * 8 + s % 8) as u32;
+                b.legal_moves().as_slice().iter().map(|&m| Pick { mv: Mv::Chess(m), from: cell(m.from().index()), to: [cell(m.to().index()), cell(shown_to(m))] }).collect()
+            }
+            Family::Shogi => {
+                let Some(p) = rules_shogi::Position::from_sfen(fen) else { return vec![] };
+                let side = p.to_move().index();
+                p.legal_moves()
+                    .into_iter()
+                    .filter_map(|m| {
+                        let from = match m {
+                            rules_shogi::Move::Board { from, .. } => shogi_cell(from),
+                            rules_shogi::Move::Drop { role, .. } => {
+                                let name = pieces::shogi(role.letter().chars().next()?, side == 0, false);
+                                let i = hands[side].iter().position(|h| h.0 == name)?;
+                                81 + (i + if side == 1 { hands[0].len() } else { 0 }) as u32
+                            }
+                        };
+                        let to = shogi_cell(m.to());
+                        Some(Pick { mv: Mv::Shogi(m), from, to: [to, to] })
+                    })
+                    .collect()
+            }
+            Family::Xiangqi => {
+                let Some(p) = rules_xiangqi::Position::from_fen_lenient(fen) else { return vec![] };
+                p.legal_moves().into_iter().filter(|m| !m.is_pass()).map(|m| Pick { mv: Mv::Xiangqi(m), from: xiangqi_cell(m.from), to: [xiangqi_cell(m.to); 2] }).collect()
+            }
+            Family::Draughts => {
+                let Some((rules, p)) = self.draughts(fen) else { return vec![] };
+                let cell = |s| draughts_cell(rules.geometry, s);
+                p.legal_moves(&rules).into_iter().map(|m| Pick { mv: Mv::Draughts(m), from: cell(m.from), to: [cell(m.to); 2] }).collect()
+            }
+            Family::Go => vec![],
+        }
+    }
+
+    /// A draughts position for the rules: the variant of the game, when it is one the rules
+    /// know (international, English, Brazilian), with the pieces of `fen`.
+    fn draughts(&self, fen: &str) -> Option<(rules_draughts::Ruleset, rules_draughts::Position)> {
+        use rules_draughts::{Bitboard, Side};
+        let Record::Tree(g) = &self.record else { return None };
+        let v = bragd_gamefiles::draughts::variant(g);
+        let rules = match (v.kind, v.width, v.height) {
+            (20, 10, 10) => rules_draughts::INTERNATIONAL,
+            (21, 8, 8) => rules_draughts::ENGLISH,
+            (26, 8, 8) => rules_draughts::BRAZILIAN,
+            _ => return None,
+        };
+        let side = rules.geometry.side as usize;
+        let rows = bragd_gamefiles::draughts::cells(fen);
+        if rows.len() != side {
+            return None;
+        }
+        let (mut white, mut black, mut kings) = (Bitboard::EMPTY, Bitboard::EMPTY, Bitboard::EMPTY);
+        for (y, row) in rows.iter().enumerate() {
+            for (x, c) in row.iter().enumerate() {
+                let Some(c) = *c else { continue };
+                let sq = rules.geometry.at(x as i16, (side - 1 - y) as i16)?;
+                match c {
+                    'M' | 'K' => white = white.with(sq),
+                    _ => black = black.with(sq),
+                }
+                if c.eq_ignore_ascii_case(&'K') {
+                    kings = kings.with(sq);
+                }
+            }
+        }
+        let to_move = if fen.ends_with(" b") { Side::Black } else { Side::White };
+        Some((rules, rules_draughts::Position::from_pieces(rules.geometry, white, black, kings, to_move)))
+    }
+
+    /// The board a draughts move is played on as the file's reader plays it, and the cells
+    /// the move lands on, from its start (a capture: the path that takes what it takes).
+    fn draughts_path(&self, mv: rules_draughts::Move) -> Option<(bragd_gamefiles::draughts::Board, Vec<usize>)> {
+        use bragd_gamefiles::draughts::{BK, BM, Board, WK, WM};
+        let Record::Tree(g) = &self.record else { return None };
+        let fen = self.fen(g);
+        let (rules, _) = self.draughts(fen)?;
+        let v = bragd_gamefiles::draughts::variant(g);
+        let codes = |c: &Option<char>| match c {
+            Some('M') => WM,
+            Some('K') => WK,
+            Some('m') => BM,
+            Some('k') => BK,
+            _ => 0,
+        };
+        let cells: Vec<u8> = bragd_gamefiles::draughts::cells(fen).iter().flat_map(|row| row.iter().map(codes).chain(std::iter::repeat(0)).take(v.width as usize)).collect();
+        let board = Board { v, cells, white: !fen.ends_with(" b"), number: 1 };
+        let cell = |s| draughts_cell(rules.geometry, s) as usize;
+        let (from, to) = (cell(mv.from), cell(mv.to));
+        if !mv.is_capture() {
+            return Some((board, vec![from, to]));
+        }
+        let mut taken: Vec<usize> = mv.captured.into_iter().map(cell).collect();
+        taken.sort_unstable();
+        let budget = std::cell::Cell::new(bragd_gamefiles::draughts::MAX_SEARCH);
+        let path = board.captures(from, &budget)?.into_iter().find_map(|(path, mut t)| {
+            t.sort_unstable();
+            (path.last() == Some(&to) && t == taken).then_some(path)
+        })?;
+        Some((board, path))
+    }
+
+    /// A move as its family's notation writes it (see [`Game::option_text`]).
+    fn notation(&self, mv: Mv) -> Option<String> {
+        Some(match mv {
+            Mv::Chess(m) => m.to_uci(CastlingNotation::KingDestination),
+            Mv::Shogi(m) => m.to_usi(),
+            Mv::Xiangqi(m) => iccs(m),
+            Mv::Draughts(m) => {
+                let (b, path) = self.draughts_path(m)?;
+                let w = b.v.width as usize;
+                let numbers: Vec<String> = path.iter().map(|&c| bragd_gamefiles::draughts::square_number(w, c % w, c / w).map_or(String::new(), |n| n.to_string())).collect();
+                numbers.join(if m.is_capture() { "x" } else { "-" })
+            }
+        })
+    }
+
+    /// The piece an option of the question names: the promoted piece, or the moving piece as
+    /// it stands after the move.
+    fn option_name(&self, mv: Mv, white: bool) -> &'static str {
+        match mv {
+            Mv::Chess(m) => {
+                let letter = m.promotion_role().and_then(|r| r.letter()).unwrap_or('Q');
+                pieces::chess(if white { letter } else { letter.to_ascii_lowercase() })
+            }
+            Mv::Shogi(rules_shogi::Move::Board { from, promote, .. }) => {
+                let Record::Tree(g) = &self.record else { return "text:?" };
+                match bragd_gamefiles::shogi::Board::from_sfen(self.fen(g)).and_then(|b| b.cells[shogi_cell(from) as usize]) {
+                    Some(p) => pieces::shogi(p.kind, p.sente, p.promoted || promote),
+                    None => "text:?",
+                }
+            }
+            Mv::Draughts(m) => {
+                let Record::Tree(g) = &self.record else { return "text:?" };
+                match self.draughts(self.fen(g)) {
+                    Some((_, p)) => {
+                        let after = p.play(m);
+                        let w = after.side_at(m.to) == Some(rules_draughts::Side::White);
+                        pieces::draughts(match (w, after.is_king(m.to)) {
+                            (true, true) => 'K',
+                            (true, false) => 'M',
+                            (false, true) => 'k',
+                            (false, false) => 'm',
+                        })
+                    }
+                    None => "text:?",
+                }
+            }
+            _ => "text:?",
         }
     }
 
@@ -514,11 +789,35 @@ impl Game {
                 }
             }
         }
-        for m in &self.pending {
-            if let Some(r) = m.promotion_role() {
-                let white = self.board().is_none_or(|b| b.side_to_move() == rules_chess::Color::White);
-                let letter = r.letter().unwrap_or('Q');
-                v.options.push(pieces::chess(if white { letter } else { letter.to_ascii_lowercase() }));
+        let white = self.board().is_none_or(|b| b.side_to_move() == rules_chess::Color::White);
+        v.options.extend(self.pending.iter().map(|p| self.option_name(p.mv, white)));
+        // What a pick may start with, the pick, and where it goes.
+        let n = v.cells.len() as u32;
+        let starts: Vec<u32> = if matches!(self.record, Record::Go(..)) { vec![] } else { self.legal(&v.hands).iter().map(|p| p.from).collect() };
+        let targets: Vec<u32> = self.from_picked.iter().map(|p| p.to[1]).collect();
+        let hand_marks = &mut self.hand_marks;
+        for (h, hand) in hand_marks.iter_mut().zip(&v.hands) {
+            h.clear();
+            h.resize(hand.len(), Marks::default());
+        }
+        let first = v.hands[0].len() as u32;
+        let mut mark = |v: &mut View, i: u32, flag: u8| {
+            let c = match i.checked_sub(n) {
+                None => v.cells.get_mut(i as usize).map(|c| &mut c.marks),
+                Some(k) if k < first => hand_marks[0].get_mut(k as usize),
+                Some(k) => hand_marks[1].get_mut((k - first) as usize),
+            };
+            if let Some(c) = c {
+                c.0 |= flag;
+            }
+        };
+        for s in starts {
+            mark(&mut v, s, Marks::PICKABLE);
+        }
+        if let Some(p) = self.picked {
+            mark(&mut v, p, Marks::SELECTED);
+            for t in targets {
+                mark(&mut v, t, Marks::TARGET);
             }
         }
         pieces::labels(self.family, v.columns, v.rows, &mut v.files, &mut v.ranks);
@@ -559,17 +858,6 @@ impl Game {
                     && b.is_check()
                 {
                     mark(v, cell(b.king_square(b.side_to_move()).index()), Marks::CHECK);
-                }
-                if let Some(b) = pgn::board(fen) {
-                    for m in b.legal_moves().as_slice() {
-                        mark(v, cell(m.from().index()), Marks::PICKABLE);
-                    }
-                }
-                if let Some(p) = self.picked {
-                    mark(v, p as usize, Marks::SELECTED);
-                    for m in &self.from_picked {
-                        mark(v, cell(shown_to(*m)), Marks::TARGET);
-                    }
                 }
             }
             Family::Xiangqi => {
@@ -623,6 +911,29 @@ fn shown_to(m: Move) -> u8 {
         }
         _ => m.to().index(),
     }
+}
+
+/// A shogi square's cell: rows from the top (Gote's side), file 9 on the left.
+fn shogi_cell(s: rules_shogi::Square) -> u32 {
+    (s.file() as u32) + (8 - s.rank() as u32) * 9
+}
+
+/// A xiangqi point's cell: rows from the top (Black's side).
+fn xiangqi_cell(p: rules_xiangqi::Point) -> u32 {
+    p.file() as u32 + (9 - p.rank() as u32) * 9
+}
+
+/// A xiangqi move in ICCS, as engines and game files write it: files `a` to `i`, ranks `0`
+/// to `9` from Red's side (`h2e2`).
+fn iccs(m: rules_xiangqi::Move) -> String {
+    let at = |p: rules_xiangqi::Point| format!("{}{}", (b'a' + p.file()) as char, p.rank());
+    format!("{}{}", at(m.from), at(m.to))
+}
+
+/// A draughts square's cell: `x + y × side`, rows from the top.
+fn draughts_cell(geometry: rules_draughts::Geometry, s: rules_draughts::Square) -> u32 {
+    let (file, rank) = geometry.file_rank(s);
+    file as u32 + (geometry.side - 1 - rank) as u32 * geometry.side as u32
 }
 
 /// A Go point as GTP writes it (`Q16`, columns without I, rows from the bottom), or `pass`
@@ -821,8 +1132,7 @@ mod tests {
 
     #[test]
     fn shogi_xiangqi_and_draughts_shown() {
-        let kif = "手合割：平手\n先手：A\n後手：B\n手数----指手---------消費時間--\n   1 ７六歩(77)\n   2 ３四歩(33)\n   3 ２二角成(88)\n   4 同　銀(31)\n";
-        let mut g = Game::open(Format::Kif, kif.as_bytes());
+        let mut g = Game::open(Format::Kif, KIF.as_bytes());
         g.apply(Event::Last);
         let v = g.view();
         assert_eq!((v.columns, v.rows, v.files[0], v.ranks[8]), (9, 9, "9", "九"));
@@ -835,6 +1145,99 @@ mod tests {
         let g = Game::open(Format::Pdn, b"[GameType \"20\"]\n\n1. 32-28 *\n");
         let v = g.view();
         assert_eq!((v.columns, v.rows, v.cells.iter().filter(|c| c.piece == Some("draughts:wM")).count()), (10, 10, 20));
+    }
+
+    const KIF: &str = "手合割：平手\n先手：A\n後手：B\n手数----指手---------消費時間--\n   1 ７六歩(77)\n   2 ３四歩(33)\n   3 ２二角成(88)\n   4 同　銀(31)\n";
+
+    /// A shogi square's cell by its file and rank (`7g` is 7, 7).
+    fn shogi(file: u32, rank: u32) -> u32 {
+        (9 - file) + (rank - 1) * 9
+    }
+
+    #[test]
+    fn shogi_by_picking_with_the_promotion_question_and_a_drop() {
+        let mut g = Game::open(Format::Kif, KIF.as_bytes());
+        let played = g.work().moves_played;
+        // Sente's pawns, lance, knights, silvers, golds, king and rook can move; the bishop not.
+        let pickable = marked(g.view(), Marks::PICKABLE);
+        assert!(pickable.contains(&shogi(7, 7)) && !pickable.contains(&shogi(8, 8)) && !pickable.contains(&shogi(3, 3)), "{pickable:?}");
+        assert!(g.apply(Event::Pick(shogi(7, 7))));
+        assert_eq!((marked(g.view(), Marks::SELECTED), marked(g.view(), Marks::TARGET)), (vec![shogi(7, 7)], vec![shogi(7, 6)]));
+        // The game's own moves, picked: no new node.
+        g.apply(Event::Pick(shogi(7, 6)));
+        assert!(g.play("3c3d"));
+        g.apply(Event::Pick(shogi(8, 8)));
+        assert!(g.apply(Event::Pick(shogi(2, 2))));
+        assert_eq!(g.view().options, ["shogi:+B", "shogi:B"]);
+        assert_eq!((g.option_text(0).as_deref(), g.option_text(1).as_deref(), g.option_text(2)), (Some("8h2b+"), Some("8h2b"), None));
+        assert!(g.apply(Event::Answer(Some(0))));
+        assert!(g.play("3a2b"));
+        assert_eq!((g.view().step, g.work().moves_played, g.label(g.view().line[3])), (4, played, "△同\u{3000}銀"));
+        // Sente's bishop in hand can be dropped; Gote's is not Gote's to move.
+        assert_eq!(g.view().hands, [vec![("shogi:B", 1)], vec![("shogi:b", 1)]]);
+        assert_eq!(g.hand_marks(), [&[Marks(Marks::PICKABLE)][..], &[Marks::default()][..]]);
+        assert!(!g.apply(Event::Pick(82)));
+        assert!(g.apply(Event::Pick(81)));
+        assert_eq!(g.hand_marks()[0], [Marks(Marks::PICKABLE | Marks::SELECTED)]);
+        assert!(marked(g.view(), Marks::TARGET).contains(&shogi(5, 5)) && !marked(g.view(), Marks::TARGET).contains(&shogi(7, 6)));
+        assert!(g.apply(Event::Pick(shogi(5, 5))));
+        let v = g.view();
+        assert_eq!((g.label(v.line[4]), v.cells[shogi(5, 5) as usize].piece, v.hands[0].len(), g.work().moves_played), ("▲５五角打", Some("shogi:B"), 0, played + 1));
+        assert!(g.position().ends_with(" w b"), "{}", g.position());
+        // The drop again, by USI: the same node.
+        g.apply(Event::Step(-1));
+        assert!(g.play("B*5e") && !g.play("B*5e"));
+        assert_eq!(g.work().moves_played, played + 1);
+    }
+
+    #[test]
+    fn xiangqi_by_picking_and_by_iccs() {
+        let mut g = Game::open(Format::Xiangqi, b"[Game \"Chinese Chess\"]\n\n1. C2.5 *\n");
+        let played = g.work().moves_played;
+        // Red's cannon on h2, as cells count from Black's side.
+        let (h2, e2, h9, g7) = (7 + 7 * 9, 4 + 7 * 9, 7, 6 + 2 * 9);
+        assert!(!marked(g.view(), Marks::PICKABLE).contains(&h9));
+        assert!(g.apply(Event::Pick(h2)));
+        assert!(marked(g.view(), Marks::TARGET).contains(&e2));
+        assert!(g.apply(Event::Pick(e2)));
+        assert_eq!((g.view().step, g.work().moves_played), (1, played));
+        assert!(!g.play("h2e2") && !g.play("h9h7"), "Black's turn; a horse does not move so");
+        assert!(g.play("H9-G7"));
+        assert_eq!((g.label(g.view().line[1]), g.view().cells[g7 as usize].piece, g.work().moves_played), ("h9g7", Some("xiangqi:bN"), played + 1));
+        assert_eq!(marked(g.view(), Marks::LAST), [h9, g7]);
+        let again = Game::open(Format::Xiangqi, g.text().unwrap().as_bytes());
+        assert_eq!((again.view().line.len(), again.label(again.view().line[1])), (2, "h9g7"));
+    }
+
+    #[test]
+    fn draughts_by_picking_and_the_capture_path_question() {
+        let mut g = Game::open(Format::Pdn, b"[GameType \"20\"]\n\n1. 32-28 *\n");
+        // Square 32's cell on the 10 x 10 board: row 6, column 3.
+        let cell = |n: u32| { let (y, k) = ((n - 1) / 5, (n - 1) % 5); 2 * k + (y % 2 == 0) as u32 + y * 10 };
+        assert_eq!(marked(g.view(), Marks::PICKABLE), (31..=35).map(cell).collect::<Vec<_>>());
+        g.apply(Event::Pick(cell(32)));
+        assert_eq!(marked(g.view(), Marks::TARGET), [cell(27), cell(28)]);
+        g.apply(Event::Pick(cell(28)));
+        assert_eq!((g.view().step, g.work().moves_played), (1, 1));
+        assert!(g.play("19-23") && g.play("28x19"));
+        assert_eq!(g.label(g.view().line[2]), "28x19");
+        assert_eq!(g.view().cells[cell(23) as usize].piece, None);
+        // English draughts: White's man on 30 takes two either way round and lands on 14.
+        let mut g = Game::open(Format::Pdn, b"[GameType \"21\"]\n[FEN \"W:W30:B17,18,25,26\"]\n\n*");
+        let cell = |n: u32| { let (y, k) = ((n - 1) / 4, (n - 1) % 4); 2 * k + (y % 2 == 0) as u32 + y * 8 };
+        g.apply(Event::Pick(cell(30)));
+        assert_eq!(marked(g.view(), Marks::TARGET), [cell(14)]);
+        assert!(g.apply(Event::Pick(cell(14))));
+        assert_eq!(g.view().options, ["draughts:wM", "draughts:wM"]);
+        let paths = [g.option_text(0).unwrap(), g.option_text(1).unwrap()];
+        assert!(paths.contains(&"30x21x14".to_string()) && paths.contains(&"30x23x14".to_string()), "{paths:?}");
+        let right = paths.iter().position(|p| p == "30x23x14").unwrap() as u32;
+        assert!(g.apply(Event::Answer(Some(right))));
+        let v = g.view();
+        assert_eq!((g.label(v.line[0]), v.cells[cell(25) as usize].piece, v.cells[cell(26) as usize].piece), ("30x23x14", Some("draughts:bM"), None));
+        // By its ends alone a capture is played only when one path fits.
+        g.apply(Event::First);
+        assert!(!g.play("30x14") && g.play("30x21x14"));
     }
 
     #[test]

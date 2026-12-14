@@ -378,12 +378,14 @@ dependencies = [
 
 [[package]]
 name = "bragd-boards"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bragd-gamefiles",
  "rules-chess",
+ "rules-draughts",
  "rules-go",
  "rules-shogi",
+ "rules-xiangqi",
 ]
 
 [[package]]
@@ -441,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-gamefiles"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "encoding_rs",
@@ -4035,7 +4037,7 @@ version = "0.1.1"
 
 [[package]]
 name = "rules-draughts"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rules-go"

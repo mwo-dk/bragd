@@ -61,8 +61,10 @@ pub fn glyph(p: Piece) -> char {
     }
 }
 
-/// A move written in Japanese: `▲７六歩`, `△同　銀`, `▲４五角打`, `▲２二角成`.
-fn written(sente: bool, to: usize, same: bool, p: Piece, drop: bool, promote: bool) -> String {
+/// A move written in Japanese, as `parse` labels its nodes: `▲７六歩`, `△同　銀`, `▲４五角打`,
+/// `▲２二角成`. `to` is a cell as `Board` numbers them; `same` writes it as 同 (the last move's
+/// square); `p` is the piece before it moves.
+pub fn written(sente: bool, to: usize, same: bool, p: Piece, drop: bool, promote: bool) -> String {
     const FULL: [char; 9] = ['１', '２', '３', '４', '５', '６', '７', '８', '９'];
     const RANK: [char; 9] = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
     let mark = if sente { '▲' } else { '△' };
