@@ -118,6 +118,11 @@ pub struct Info {
 }
 
 impl Info {
+    /// Where the game's bytes are in the file: `parse` of exactly these gives the game.
+    pub fn range(&self) -> std::ops::Range<u64> {
+        self.offset..self.offset + self.len
+    }
+
     fn new() -> Info {
         Info { width: 19, height: 19, ..Info::default() }
     }
@@ -788,6 +793,16 @@ mod tests {
         let g = parse(b"(;SZ[9];B[zz];W[jj])");
         assert_eq!((g.nodes[1].mv.unwrap().at, g.nodes[2].mv.unwrap().at), (None, None));
         let _ = g.position(2);
+    }
+
+    #[test]
+    fn a_games_bytes_are_its_range() {
+        let text = b"(;PB[A];B[aa])\n(;PB[B];B[bb];W[cc])";
+        let (games, _) = scan(text);
+        let r = games[1].range();
+        let g = parse(&text[r.start as usize..r.end as usize]);
+        assert_eq!((g.info.black.as_str(), g.nodes.len()), ("B", 3));
+        assert_eq!(&text[r.start as usize..r.end as usize], b"(;PB[B];B[bb];W[cc])");
     }
 
     #[test]
