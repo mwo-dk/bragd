@@ -17,6 +17,7 @@ Every Variant of every Game family can be played on the board in Bragd: against 
 | [Backgammon](backgammon.md) | Throwing the dice, moving checker by checker, the bar, bearing off, the doubling cube |
 | [Ur](ur.md) | Throwing four dice, entering, rosettes |
 | [Senet](senet.md) | Throwing the sticks, the special squares, bearing off |
+| [Learn to play](learn.md) | Each Family's tutorial, step by step, every try checked by the rules |
 
 ## Controls every Family shares
 

@@ -1020,6 +1020,18 @@ mod tests {
         }
     }
 
+    /// Every Learn to play step names its goal and the rule it teaches.
+    #[test]
+    fn i18n_every_learn_step_has_its_texts() {
+        let reference = catalogue(REFERENCE);
+        for s in bragd_games::learn::STEPS {
+            for part in ["goal", "why"] {
+                let key = format!("learn.{}.{part}", s.key);
+                assert!(reference.get(&key).and_then(|v| v.as_str()).is_some_and(|t| !t.is_empty()), "no text {key}");
+            }
+        }
+    }
+
     #[test]
     fn i18n_keys_texts_name_cmd_on_macos_and_ctrl_elsewhere() {
         for key in ["feature.keys.a2", "tour.keys.text"] {

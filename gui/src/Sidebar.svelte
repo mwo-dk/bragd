@@ -15,7 +15,7 @@
     snap.sidebar.kind === "families" ? snap.sidebar.families : snap.sidebar.kind === "one" ? [snap.sidebar.family] : [],
   );
   const isCurrent = (/** @type {string} */ family, /** @type {string} */ item) =>
-    page.kind === "item" && page.family === family && page.item === item;
+    page.kind === "item" && page.family === family && (page.item === item || (item === "rules" && page.item === "learn"));
   $effect(() => {
     if (page.kind === "item") open = page.family;
   });

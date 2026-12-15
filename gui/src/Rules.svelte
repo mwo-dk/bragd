@@ -6,8 +6,8 @@
   import Board from "./Board.svelte";
   import BackgammonBoard from "./BackgammonBoard.svelte";
 
-  /** @type {{ family: any }} */
-  let { family } = $props();
+  /** @type {{ family: any, go: (page: any) => void }} */
+  let { family, go } = $props();
   /** @type {{html: string, positions: any[]} | null} */
   let page = $state(null);
 
@@ -50,6 +50,7 @@
 
 <section class="rules">
   <h1 id="rules-title">{family.name}: {t("sidebar.rules")}</h1>
+  <p><button class="primary" onclick={() => go({ kind: "item", family: family.id, item: "learn" })}>{t("learn.open")}</button></p>
   {#if page}
     {#if page.positions.length}
       <h2>{t("rules.positions")}</h2>

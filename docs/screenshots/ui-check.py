@@ -183,6 +183,7 @@ def screens():
     for f in FAMILIES:
         out.append((f"play-{f}", lambda d, f=f: item(d, f, "Play")))
         out.append((f"rules-{f}", lambda d, f=f: item(d, f, "Rules")))
+        out.append((f"learn-{f}", lambda d, f=f: (item(d, f, "Rules"), tab(d, "Learn to play"))))
     for f in ["chess", "xiangqi", "go", "backgammon"]:
         out.append((f"engines-{f}", lambda d, f=f: item(d, f, "Engines")))
     out += [

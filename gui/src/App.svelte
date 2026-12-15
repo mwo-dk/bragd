@@ -8,6 +8,7 @@
   import Settings from "./Settings.svelte";
   import Play from "./Play.svelte";
   import Rules from "./Rules.svelte";
+  import Learn from "./Learn.svelte";
   import Help from "./Help.svelte";
   import WhatsNew from "./WhatsNew.svelte";
   import Wizard from "./Wizard.svelte";
@@ -184,7 +185,11 @@
           <Databases {family} slice={page.slice} onslices={loadSlices} onsnap={apply} />
         {/key}
       {:else if family && page.item === "rules"}
-        <Rules {family} />
+        <Rules {family} {go} />
+      {:else if family && page.item === "learn"}
+        {#key family.id}
+          <Learn {family} />
+        {/key}
       {:else if family && page.item === "analyse"}
         {#key family.id}
           <Play {family} mode="analyse" {go} />

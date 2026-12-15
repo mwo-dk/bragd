@@ -20,6 +20,7 @@ mod analyse;
 mod engine_commands;
 mod engines;
 mod files;
+mod learn;
 mod rules;
 mod tablebases;
 mod ur_tables;
@@ -386,6 +387,20 @@ fn rules_page(family: String) -> Result<rules::Page, String> {
     Ok(rules::page(family))
 }
 
+/// Learn to play: the tutorial steps of a Family's Variants that are on.
+#[tauri::command(async)]
+fn learn_steps(family: String) -> Result<Vec<learn::Lesson>, String> {
+    let family = Family::from_key(&family).ok_or_else(|| format!("no Family {family}"))?;
+    let cfg = Config::load().unwrap_or_else(Config::unreadable);
+    Ok(learn::lessons(family, &cfg, &bragd_core::state::AppState::load()))
+}
+
+/// Learn to play: a try at a step, checked by the Family's rules.
+#[tauri::command]
+fn learn_try(key: String, from: Option<String>, to: Option<String>, drop: Option<String>, wire: Option<String>, part: Vec<String>) -> Result<learn::Answer, GameError> {
+    learn::answer(&key, &bragd_games::learn::Try { from, to, drop, wire, part })
+}
+
 /// `BRAGD_WINDOW_SIZE=WxH`: the window's size, for screenshots at a given width.
 fn window_size() -> Option<(f64, f64)> {
     let v = std::env::var("BRAGD_WINDOW_SIZE").ok()?;
@@ -441,6 +456,8 @@ fn main() {
             game_throw,
             game_step,
             rules_page,
+            learn_steps,
+            learn_try,
             model::model_status,
             model::model_find,
             model::model_models,
