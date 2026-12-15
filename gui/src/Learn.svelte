@@ -19,7 +19,7 @@
   let at = $state(0);
   /** The board shown: the step's, or after a try. @type {any} */
   let st = $state(null);
-  /** @type {{from?: string, drop?: string} | null} */
+  /** A square, a piece dropped from hand, or a Seirawan piece to gate (with its square once chosen). @type {{from?: string, drop?: string, gate?: string} | null} */
   let sel = $state(null);
   /** Backgammon: the checkers moved so far this turn. @type {string[]} */
   let part = $state([]);
@@ -55,10 +55,10 @@
   }
 
   /** Sends a try to Rust and shows its answer. */
-  async function attempt(/** @type {{from?: string|null, to?: string|null, drop?: string|null, wire?: string|null}} */ x) {
+  async function attempt(/** @type {{from?: string|null, to?: string|null, drop?: string|null, gate?: string|null, wire?: string|null}} */ x) {
     if (!step) return;
     try {
-      const a = await api.learnTry(step.key, { from: x.from ?? null, to: x.to ?? null, drop: x.drop ?? null, wire: x.wire ?? null, part });
+      const a = await api.learnTry(step.key, { from: x.from ?? null, to: x.to ?? null, drop: x.drop ?? x.gate ?? null, wire: x.wire ?? null, part });
       const v = a.verdict;
       sel = null;
       choose = [];
@@ -83,6 +83,8 @@
   function cell(/** @type {string} */ square) {
     if (!st || right) return;
     if (sel && sel.from === square && !sel.drop) return void (sel = null);
+    // A Seirawan piece chosen in the tray: the square clicked is the piece it gates behind.
+    if (sel?.gate && !sel.from) return void (sel = { from: square, gate: sel.gate });
     if (sel) return attempt({ ...sel, to: square });
     if (st.board.pieces.some((/** @type {any} */ p) => p.square === square)) return void (sel = { from: square });
     // A placement (go): a move with no start.
@@ -93,6 +95,8 @@
     if (!right) sel = holding(st, sel, h, piece);
   }
 
+  // Moves off the board that a step can ask for (pass); not resigning or doubling.
+  const buttons = $derived(st ? plainMoves(st).filter((/** @type {any} */ m) => m.kind === "plain") : []);
   const homeTarget = $derived(targets.find((x) => x === "home" || x === "off"));
 </script>
 
@@ -119,10 +123,13 @@
       <aside class="panel">
         <p class="count">{t("learn.step_of", { n: at + 1, total: steps.length })}{#if family.variants.length > 1}{" · "}{step.variantName}{/if}</p>
         <p class="goal">{step.goal}</p>
+        {#if st.board.dice.length && family.id !== "backgammon"}
+          <p class="count">{t("play.thrown", { n: st.board.dice.join(" ") })}</p>
+        {/if}
 
-        {#if !right && plainMoves(st).length}
+        {#if !right && buttons.length}
           <div class="actions">
-            {#each plainMoves(st) as m}
+            {#each buttons as m}
               <button onclick={() => attempt({ wire: m.wire })}>{t(m.key)}</button>
             {/each}
           </div>

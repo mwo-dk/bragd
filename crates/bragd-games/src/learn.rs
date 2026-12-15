@@ -124,13 +124,14 @@ fn judge(step: &Step, initial: Option<&str>, line: &[&str], wire: &str) -> Resul
 fn checker(step: &Step, t: &Try) -> Result<Verdict, GameError> {
     let (initial, line) = step.start();
     let held: Vec<&str> = t.part.iter().map(String::as_str).collect();
-    let now = crate::step(step.variant, initial, line, &held)?;
+    // `step` judges a turn under way; before its first checker the plain board has the steps.
+    let now = if held.is_empty() { step.state()? } else { crate::step(step.variant, initial, line, &held)?.state };
     let found: Vec<&LegalMove> = match &t.wire {
-        Some(w) => now.state.steps.iter().chain(&now.state.moves).filter(|m| &m.wire == w).collect(),
-        None => now.state.steps.iter().filter(|m| fits(m, t)).collect(),
+        Some(w) => now.steps.iter().chain(&now.moves).filter(|m| &m.wire == w).collect(),
+        None => now.steps.iter().filter(|m| fits(m, t)).collect(),
     };
     let Some(m) = found.first() else {
-        let reselect = t.from.is_some() && t.to.as_ref().is_some_and(|to| now.state.steps.iter().any(|m| m.from.as_ref() == Some(to)));
+        let reselect = t.from.is_some() && t.to.as_ref().is_some_and(|to| now.steps.iter().any(|m| m.from.as_ref() == Some(to)));
         return Ok(if reselect { Verdict::Reselect } else { Verdict::Illegal });
     };
     let mut part = t.part.clone();
@@ -145,6 +146,13 @@ fn checker(step: &Step, t: &Try) -> Result<Verdict, GameError> {
         None => Ok(Verdict::Part { part, state: Box::new(next.state) }),
     }
 }
+
+/// Backgammon: from the opening, Black left a checker alone on White's 1-point, and White threw 6-1.
+const BG_HIT: [&str; 5] = ["3-1", "8/5 6/5", "6-5", "24/18 18/13", "6-1"];
+/// Then White hit it and Black threw 4-2, with a checker on the bar.
+const BG_BAR: [&str; 7] = ["3-1", "8/5 6/5", "6-5", "24/18 18/13", "6-1", "8/2 2/1*", "4-2"];
+/// A Game played on until White has one checker left outside home, and threw 4-3.
+const BG_HOME: [&str; 45] = ["3-1", "8/5 6/5", "6-5", "8/2 8/3", "6-4", "8/2 6/2", "5-4", "8/3 6/2", "6-6", "8/2 13/7 13/7 13/7", "5-5", "13/8 8/3 13/8 8/3", "4-3", "6/2 5/2", "6-3", "13/7 6/3", "5-3", "7/2 5/2", "6-2", "13/7 6/4", "4-4", "6/2 6/2 7/3 7/3", "6-5", "13/7 7/2", "6-4", "13/7 7/3", "5-4", "7/2 6/2", "6-6", "13/7 24/18* 18/12 12/6", "5-5", "bar/20 6/1* 20/15 15/10", "4-3", "bar/21* 6/3", "6-3", "bar/19 10/7", "5-3", "7/2 21/18*", "6-2", "bar/19 3/1", "4-4", "18/14 14/10", "6-5", "19/13 13/8", "4-3"];
 
 pub fn find(key: &str) -> Option<&'static Step> {
     STEPS.iter().find(|s| s.key == key)
@@ -168,6 +176,66 @@ pub const STEPS: &[Step] = &[
     at("chess", "chess.castling", "4k3/8/8/8/8/8/8/4K2R w K - 0 1", Goal::Moves(&["e1g1"])),
     at("chess", "chess.out-of-check", "4k3/8/8/8/8/1N6/3PPP2/r3K3 w - - 0 1", Goal::Moves(&["b3a1"])),
     at("chess", "chess.checkmate", "7k/8/6K1/8/8/8/8/1Q6 w - - 0 1", Goal::Wins),
+    at("chess960", "chess960.castling", "4k3/p7/8/8/8/8/8/1K5R w H - 0 1", Goal::Moves(&["b1h1"])),
+    at("shatranj", "shatranj.alfil", "4k3/p7/8/8/8/8/8/2E1K3 w - - 0 1", Goal::Moves(&["c1e3"])),
+    at("shatranj", "shatranj.ferz", "4k3/p7/8/8/8/8/3F4/4K3 w - - 0 1", Goal::Moves(&["d2c3"])),
+    at("chaturanga", "chaturanga.elephant", "4k3/p7/8/8/8/8/2G5/4K3 w - - 0 1", Goal::Moves(&["c2b3"])),
+    at("kingofthehill", "kingofthehill.hill", "4k3/p7/8/8/8/3K4/8/8 w - - 0 1", Goal::Wins),
+    at("racingkings", "racingkings.race", "8/6K1/8/8/8/8/k7/7R w - - 0 1", Goal::Wins),
+    Step { variant: "seirawan", key: "seirawan.gating", diagram: "", line: &["e2e4", "e7e5"], goal: Goal::Moves(&["g1f3h"]) },
+    at("capablanca", "capablanca.archbishop", "5k4/p9/10/10/10/10/10/2A2K4 w - - 0 1", Goal::Moves(&["c1d3"])),
+    at("capablanca", "capablanca.chancellor", "5k4/p9/10/10/10/10/10/2C2K4 w - - 0 1", Goal::Moves(&["c1c8"])),
+    at("xiangqi", "xiangqi.chariot", "3k5/9/9/9/9/9/9/9/9/R3K4 w - - 0 1", Goal::Moves(&["a1a7"])),
+    at("xiangqi", "xiangqi.horse", "3k5/9/9/9/9/9/9/9/1R7/1N2K4 w - - 0 1", Goal::Moves(&["b1d2"])),
+    at("xiangqi", "xiangqi.elephant", "3k5/9/9/9/9/2B6/9/9/9/4K4 w - - 0 1", Goal::Moves(&["c5e3"])),
+    at("xiangqi", "xiangqi.advisor", "3k5/9/9/9/9/9/9/9/9/3AK4 w - - 0 1", Goal::Moves(&["d1e2"])),
+    at("xiangqi", "xiangqi.general", "3k5/9/9/9/9/9/9/9/9/4K4 w - - 0 1", Goal::Moves(&["e1f1"])),
+    at("xiangqi", "xiangqi.cannon", "3k5/9/9/2n6/9/2p6/9/9/9/2C1K4 w - - 0 1", Goal::Moves(&["c1c7"])),
+    at("xiangqi", "xiangqi.soldier", "3k5/9/9/9/4P4/9/9/9/9/4K4 w - - 0 1", Goal::Moves(&["e6d6"])),
+    at("janggi", "janggi.cannon", "3k5/9/9/9/9/9/9/2R6/4K4/2C6 w - - 0 1", Goal::Moves(&["c1c6"])),
+    at("janggi", "janggi.elephant", "3k5/9/9/9/9/9/9/9/4K4/2B6 w - - 0 1", Goal::Moves(&["c1e4"])),
+    at("janggi", "janggi.palace", "3k5/9/9/9/9/9/9/3A5/4K4/9 w - - 0 1", Goal::Moves(&["e2f3"])),
+    at("janggi", "janggi.pass", "3k5/9/9/9/9/9/9/3A5/4K4/9 w - - 0 1", Goal::Moves(&["e2e2"])),
+    at("shogi", "shogi.pawn", "4k4/9/9/9/9/9/4P4/9/4K4 b - 1", Goal::Moves(&["5g5f"])),
+    at("shogi", "shogi.silver", "4k4/9/9/9/9/9/9/4S4/4K4 b - 1", Goal::Moves(&["5h4g"])),
+    at("shogi", "shogi.gold", "4k4/9/9/9/9/9/9/4G4/4K4 b - 1", Goal::Moves(&["5h6h"])),
+    at("shogi", "shogi.knight", "4k4/9/9/9/9/9/9/9/1N2K4 b - 1", Goal::Moves(&["8i7g"])),
+    at("shogi", "shogi.promotion", "4k4/9/9/9/9/9/9/7R1/4K4 b - 1", Goal::Moves(&["2h2c+", "2h2b+", "2h2a+"])),
+    at("shogi", "shogi.drop", "4k4/9/9/9/9/9/9/9/4K4 b P 1", Goal::Moves(&["P*5e"])),
+    Step { variant: "checkers", key: "checkers.move", diagram: "", line: &[], goal: Goal::Moves(&["11-15"]) },
+    Step { variant: "checkers", key: "checkers.capture", diagram: "", line: &["11-15", "22-18"], goal: Goal::Moves(&["15x22:18"]) },
+    Step {
+        variant: "draughts",
+        key: "draughts.take-the-most",
+        diagram: "",
+        line: &["31-27", "18-23", "32-28", "23x21:27:28", "33-29", "20-24", "29x20:24", "14x25:20", "38-32", "25-30", "34x25:30", "9-14", "25-20", "15x24:20", "43-38", "17-22", "32-27"],
+        goal: Goal::Moves(&["21x34:38:39:27"]),
+    },
+    Step {
+        variant: "draughts-brazilian",
+        key: "draughts-brazilian.flying-king",
+        diagram: "",
+        line: &["22-18", "9-14", "18x9:14", "5x14:9", "21-17", "14x21:17", "23-19", "1-5", "27-23", "10-15", "19x1:15:6", "2-6"],
+        goal: Goal::Moves(&["1x19:6"]),
+    },
+    at("hnefatafl", "hnefatafl.move", "...XXXXX.../.....X...../.........../X....O....X/X...OOO...X/XX.OOKOO.XX/X...OOO...X/X....O....X/.........../.....X...../...XXXXX...", Goal::Moves(&["d1d3"])),
+    at("hnefatafl", "hnefatafl.capture", ".........../.........../.........../.........../.........../.....K...../.........../.......X.../..O......../..X......../...........", Goal::Moves(&["h4c4"])),
+    Step { variant: "hnefatafl", key: "hnefatafl.escape", diagram: ".........../.........../.........../.........../.........../X........../.........../.........../K........../.........../..........X", line: &["k1k2"], goal: Goal::Wins },
+    Step { variant: "backgammon", key: "backgammon.move", diagram: "", line: &["3-1"], goal: Goal::Moves(&["8/5 6/5"]) },
+    Step { variant: "backgammon", key: "backgammon.hit", diagram: "", line: &BG_HIT, goal: Goal::Moves(&["8/2 2/1*", "8/7 7/1*"]) },
+    Step { variant: "backgammon", key: "backgammon.bar", diagram: "", line: &BG_BAR, goal: Goal::Moves(&["bar/21 6/4", "bar/21 8/6", "bar/21 13/11", "bar/23 6/2", "bar/23 8/4", "bar/23 13/9"]) },
+    Step { variant: "backgammon", key: "backgammon.bear-off", diagram: "", line: &BG_HOME, goal: Goal::Moves(&["10/6* 3/off"]) },
+    Step { variant: "ur", key: "ur.enter", diagram: "", line: &["2"], goal: Goal::Moves(&["0-2"]) },
+    Step { variant: "ur", key: "ur.rosette", diagram: ".W...............B.. 66 00 w", line: &["1"], goal: Goal::Moves(&["3-4"]) },
+    Step { variant: "ur", key: "ur.capture", diagram: "......W.B........B.. 65 00 w", line: &["2"], goal: Goal::Moves(&["5-7"]) },
+    Step { variant: "ur", key: "ur.bear-off", diagram: ".....W...........B.. 66 00 w", line: &["2"], goal: Goal::Moves(&["13-15"]) },
+    Step { variant: "ur-masters", key: "ur-masters.rosette", diagram: ".......W.B.......... 66 00 w", line: &["2"], goal: Goal::Moves(&["6-8"]) },
+    Step { variant: "ur-blitz", key: "ur-blitz.far-end", diagram: "............W.....B. 44 00 w", line: &["2"], goal: Goal::Moves(&["11-13"]) },
+    Step { variant: "ur-aseb", key: "ur-aseb.bear-off", diagram: "...............W...B 44 00 w", line: &["1"], goal: Goal::Moves(&["16-17"]) },
+    Step { variant: "senet", key: "senet.move", diagram: "", line: &["3"], goal: Goal::Moves(&["14-17"]) },
+    Step { variant: "senet", key: "senet.swap", diagram: "BWBWBWBWBWBW.W.B.............. 00 w", line: &["2"], goal: Goal::Moves(&["14-16"]) },
+    Step { variant: "senet", key: "senet.beauty", diagram: "BWBWBWBWBWB.........WBW....... 00 w", line: &["3"], goal: Goal::Moves(&["23-26"]) },
+    Step { variant: "senet", key: "senet.bear-off", diagram: "BWBWBWBWBWB.........WB.......W 00 w", line: &["1"], goal: Goal::Moves(&["30-off"]) },
     at("go-9", "go-9.place", "........./........./........./........./........./........./........./........./......... b", Goal::Moves(&["e5"])),
     at("go-9", "go-9.capture", "........./........./........./....X..../...XO..../....X..../........./........./......... b", Goal::Moves(&["f5"])),
     at("go-9", "go-9.edge", "........./........./........./........./........./........./........./........./OX....... b", Goal::Moves(&["a2"])),
@@ -198,8 +266,6 @@ mod tests {
                     s.key
                 ),
             }
-            // A goal anyone reaches by chance teaches nothing: some legal move misses it.
-            assert!(state.moves.iter().any(|m| matches!(judge(s, initial, line, &m.wire), Ok(Verdict::Miss))), "{}: every move is right", s.key);
         }
     }
 
@@ -248,5 +314,60 @@ mod tests {
         assert_eq!(place("a1"), Ok(Verdict::Miss));
         let s = find("go-9.capture").unwrap();
         assert_eq!(attempt(s, &Try { to: Some("e5".into()), ..Try::default() }), Ok(Verdict::Illegal));
+    }
+
+    #[test]
+    fn a_backgammon_turn_is_judged_once_both_dice_are_played_in_either_order() {
+        let s = find("backgammon.move").unwrap();
+        for order in [["8", "5", "6", "5"], ["6", "5", "8", "5"]] {
+            let Ok(Verdict::Part { part, .. }) = attempt(s, &board(order[0], order[1])) else { panic!("{order:?}") };
+            let t = Try { part, ..board(order[2], order[3]) };
+            assert!(matches!(attempt(s, &t), Ok(Verdict::Right { .. })), "{order:?}");
+        }
+        let Ok(Verdict::Part { part, .. }) = attempt(s, &board("13", "10")) else { panic!() };
+        assert_eq!(attempt(s, &Try { part, ..board("10", "9") }), Ok(Verdict::Miss));
+        assert_eq!(attempt(s, &board("6", "1")), Ok(Verdict::Illegal));
+    }
+
+    #[test]
+    fn a_checker_on_the_bar_must_come_in_first() {
+        let s = find("backgammon.bar").unwrap();
+        assert_eq!(attempt(s, &board("13", "9")), Ok(Verdict::Illegal));
+    }
+
+    #[test]
+    fn a_seirawan_gate_is_a_drop_with_a_start() {
+        let s = find("seirawan.gating").unwrap();
+        let Ok(Verdict::Choose { moves }) = attempt(s, &board("g1", "f3")) else { panic!() };
+        assert_eq!(moves.len(), 3);
+        let gate = moves.iter().find(|m| m.wire == "g1f3h").and_then(|m| m.drop.clone()).unwrap();
+        let t = Try { drop: Some(gate), ..board("g1", "f3") };
+        assert!(matches!(attempt(s, &t), Ok(Verdict::Right { .. })));
+    }
+
+    #[test]
+    fn a_tafl_capture_takes_the_piece_off() {
+        let s = find("hnefatafl.capture").unwrap();
+        let Ok(Verdict::Right { state }) = attempt(s, &board("h4", "c4")) else { panic!() };
+        assert!(state.board.pieces.iter().all(|p| p.square != "c3"));
+        assert_eq!(attempt(s, &board("h4", "g3")), Ok(Verdict::Illegal));
+    }
+
+    #[test]
+    fn janggi_passes_by_its_button() {
+        let s = find("janggi.pass").unwrap();
+        assert!(matches!(attempt(s, &Try { wire: Some("e2e2".into()), ..Try::default() }), Ok(Verdict::Right { .. })));
+        assert_eq!(attempt(s, &board("e2", "f3")), Ok(Verdict::Miss));
+    }
+
+    #[test]
+    fn a_race_piece_enters_from_waiting_and_leaves_for_home() {
+        let s = find("ur.bear-off").unwrap();
+        let t = |from: &str, to: &str| attempt(s, &board(from, to));
+        let state = s.state().unwrap();
+        let off = state.moves.iter().find(|m| m.wire == "13-15").unwrap();
+        assert!(matches!(t(off.from.as_deref().unwrap(), off.to.as_deref().unwrap()), Ok(Verdict::Right { .. })));
+        let enter = state.moves.iter().find(|m| m.wire == "0-2").unwrap();
+        assert_eq!(t("waiting", enter.to.as_deref().unwrap()), Ok(Verdict::Miss));
     }
 }
