@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Ariketak",
  "learn.puzzle": "{title}: aurkitu jokaldia.",
  "learn.puzzle_miss": "Jokaldi hori legala da, baina ez da zuzena. Begiratu berriro.",
- "learn.puzzle_of": "{n}. ariketa, guztira {total}"
+ "learn.puzzle_of": "{n}. ariketa, guztira {total}",
+ "feature.learn.title": "Ikasi jolasten",
+ "feature.learn.what": "Joko familia bakoitzerako tutoretza, taulan urrats laburretan. Saiakera bakoitza arauek egiaztatzen dute, eta gero irakasteko posizioetako ariketak.",
+ "feature.learn.q1": "Non aurkitzen dut?",
+ "feature.learn.a1": "Arauak → Ikasi jolasten, edozein familiatan. Jokatu-k ere eskaintzen du jokatu ez duzun familia baterako, eta instalazio-morroiak aukeratutako jokoetarako.",
+ "feature.learn.q2": "Esaten al du zergatik den okerra jokaldi bat?",
+ "feature.learn.a2": "Bai. Arauek ukatzen duten jokaldi batek urratsak irakasten duen araua erakusten du. Legezko jokaldi batek helburua galtzen badu, helburua berriro izendatzen du.",
+ "feature.learn.q3": "Nire aurrerapena nonbaitera bidaltzen al da?",
+ "feature.learn.a3": "Ez. Iristen duzun urrats bakoitza makina honetan bakarrik zenbatzen da, zerrendan markatzeko.",
+ "feature.learn.tip": "Joko berrian? Arauak → Ikasi jolasten urratsez urrats irakasten dizu.",
+ "tour.learn.title": "Ikasi jolasten",
+ "tour.learn.text": "Familia bakoitzaren Arauak orrialdeak Ikasi jolasten dauka: urrats laburrak taulan, saiakera bakoitza arauek egiaztatzen dute, gaizki dagoen saiakera zergatik gaizki dagoen esanez, eta gero ariketak.",
+ "learn.offer": "{family} berria? Ikasi jolasten arauak urratsez urrats irakasten ditu.",
+ "wizard.learn": "Joko hauetako batean berria? Aukeratu, eta Ikasi jolasten irekiko da hari, konfigurazioa amaitzean.",
+ "wizard.learn_family": "Ikasi {family}"
 }

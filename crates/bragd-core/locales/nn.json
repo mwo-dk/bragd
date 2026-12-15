@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Oppgåver",
  "learn.puzzle": "{title}: finn trekket.",
  "learn.puzzle_miss": "Trekket er lovleg, men det er ikkje det rette. Sjå etter ein gong til.",
- "learn.puzzle_of": "Oppgåve {n} av {total}"
+ "learn.puzzle_of": "Oppgåve {n} av {total}",
+ "feature.learn.title": "Lær å spele",
+ "feature.learn.what": "Ei opplæring for kvar spelfamilie i korte steg på brettet. Kvart forsøk blir sjekka av reglane, og deretter kjem oppgåver frå lærestillingane.",
+ "feature.learn.q1": "Kor finn eg ho?",
+ "feature.learn.a1": "Reglar → Lær å spele, i kvar familie. Spel tilbyr ho òg for ein familie du ikkje har spelt enno, og installasjonsvegvisaren tilbyr ho for spela du vel.",
+ "feature.learn.q2": "Seier ho kvifor eit trekk er feil?",
+ "feature.learn.a2": "Ja. Eit trekk reglane avviser, viser regelen steget lærer. Eit lovleg trekk som bommar, nemner målet på nytt.",
+ "feature.learn.q3": "Blir framgangen min sendt nokon stad?",
+ "feature.learn.a3": "Nei. Kvart steg du når, blir berre talt på denne maskina, for å hakast av i lista.",
+ "feature.learn.tip": "Ny i eit spel? Reglar → Lær å spele lærer deg det steg for steg.",
+ "tour.learn.title": "Lær å spele",
+ "tour.learn.text": "Reglar-sida for kvar familie har Lær å spele: korte steg på brettet. Kvart forsøk blir sjekka av reglane, med grunnen til at eit feil forsøk er feil, og deretter kjem oppgåver.",
+ "learn.offer": "Ny i {family}? Lær å spele forklarar reglane steg for steg.",
+ "wizard.learn": "Ny i eitt av desse spela? Vel det, så blir Lær å spele opna for det når oppsettet er ferdig.",
+ "wizard.learn_family": "Lær {family}"
 }

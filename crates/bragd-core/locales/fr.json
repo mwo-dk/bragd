@@ -2279,5 +2279,19 @@
  "learn.puzzles": "Problèmes",
  "learn.puzzle": "{title} : trouve le coup.",
  "learn.puzzle_miss": "Ce coup est légal, mais ce n’est pas le bon. Regarde encore.",
- "learn.puzzle_of": "Problème {n} sur {total}"
+ "learn.puzzle_of": "Problème {n} sur {total}",
+ "feature.learn.title": "Apprendre à jouer",
+ "feature.learn.what": "Un tutoriel pour chaque famille de jeux, en étapes courtes sur le plateau ; chaque essai est vérifié par les règles, puis viennent des problèmes tirés des positions pédagogiques.",
+ "feature.learn.q1": "Où le trouve-t-on ?",
+ "feature.learn.a1": "Règles → Apprendre à jouer, dans n’importe quelle famille. Jouer le propose aussi pour une famille que vous n’avez pas encore jouée, et l’assistant d’installation le propose pour les jeux que vous choisissez.",
+ "feature.learn.q2": "Dit-il pourquoi un coup est mauvais ?",
+ "feature.learn.a2": "Oui. Un coup que les règles refusent montre la règle qu’enseigne l’étape. Un coup légal qui manque le but redit le but.",
+ "feature.learn.q3": "Ma progression est-elle envoyée quelque part ?",
+ "feature.learn.a3": "Non. Chaque étape atteinte n’est comptée que sur cet ordinateur, pour la cocher dans la liste.",
+ "feature.learn.tip": "Nouveau dans un jeu ? Règles → Apprendre à jouer vous l’explique pas à pas.",
+ "tour.learn.title": "Apprendre à jouer",
+ "tour.learn.text": "La page Règles de chaque famille contient Apprendre à jouer : des étapes courtes sur le plateau, chaque essai vérifié par les règles avec la raison pour laquelle un mauvais coup est mauvais, puis des problèmes.",
+ "learn.offer": "Nouveau en {family} ? Apprendre à jouer explique les règles pas à pas.",
+ "wizard.learn": "Nouveau dans l’un de ces jeux ? Choisissez-le, et Apprendre à jouer s’ouvrira pour lui une fois la configuration terminée.",
+ "wizard.learn_family": "Apprendre {family}"
 }

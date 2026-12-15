@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Puzzels",
  "learn.puzzle": "{title}: vind de zet.",
  "learn.puzzle_miss": "Die zet is legaal, maar het is niet de juiste. Kijk nog eens.",
- "learn.puzzle_of": "Puzzel {n} van {total}"
+ "learn.puzzle_of": "Puzzel {n} van {total}",
+ "feature.learn.title": "Leer spelen",
+ "feature.learn.what": "Een tutorial voor elke spelfamilie in korte stappen op het bord. Elke poging wordt door de regels gecontroleerd, daarna volgen puzzels uit de leerstellingen.",
+ "feature.learn.q1": "Waar vind ik het?",
+ "feature.learn.a1": "Regels → Leer spelen, in elke familie. Spelen biedt het ook aan voor een familie die je nog niet hebt gespeeld, en de installatiewizard biedt het aan voor de spellen die je kiest.",
+ "feature.learn.q2": "Zegt het waarom een zet fout is?",
+ "feature.learn.a2": "Ja. Een zet die de regels weigeren, toont de regel die de stap leert. Een legale zet die misgaat, noemt het doel weer.",
+ "feature.learn.q3": "Wordt mijn voortgang ergens naartoe gestuurd?",
+ "feature.learn.a3": "Nee. Elke stap die je bereikt, wordt alleen op deze computer geteld, om hem in de lijst af te vinken.",
+ "feature.learn.tip": "Nieuw in een spel? Regels → Leer spelen legt het stap voor stap uit.",
+ "tour.learn.title": "Leer spelen",
+ "tour.learn.text": "De pagina Regels van elke familie heeft Leer spelen: korte stappen op het bord. Elke poging wordt door de regels gecontroleerd, met de reden waarom een foute zet fout is, daarna puzzels.",
+ "learn.offer": "Nieuw in {family}? Leer spelen legt de regels stap voor stap uit.",
+ "wizard.learn": "Nieuw in een van deze spellen? Kies het, dan opent Leer spelen daarvoor zodra de installatie klaar is.",
+ "wizard.learn_family": "Leer {family}"
 }

@@ -2253,5 +2253,19 @@
  "learn.puzzles": "棋題",
  "learn.puzzle": "{title}：找出這步棋。",
  "learn.puzzle_miss": "這步合法，但不是正解。再想想。",
- "learn.puzzle_of": "第 {n} 題，共 {total} 題"
+ "learn.puzzle_of": "第 {n} 題，共 {total} 題",
+ "feature.learn.title": "學習下棋",
+ "feature.learn.what": "為每個遊戲系列提供棋盤上的短步驟教學。每一步嘗試都由規則檢查，之後是教學局面中的練習題。",
+ "feature.learn.q1": "在哪裡找到它？",
+ "feature.learn.a1": "規則 → 學習下棋，任何系列都有。下棋也會為你還沒玩過的系列提供它，安裝精靈則會為你選擇的遊戲提供它。",
+ "feature.learn.q2": "它會說明走法為什麼錯嗎？",
+ "feature.learn.a2": "會。規則拒絕的走法會顯示該步驟所教的規則。合法但沒有達到目標的走法，會再次說明目標。",
+ "feature.learn.q3": "我的進度會被傳送到別處嗎？",
+ "feature.learn.a3": "不會。你完成的每一步只在這台電腦上計算，用於在列表中打勾。",
+ "feature.learn.tip": "初次接觸某個遊戲？規則 → 學習下棋會一步步教你。",
+ "tour.learn.title": "學習下棋",
+ "tour.learn.text": "每個系列的規則頁面都有學習下棋：棋盤上的短步驟。每次嘗試都由規則檢查，並說明錯誤走法為什麼錯誤，之後是練習題。",
+ "learn.offer": "初次接觸{family}？學習下棋會一步步講解規則。",
+ "wizard.learn": "初次接觸其中某個遊戲？選擇它，設定完成後，學習下棋會為它開啟。",
+ "wizard.learn_family": "學習{family}"
 }

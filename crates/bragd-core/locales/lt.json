@@ -2279,5 +2279,19 @@
  "learn.puzzles": "Uždaviniai",
  "learn.puzzle": "{title}: surask ėjimą.",
  "learn.puzzle_miss": "Toks ėjimas leistinas, bet tai ne tas. Pažiūrėk dar kartą.",
- "learn.puzzle_of": "{n} uždavinys iš {total}"
+ "learn.puzzle_of": "{n} uždavinys iš {total}",
+ "feature.learn.title": "Išmok žaisti",
+ "feature.learn.what": "Mokymas kiekvienai žaidimų šeimai trumpais žingsniais lentoje. Kiekvieną bandymą tikrina taisyklės, o vėliau pateikiami uždaviniai iš mokomųjų pozicijų.",
+ "feature.learn.q1": "Kur tai rasti?",
+ "feature.learn.a1": "Taisyklės → Išmok žaisti, bet kurioje šeimoje. Žaisti tai siūlo ir šeimai, kurios dar nežaidėte, o diegimo vedlys – pasirinktiems žaidimams.",
+ "feature.learn.q2": "Ar sakoma, kodėl ėjimas blogas?",
+ "feature.learn.a2": "Taip. Ėjimas, kurį atmeta taisyklės, parodo taisyklę, kurios moko žingsnis. Teisėtas ėjimas, kuris nepataiko į tikslą, vėl įvardija tikslą.",
+ "feature.learn.q3": "Ar mano pažanga kur nors siunčiama?",
+ "feature.learn.a3": "Ne. Kiekvienas pasiektas žingsnis skaičiuojamas tik šiame kompiuteryje, kad sąraše būtų pažymėtas.",
+ "feature.learn.tip": "Naujas žaidime? Taisyklės → Išmok žaisti jį išmokys žingsnis po žingsnio.",
+ "tour.learn.title": "Išmok žaisti",
+ "tour.learn.text": "Kiekvienos šeimos Taisyklių puslapyje yra Išmok žaisti: trumpi žingsniai lentoje. Kiekvieną bandymą tikrina taisyklės su priežastimi, kodėl klaidingas bandymas yra klaidingas. Tada pateikiami uždaviniai.",
+ "learn.offer": "Naujas šeimoje {family}? Išmok žaisti žingsnis po žingsnio paaiškina taisykles.",
+ "wizard.learn": "Naujas viename iš šių žaidimų? Pasirinkite jį, ir Išmok žaisti jam atsidarys, kai sąranka bus baigta.",
+ "wizard.learn_family": "Išmok {family}"
 }

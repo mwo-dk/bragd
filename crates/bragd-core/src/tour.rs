@@ -52,6 +52,7 @@ pub const CARDS: &[Card] = &[
     card("1.0.0", "ur_solved"),
     card("1.0.0", "calls"),
     card("1.0.0", "keys"),
+    card("1.0.0", "learn"),
 ];
 
 /// Whether the card shows to the user of `cfg`: its feature shows to them (`features::shown`).

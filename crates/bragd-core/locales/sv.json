@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Problem",
  "learn.puzzle": "{title}: hitta draget.",
  "learn.puzzle_miss": "Det draget är lagligt, men det är inte rätt. Titta igen.",
- "learn.puzzle_of": "Problem {n} av {total}"
+ "learn.puzzle_of": "Problem {n} av {total}",
+ "feature.learn.title": "Lär dig spela",
+ "feature.learn.what": "En genomgång för varje spelfamilj i korta steg på brädet. Varje försök kontrolleras av reglerna, och sedan kommer uppgifter från läroställningar.",
+ "feature.learn.q1": "Var hittar jag den?",
+ "feature.learn.a1": "Regler → Lär dig spela, i varje familj. Spela erbjuder den också för en familj du inte har spelat än, och installationsguiden erbjuder den för de spel du väljer.",
+ "feature.learn.q2": "Säger den varför ett drag är fel?",
+ "feature.learn.a2": "Ja. Ett drag som reglerna avvisar visar regeln som steget lär ut. Ett lagligt drag som missar målet nämner målet igen.",
+ "feature.learn.q3": "Skickas mina framsteg någonstans?",
+ "feature.learn.a3": "Nej. Varje steg du når räknas bara på den här datorn, för att bockas av i listan.",
+ "feature.learn.tip": "Nybörjare i ett spel? Regler → Lär dig spela lär ut det steg för steg.",
+ "tour.learn.title": "Lär dig spela",
+ "tour.learn.text": "Varje familjs Regler-sida har Lär dig spela: korta steg på brädet. Varje försök kontrolleras av reglerna, med skälet till varför ett fel försök är fel, och sedan kommer uppgifter.",
+ "learn.offer": "Nybörjare i {family}? Lär dig spela förklarar reglerna steg för steg.",
+ "wizard.learn": "Nybörjare i något av dessa spel? Välj det, så öppnas Lär dig spela för det när installationen är klar.",
+ "wizard.learn_family": "Lär dig {family}"
 }

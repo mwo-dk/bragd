@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Aufgaben",
  "learn.puzzle": "{title}: Finde den Zug.",
  "learn.puzzle_miss": "Dieser Zug ist legal, aber nicht der richtige. Schau noch einmal genau hin.",
- "learn.puzzle_of": "Aufgabe {n} von {total}"
+ "learn.puzzle_of": "Aufgabe {n} von {total}",
+ "feature.learn.title": "Spielen lernen",
+ "feature.learn.what": "Eine Anleitung für jede Spielfamilie in kurzen Schritten auf dem Brett. Jeder Versuch wird von den Regeln geprüft, danach folgen Aufgaben aus den Lehrstellungen.",
+ "feature.learn.q1": "Wo finde ich sie?",
+ "feature.learn.a1": "Regeln → Spielen lernen, in jeder Familie. Spielen bietet sie auch für eine Familie an, die Sie noch nicht gespielt haben, und der Installationsassistent bietet sie für die Spiele an, die Sie wählen.",
+ "feature.learn.q2": "Sagt sie, warum ein Zug falsch ist?",
+ "feature.learn.a2": "Ja. Ein Zug, den die Regeln ablehnen, zeigt die Regel, die der Schritt lehrt. Ein legaler Zug, der das Ziel verfehlt, nennt das Ziel erneut.",
+ "feature.learn.q3": "Wird mein Fortschritt irgendwohin gesendet?",
+ "feature.learn.a3": "Nein. Jeder erreichte Schritt wird nur auf diesem Rechner gezählt, damit er in der Liste abgehakt werden kann.",
+ "feature.learn.tip": "Neu bei einem Spiel? Regeln → Spielen lernen erklärt es Schritt für Schritt.",
+ "tour.learn.title": "Spielen lernen",
+ "tour.learn.text": "Die Regeln-Seite jeder Familie hat Spielen lernen: kurze Schritte auf dem Brett, jeder Versuch wird von den Regeln geprüft, mit dem Grund, warum ein falscher Versuch falsch ist, danach Aufgaben.",
+ "learn.offer": "Neu bei {family}? Spielen lernen erklärt die Regeln Schritt für Schritt.",
+ "wizard.learn": "Neu bei einem dieser Spiele? Wählen Sie es, dann öffnet sich Spielen lernen dafür, wenn die Einrichtung fertig ist.",
+ "wizard.learn_family": "{family} lernen"
 }

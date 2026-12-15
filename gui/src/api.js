@@ -49,6 +49,8 @@ export const learnSteps = (/** @type {string} */ family) => invoke("learn_steps"
 /** Learn to play: a try at step `key`, judged by Rust. @returns {Promise<{verdict: any, text: string}>} */
 export const learnTry = (/** @type {string} */ key, /** @type {{from: string|null, to: string|null, drop: string|null, wire: string|null, part: string[]}} */ x) =>
   invoke("learn_try", { key, ...x });
+/** Whether Play offers Learn to play for `family`: none of its Games played, no step reached. @returns {Promise<boolean>} */
+export const learnOffer = (/** @type {string} */ family) => invoke("learn_offer", { family });
 /** @returns {Promise<any[]>} */
 export const featureList = (/** @type {string} */ query) => invoke("feature_list", { query });
 /** Back (bragd_core::history): report a move from one place to another; true when Back has somewhere to go. */

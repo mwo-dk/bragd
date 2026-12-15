@@ -2279,5 +2279,19 @@
  "learn.puzzles": "Problemi",
  "learn.puzzle": "{title}: trova la mossa.",
  "learn.puzzle_miss": "Questa mossa è legale, ma non è quella giusta. Guarda di nuovo.",
- "learn.puzzle_of": "Problema {n} di {total}"
+ "learn.puzzle_of": "Problema {n} di {total}",
+ "feature.learn.title": "Impara a giocare",
+ "feature.learn.what": "Un tutorial per ogni famiglia di giochi, in passi brevi sulla scacchiera: ogni tentativo è verificato dalle regole, poi arrivano problemi dalle posizioni didattiche.",
+ "feature.learn.q1": "Dove lo trovo?",
+ "feature.learn.a1": "Regole → Impara a giocare, in qualsiasi famiglia. Gioca lo offre anche per una famiglia che non hai ancora giocato, e la procedura di installazione lo offre per i giochi che scegli.",
+ "feature.learn.q2": "Dice perché una mossa è sbagliata?",
+ "feature.learn.a2": "Sì. Una mossa che le regole rifiutano mostra la regola che il passo insegna. Una mossa legale che manca lo scopo ripete lo scopo.",
+ "feature.learn.q3": "Il mio progresso viene inviato da qualche parte?",
+ "feature.learn.a3": "No. Ogni passo raggiunto viene contato solo su questo computer, per spuntarlo nella lista.",
+ "feature.learn.tip": "Nuovo in un gioco? Regole → Impara a giocare te lo insegna passo passo.",
+ "tour.learn.title": "Impara a giocare",
+ "tour.learn.text": "La pagina Regole di ogni famiglia ha Impara a giocare: passi brevi sulla scacchiera, ogni tentativo verificato dalle regole con il motivo per cui uno sbagliato è sbagliato, poi problemi.",
+ "learn.offer": "Nuovo in {family}? Impara a giocare spiega le regole passo passo.",
+ "wizard.learn": "Nuovo in uno di questi giochi? Scegline uno, e Impara a giocare si apre per quello quando la configurazione è finita.",
+ "wizard.learn_family": "Impara {family}"
 }

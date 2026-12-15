@@ -2279,5 +2279,19 @@
  "learn.puzzles": "Úlohy",
  "learn.puzzle": "{title}: najdi tah.",
  "learn.puzzle_miss": "Ten tah je legální, ale není to ten správný. Zkus to znovu.",
- "learn.puzzle_of": "Úloha {n} z {total}"
+ "learn.puzzle_of": "Úloha {n} z {total}",
+ "feature.learn.title": "Naučte se hrát",
+ "feature.learn.what": "Výuka pro každou herní rodinu v krátkých krocích na desce. Každý pokus kontrolují pravidla, poté následují úlohy z výukových pozic.",
+ "feature.learn.q1": "Kde to najdu?",
+ "feature.learn.a1": "Pravidla → Naučte se hrát, v libovolné rodině. Hra to nabízí i pro rodinu, kterou jste ještě nehráli, a instalační průvodce to nabídne pro hry, které vyberete.",
+ "feature.learn.q2": "Řekne, proč je tah špatný?",
+ "feature.learn.a2": "Ano. Tah, který pravidla odmítnou, ukáže pravidlo, které krok učí. Legální tah, který minul, znovu pojmenuje cíl.",
+ "feature.learn.q3": "Posílá se můj postup někam?",
+ "feature.learn.a3": "Ne. Každý krok, kterého dosáhnete, se počítá jen na tomto počítači, aby byl zaškrtnut v seznamu.",
+ "feature.learn.tip": "Nová hra? Pravidla → Naučte se hrát ji vysvětlí krok za krokem.",
+ "tour.learn.title": "Naučte se hrát",
+ "tour.learn.text": "Stránka Pravidla každé rodiny má Naučte se hrát: krátké kroky na desce, každý pokus kontrolují pravidla s vysvětlením, proč je špatný pokus špatný, a pak úlohy.",
+ "learn.offer": "Nový v {family}? Naučte se hrát vysvětlí pravidla krok za krokem.",
+ "wizard.learn": "Nově s jednou z těchto her? Vyberte ji a Naučte se hrát se pro ni otevře, až bude nastavení hotové.",
+ "wizard.learn_family": "Naučit se {family}"
 }
