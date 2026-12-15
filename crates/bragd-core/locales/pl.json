@@ -2292,5 +2292,19 @@
  "learn.puzzles": "Zadania",
  "learn.puzzle": "{title}: znajdź ruch.",
  "learn.puzzle_miss": "Ten ruch jest legalny, ale nie jest tym właściwym. Spójrz jeszcze raz.",
- "learn.puzzle_of": "Zadanie {n} z {total}"
+ "learn.puzzle_of": "Zadanie {n} z {total}",
+ "feature.learn.title": "Nauka gry",
+ "feature.learn.what": "Samouczek dla każdej rodziny gier w krótkich krokach na planszy. Każdą próbę sprawdzają zasady, a potem pojawiają się zadania z pozycji dydaktycznych.",
+ "feature.learn.q1": "Gdzie to znaleźć?",
+ "feature.learn.a1": "Zasady → Nauka gry, w każdej rodzinie. Gra proponuje ją także dla rodziny, w której jeszcze nie grałeś, a kreator instalacji – dla wybranych gier.",
+ "feature.learn.q2": "Czy mówi, dlaczego ruch jest zły?",
+ "feature.learn.a2": "Tak. Ruch odrzucony przez zasady pokazuje zasadę, której uczy krok. Dozwolony ruch, który chybia, ponownie nazywa cel.",
+ "feature.learn.q3": "Czy mój postęp jest gdzieś wysyłany?",
+ "feature.learn.a3": "Nie. Każdy osiągnięty krok liczy się tylko na tym komputerze, żeby można go było odhaczyć na liście.",
+ "feature.learn.tip": "Nowy w grze? Zasady → Nauka gry nauczy cię jej krok po kroku.",
+ "tour.learn.title": "Nauka gry",
+ "tour.learn.text": "Strona Zasad każdej rodziny ma Naukę gry: krótkie kroki na planszy. Każda próba jest sprawdzana przez zasady z wyjaśnieniem, dlaczego zły ruch jest zły. Potem pojawiają się zadania.",
+ "learn.offer": "Nowy w {family}? Nauka gry tłumaczy zasady krok po kroku.",
+ "wizard.learn": "Nowy w jednej z tych gier? Wybierz ją, a Nauka gry otworzy się dla niej po zakończeniu konfiguracji.",
+ "wizard.learn_family": "Naucz się {family}"
 }

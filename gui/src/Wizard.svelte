@@ -61,11 +61,16 @@
   const opt = (/** @type {string} */ name) => snap.settings.find((/** @type {any} */ o) => o.name === name);
   const last = $derived(step + 1 >= count);
 
+  /** The Family whose Learn to play opens once the setup is done or closed, picked on the Families step. */
+  let learnAfter = $state("");
+  const learnNext = () => learnAfter && go({ kind: "item", family: learnAfter, item: "learn" });
+
   function close() {
     if (tour) api.tourSeen();
     else if (!busy) api.wizardSeen();
     guide.wizard = false;
     guide.cards = [];
+    learnNext();
   }
   async function done() {
     if (tour) return close();
@@ -73,6 +78,7 @@
     const failed = await api.wizardDone($state.snapshot(chosen)).catch((e) => [String(e)]);
     guide.notices = [...guide.notices, ...failed.map((text, i) => ({ id: `local:wizard-${i}`, text, settings: "knowledge" }))];
     guide.wizard = false;
+    learnNext();
   }
   const next = () => (last ? done() : step++);
   function skip() {
@@ -164,6 +170,12 @@
           <button aria-pressed={!guide.first && shownIds.length > 1} onclick={() => (several = true)}>{t("wizard.several")}</button>
         </div>
       {/if}
+      <p>{t("wizard.learn")}</p>
+      <div class="only">
+        {#each snap.families.filter((/** @type {any} */ f) => f.shown) as f (f.id)}
+          <button aria-pressed={learnAfter === f.id} onclick={() => (learnAfter = learnAfter === f.id ? "" : f.id)}>{t("wizard.learn_family", { family: f.name })}</button>
+        {/each}
+      </div>
     {:else if current?.id === "engines"}
       <p class="lead">{t("wizard.engines")}</p>
       {#each data.engines as f}

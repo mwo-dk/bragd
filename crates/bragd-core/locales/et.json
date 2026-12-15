@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Ülesanded",
  "learn.puzzle": "{title}: leia käik.",
  "learn.puzzle_miss": "See käik on lubatud, aga see pole õige. Vaata uuesti.",
- "learn.puzzle_of": "Ülesanne {n} / {total}"
+ "learn.puzzle_of": "Ülesanne {n} / {total}",
+ "feature.learn.title": "Õpi mängima",
+ "feature.learn.what": "Õpetus igale mängupere jaoks lühikeste sammudena laual. Iga katse kontrollivad reeglid, pärast on ülesanded õpetavatest positsioonidest.",
+ "feature.learn.q1": "Kust ma selle leian?",
+ "feature.learn.a1": "Reeglid → Õpi mängima, igas perekonnas. Mängi pakub seda ka perele, mida pole veel mänginud, ja paigaldusviisard pakub seda valitud mängude jaoks.",
+ "feature.learn.q2": "Kas ta ütleb, miks käik on vale?",
+ "feature.learn.a2": "Jah. Käik, mille reeglid tagasi lükkavad, näitab reeglit, mida samm õpetab. Seaduslik käik, mis eesmärgist mööda läheb, nimetab eesmärgi uuesti.",
+ "feature.learn.q3": "Kas minu edusamme saadetakse kuhugi?",
+ "feature.learn.a3": "Ei. Iga jõutud samm loetakse ainult selles arvutis, et see nimekirjas linnukese saaks.",
+ "feature.learn.tip": "Uus mängus? Reeglid → Õpi mängima selgitab selle sammhaaval.",
+ "tour.learn.title": "Õpi mängima",
+ "tour.learn.text": "Iga perekonna reeglite lehel on Õpi mängima: lühikesed sammud laual, iga katse kontrollivad reeglid koos põhjusega, miks vale katse on vale, ja pärast ülesanded.",
+ "learn.offer": "Uus mängus {family}? Õpi mängima selgitab reeglid sammhaaval.",
+ "wizard.learn": "Uus ühes neist mängudest? Vali see, ja Õpi mängima avaneb sellele, kui seadistus on valmis.",
+ "wizard.learn_family": "Õpi {family}"
 }

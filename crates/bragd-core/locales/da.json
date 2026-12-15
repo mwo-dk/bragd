@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Opgaver",
  "learn.puzzle": "{title}: find trækket.",
  "learn.puzzle_miss": "Det træk er lovligt, men det er ikke det rigtige. Kig igen.",
- "learn.puzzle_of": "Opgave {n} af {total}"
+ "learn.puzzle_of": "Opgave {n} af {total}",
+ "feature.learn.title": "Lær at spille",
+ "feature.learn.what": "En vejledning for hver spilfamilie i korte trin på brættet, hvert forsøg tjekket af reglerne, derefter opgaver fra de lærende stillinger.",
+ "feature.learn.q1": "Hvor finder jeg den?",
+ "feature.learn.a1": "Regler → Lær at spille, i enhver familie. Spil tilbyder den også for en familie, du endnu ikke har spillet, og installationsguiden tilbyder den for de spil, du vælger.",
+ "feature.learn.q2": "Siger den, hvorfor et træk er forkert?",
+ "feature.learn.a2": "Ja. Et træk, som reglerne afviser, viser den regel, trinnet lærer. Et lovligt træk, der misser, nævner målet igen.",
+ "feature.learn.q3": "Sendes mit fremskridt nogen steder hen?",
+ "feature.learn.a3": "Nej. Hvert trin, du når, tælles kun på denne maskine, så det kan krydses af på listen.",
+ "feature.learn.tip": "Nyt i et spil? Regler → Lær at spille lærer det trin for trin.",
+ "tour.learn.title": "Lær at spille",
+ "tour.learn.text": "Hver families Regler-side har Lær at spille: korte trin på brættet, hvert forsøg tjekket af reglerne med grunden til, at et forkert forsøg er forkert, og derefter opgaver.",
+ "learn.offer": "Nyt i {family}? Lær at spille forklarer reglerne trin for trin.",
+ "wizard.learn": "Nyt i et af disse spil? Vælg det, så åbnes Lær at spille for det, når opsætningen er færdig.",
+ "wizard.learn_family": "Lær {family}"
 }

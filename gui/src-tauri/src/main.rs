@@ -334,6 +334,9 @@ fn game_new(variant: String) -> Result<Started, GameError> {
 #[tauri::command]
 fn game_play(variant: String, initial: Option<String>, entries: Vec<String>, entry: String) -> Result<State, GameError> {
     let mut state = bragd_games::apply(&variant, initial.as_deref(), &entries, &entry)?;
+    if entries.is_empty() {
+        learn::played(state.variant.family());
+    }
     i18n::move_words(&mut state);
     Ok(state)
 }
@@ -393,6 +396,12 @@ fn learn_steps(family: String) -> Result<Vec<learn::Lesson>, String> {
     let family = Family::from_key(&family).ok_or_else(|| format!("no Family {family}"))?;
     let cfg = Config::load().unwrap_or_else(Config::unreadable);
     Ok(learn::lessons(family, &cfg, &bragd_core::state::AppState::load()))
+}
+
+/// Learn to play is offered on Play for `family`: no Game of it played yet, and no step reached.
+#[tauri::command]
+fn learn_offer(family: String) -> bool {
+    Family::from_key(&family).is_some_and(|f| learn::offered(f, &bragd_core::state::AppState::load()))
 }
 
 /// Learn to play: a try at a step, checked by the Family's rules.
@@ -458,6 +467,7 @@ fn main() {
             rules_page,
             learn_steps,
             learn_try,
+            learn_offer,
             model::model_status,
             model::model_find,
             model::model_models,

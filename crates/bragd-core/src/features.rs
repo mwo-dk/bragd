@@ -48,6 +48,7 @@ pub const FEATURES: &[Feature] = &[
     only("ur", "play/ur.md", "item:play", &["ur"]),
     only("ur_solved", "play/ur.md", "item:engines", &["ur"]),
     only("forced", "play/against-yourself.md", "settings:look", &["backgammon", "ur", "senet"]),
+    f("learn", "play/learn.md", "item:rules"),
     only("online", "online/playing-online.md", "online:lichess:chess", &["chess"]),
     only("lishogi", "online/lishogi.md", "online:lishogi:shogi", &["shogi"]),
     only("ogs", "online/ogs.md", "online:ogs:go", &["go"]),

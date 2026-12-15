@@ -7,13 +7,13 @@ On the first start Bragd opens the install wizard: six short steps in a frame ov
 ![The install wizard's Welcome step: the languages by their own names on the left, Theme and Board theme swatches in the middle, a preview on the right](../screenshots/wizard-welcome-1100.png)
 *Step 1, Welcome: language, Theme and Board theme, with a preview.*
 
-![Step 2, Your games: the question Which games do you play? and one button per Family, Only Chess to Only Senet, then Several…](../screenshots/wizard-games-1100.png)
+![Step 2, Your games: the question Which games do you play? and one button per Family, Only Chess to Only Senet, then Several…, and under them one Learn button per Family, Learn Chess to Learn Senet](../screenshots/wizard-games-1100.png)
 *Step 2, Your games: one click picks a single Family.*
 
 | Step | What you choose | Settings area |
 |---|---|---|
 | 1 Welcome | Language (each by its own name), Theme and Board theme, with a preview | Look |
-| 2 Your games | *Which games do you play?* One click on *Only Chess* (or any other Family) keeps that one and turns the rest off. *Several…* shows a switch for every Family and Variant | Game families |
+| 2 Your games | *Which games do you play?* One click on *Only Chess* (or any other Family) keeps that one and turns the rest off. *Several…* shows a switch for every Family and Variant. Under them, *Learn Chess* (one button per Family that is on) opens [Learn to play](../play/learn.md) for that Family once the wizard is done or closed | Game families |
 | 3 Engines | Nothing: it shows the Engines found on this machine for each Family that is on, or that Bragd's own Bot plays it | Engines |
 | 4 Knowledge | Downloads: TWIC every week and Syzygy 3–5 pieces (about 1 GB) are ticked; the others are listed with their sizes. Of the rating lists, FIDE's and your own federation's are listed; the other federations' wait under **More lists**. One line names the Sources coming later. While chess is on, *Ask Lichess for tablebase positions* is offered too, off until you tick it. The line under the step names where to change them: each Family's *Databases → Sources*, and *Settings → Online* and *Tablebases* for the Lichess switch | Databases → Sources, Online |
 | 5 Online | **Sign in to Lichess**, **Sign in to Lishogi** and **Sign in to OGS**, each while its Family (chess, shogi, go) is on ([Playing online](../online/playing-online.md)). It links pychess.org, which Bragd cannot play on, when one of its Families is on | Online, when it has a setting for your Families |

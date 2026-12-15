@@ -2276,5 +2276,19 @@
  "learn.puzzles": "Problemas",
  "learn.puzzle": "{title}: encontrá la jugada.",
  "learn.puzzle_miss": "Esa jugada es legal, pero no es la correcta. Mirá de nuevo.",
- "learn.puzzle_of": "Problema {n} de {total}"
+ "learn.puzzle_of": "Problema {n} de {total}",
+ "feature.learn.title": "Aprender a jugar",
+ "feature.learn.what": "Un tutorial para cada familia de juegos, en pasos cortos sobre el tablero. Cada intento lo controlan las reglas, y después vienen problemas de las posiciones didácticas.",
+ "feature.learn.q1": "¿Dónde lo encuentro?",
+ "feature.learn.a1": "Reglas → Aprender a jugar, en cualquier familia. Jugar también lo ofrece para una familia que todavía no jugaste, y el asistente de instalación lo ofrece para los juegos que elijas.",
+ "feature.learn.q2": "¿Dice por qué una jugada está mal?",
+ "feature.learn.a2": "Sí. Una jugada que las reglas rechazan muestra la regla que enseña el paso. Una jugada legal que no acierta vuelve a nombrar el objetivo.",
+ "feature.learn.q3": "¿Se envía mi progreso a algún lado?",
+ "feature.learn.a3": "No. Cada paso que alcanzás se cuenta solo en esta computadora, para tildarlo en la lista.",
+ "feature.learn.tip": "¿Nuevo en un juego? Reglas → Aprender a jugar te lo enseña paso a paso.",
+ "tour.learn.title": "Aprender a jugar",
+ "tour.learn.text": "La página de Reglas de cada familia tiene Aprender a jugar: pasos cortos en el tablero, cada intento lo controlan las reglas con el motivo por el que uno malo está mal, y después problemas.",
+ "learn.offer": "¿Nuevo en {family}? Aprender a jugar enseña las reglas paso a paso.",
+ "wizard.learn": "¿Nuevo en alguno de estos juegos? Elegilo, y Aprender a jugar se abre para él cuando termine la configuración.",
+ "wizard.learn_family": "Aprender {family}"
 }

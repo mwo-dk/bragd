@@ -2279,5 +2279,19 @@
  "learn.puzzles": "Problemes",
  "learn.puzzle": "{title}: troba la jugada.",
  "learn.puzzle_miss": "Aquesta jugada és legal, però no és la que cal. Mira-ho de nou.",
- "learn.puzzle_of": "Problema {n} de {total}"
+ "learn.puzzle_of": "Problema {n} de {total}",
+ "feature.learn.title": "Aprèn a jugar",
+ "feature.learn.what": "Un tutorial per a cada família de jocs, en passos curts sobre el tauler. Cada intent es comprova amb les regles i, després, hi ha exercicis de les posicions d'ensenyament.",
+ "feature.learn.q1": "On el trobo?",
+ "feature.learn.a1": "Regles → Aprèn a jugar, en qualsevol família. Juga també l'ofereix per a una família que encara no has jugat, i l'assistent d'instal·lació l'ofereix per als jocs que triïs.",
+ "feature.learn.q2": "Diu per què una jugada és errònia?",
+ "feature.learn.a2": "Sí. Una jugada que les regles refusen mostra la regla que ensenya el pas. Una jugada legal que no encerta torna a nomenar l'objectiu.",
+ "feature.learn.q3": "S'envia el meu progrés a algun lloc?",
+ "feature.learn.a3": "No. Cada pas que arribes a es compta només en aquesta màquina, per marcar-lo a la llista.",
+ "feature.learn.tip": "Nou en un joc? Regles → Aprèn a jugar te l'ensenya pas a pas.",
+ "tour.learn.title": "Aprèn a jugar",
+ "tour.learn.text": "La pàgina de Regles de cada família té Aprèn a jugar: passos curts sobre el tauler, cada intent comprovat per les regles amb la raó per la qual un intent erroni ho és, i després exercicis.",
+ "learn.offer": "Nou en {family}? Aprèn a jugar ensenya les regles pas a pas.",
+ "wizard.learn": "Nou en algun d'aquests jocs? Tria'n un, i Aprèn a jugar s'obrirà per a ell quan acabi la configuració.",
+ "wizard.learn_family": "Aprèn {family}"
 }

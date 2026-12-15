@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Tehtävät",
  "learn.puzzle": "{title}: löydä siirto.",
  "learn.puzzle_miss": "Tämä siirto on laillinen, mutta se ei ole oikea. Katso uudelleen.",
- "learn.puzzle_of": "Tehtävä {n} / {total}"
+ "learn.puzzle_of": "Tehtävä {n} / {total}",
+ "feature.learn.title": "Opettele pelaamaan",
+ "feature.learn.what": "Opas jokaiselle pelilajille lyhyinä askelina laudalla. Säännöt tarkistavat jokaisen yrityksen, ja sen jälkeen tulevat tehtävät opetuksellisista asemista.",
+ "feature.learn.q1": "Mistä sen löydän?",
+ "feature.learn.a1": "Säännöt → Opettele pelaamaan, missä tahansa lajissa. Pelaa-valikko tarjoaa sitä myös lajille, jota et ole vielä pelannut, ja asennusavustaja valitsemillesi peleille.",
+ "feature.learn.q2": "Kertooko se, miksi siirto on väärä?",
+ "feature.learn.a2": "Kyllä. Siirto, jonka säännöt hylkäävät, näyttää säännön, jonka askel opettaa. Laillinen siirto, joka ohittaa tavoitteen, nimeää tavoitteen uudelleen.",
+ "feature.learn.q3": "Lähetetäänkö edistymiseni minnekään?",
+ "feature.learn.a3": "Ei. Jokainen saavuttamasi askel lasketaan vain tällä koneella, jotta se voidaan rastittaa listalla.",
+ "feature.learn.tip": "Uusi peli? Säännöt → Opettele pelaamaan opettaa sen askel askeleelta.",
+ "tour.learn.title": "Opettele pelaamaan",
+ "tour.learn.text": "Jokaisen lajin Säännöt-sivulla on Opettele pelaamaan: lyhyitä askelia laudalla. Jokainen yritys tarkistetaan säännöillä, ja väärän yrityksen syy kerrotaan. Sitten tulevat tehtävät.",
+ "learn.offer": "Uusi pelissä {family}? Opettele pelaamaan selittää säännöt askel askeleelta.",
+ "wizard.learn": "Uusi jossakin näistä peleistä? Valitse se, ja Opettele pelaamaan aukeaa sille, kun asennus on valmis.",
+ "wizard.learn_family": "Opettele {family}"
 }

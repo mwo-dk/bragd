@@ -52,6 +52,11 @@
   /** The servers that play the Families that are on (Play online). @type {any[]} */
   let online = $state([]);
   api.onlineServers().then((o) => (online = o));
+  /** A Family not played yet: Play offers its Learn to play. */
+  let offer = $state(false);
+  $effect(() => {
+    if (!analyse) api.learnOffer(family.id).then((o) => (offer = o));
+  });
   let engineKey = $state("");
   let thinking = $state(false);
 
@@ -374,6 +379,10 @@
     {/if}
   </header>
 
+  {#if offer && !entries.length}
+    <p class="hint offer">{t("learn.offer", { family: family.name })} <button class="link" onclick={() => go({ kind: "item", family: family.id, item: "learn" })}>{t("learn.open")}</button></p>
+  {/if}
+
   {#if st}
     <div class="game" class:long bind:clientHeight={gameH}>
       <div class="board-side" style:max-width={fit}>
@@ -610,6 +619,9 @@
   }
   .hint {
     color: var(--dim);
+  }
+  .offer {
+    margin: 0;
   }
   .error {
     color: var(--red);

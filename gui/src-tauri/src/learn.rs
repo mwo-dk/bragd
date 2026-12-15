@@ -71,6 +71,18 @@ pub fn lessons(family: Family, cfg: &Config, st: &AppState) -> Vec<Lesson> {
         .collect()
 }
 
+/// The first move of a Game of `family` was played: Play stops offering Learn to play for it.
+pub fn played(family: Family) {
+    bragd_core::tips::used(&format!("play.{}", family.key()));
+}
+
+/// Whether Play offers Learn to play for `family`: no Game of it played, and none of its steps reached.
+pub fn offered(family: Family, st: &AppState) -> bool {
+    let used = |k: String| st.feature_uses.get(&k).is_some_and(|n| *n > 0);
+    !used(format!("play.{}", family.key()))
+        && !learn::STEPS.iter().copied().chain(learn::puzzles()).any(|s| Variant::from_key(s.variant).is_some_and(|v| v.family() == family) && used(format!("learn.{}", s.key)))
+}
+
 /// Checks a try at the step `key`; reaching its goal counts.
 pub fn answer(key: &str, t: &Try) -> Result<Answer, GameError> {
     let step = learn::find(key).ok_or_else(|| GameError::BadPosition { reason: format!("no step {key}") })?;
@@ -131,5 +143,16 @@ mod tests {
         let st = AppState::default();
         let lesson = lessons(Family::Chess, &Config::default(), &st).into_iter().find(|l| l.key == p).unwrap();
         assert!(lesson.puzzle && lesson.goal.contains(&tr("position.chess.back-rank-mate.title", &[])));
+    }
+
+    #[test]
+    fn play_offers_learn_to_play_until_a_game_is_played_or_a_step_reached() {
+        let mut st = AppState::default();
+        assert!(offered(Family::Go, &st));
+        st.feature_uses.insert("play.go".into(), 1);
+        assert!(!offered(Family::Go, &st));
+        st.feature_uses.insert("learn.chess.rook".into(), 1);
+        assert!(!offered(Family::Chess, &st));
+        assert!(offered(Family::Shogi, &st));
     }
 }

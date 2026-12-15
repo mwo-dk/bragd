@@ -2266,5 +2266,19 @@
  "learn.puzzles": "Puzzles",
  "learn.puzzle": "{title}: find the move.",
  "learn.puzzle_miss": "That move is legal, but it is not the one. Look again.",
- "learn.puzzle_of": "Puzzle {n} of {total}"
+ "learn.puzzle_of": "Puzzle {n} of {total}",
+ "feature.learn.title": "Learn to play",
+ "feature.learn.what": "A tutorial for every Game family in short steps on the board, each try checked by the rules, then puzzles from the teaching positions.",
+ "feature.learn.q1": "Where do I find it?",
+ "feature.learn.a1": "Rules → Learn to play, in any Family. Play offers it too for a Family you have not played yet, and the install wizard offers it for the games you pick.",
+ "feature.learn.q2": "Does it say why a move is wrong?",
+ "feature.learn.a2": "Yes. A move the rules refuse shows the rule the step teaches. A legal move that misses names the goal again.",
+ "feature.learn.q3": "Is my progress sent anywhere?",
+ "feature.learn.a3": "No. Each step you reach is counted on this machine only, to tick it in the list.",
+ "feature.learn.tip": "New to a game? Rules → Learn to play teaches it step by step.",
+ "tour.learn.title": "Learn to play",
+ "tour.learn.text": "Every Family's Rules page has Learn to play: short steps on the board, each try checked by the rules with the reason a wrong one is wrong, then puzzles.",
+ "learn.offer": "New to {family}? Learn to play teaches the rules step by step.",
+ "wizard.learn": "New to one of these games? Pick it, and Learn to play opens for it when the setup is done.",
+ "wizard.learn_family": "Learn {family}"
 }

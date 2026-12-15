@@ -2279,5 +2279,19 @@
  "learn.puzzles": "Uzdevumi",
  "learn.puzzle": "{title}: atrodi gājienu.",
  "learn.puzzle_miss": "Šis gājiens ir likumīgs, bet nav īstais. Paskaties vēlreiz.",
- "learn.puzzle_of": "{n}. uzdevums no {total}"
+ "learn.puzzle_of": "{n}. uzdevums no {total}",
+ "feature.learn.title": "Mācies spēlēt",
+ "feature.learn.what": "Mācības katrai spēļu saimei īsos soļos uz dēļa. Katru mēģinājumu pārbauda noteikumi, pēc tam seko uzdevumi no mācību pozīcijām.",
+ "feature.learn.q1": "Kur to atrast?",
+ "feature.learn.a1": "Noteikumi → Mācies spēlēt, jebkurā saimē. Spēlē tas tiek piedāvāts arī saimei, kuru vēl neesat spēlējis, un instalēšanas vednis – izvēlētajām spēlēm.",
+ "feature.learn.q2": "Vai tiek paskaidrots, kāpēc gājiens ir nepareizs?",
+ "feature.learn.a2": "Jā. Gājiens, ko noteikumi noraida, parāda noteikumu, ko māca solis. Likumīgs gājiens, kas netrāpa mērķī, vēlreiz nosauc mērķi.",
+ "feature.learn.q3": "Vai mans progress tiek nosūtīts kaut kur?",
+ "feature.learn.a3": "Nē. Katrs sasniegtais solis tiek skaitīts tikai šajā datorā, lai to atzīmētu sarakstā.",
+ "feature.learn.tip": "Jauns spēlē? Noteikumi → Mācies spēlēt to izskaidros soli pa solim.",
+ "tour.learn.title": "Mācies spēlēt",
+ "tour.learn.text": "Katras saimes Noteikumu lapā ir Mācies spēlēt: īsi soļi uz dēļa. Katru mēģinājumu pārbauda noteikumi ar iemeslu, kāpēc nepareizs mēģinājums ir nepareizs. Pēc tam seko uzdevumi.",
+ "learn.offer": "Jauns spēlē {family}? Mācies spēlēt izskaidro noteikumus soli pa solim.",
+ "wizard.learn": "Jauns vienā no šīm spēlēm? Izvēlieties to, un Mācies spēlēt tai atvērsies, kad iestatīšana būs pabeigta.",
+ "wizard.learn_family": "Mācies {family}"
 }

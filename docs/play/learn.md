@@ -12,6 +12,15 @@ A tutorial for each Game family, in short steps, then puzzles. Each step sets up
 
 Sidebar → a Family → **Rules** → **Learn to play**, at the top of the page. **Rules** stays marked in the sidebar while the tutorial is open. **← Back** returns to the Rules page.
 
+It is offered in two more places:
+
+| Where | What |
+|---|---|
+| **Play**, in a Family you have not played yet | *New to Chess? …* and **Learn to play**, above the board. The line goes once you have moved in a Game of that Family or reached one of its steps |
+| The install wizard, *Your games* step | *Learn Chess* and the like, one button per Family that is on. The one you pick opens when the wizard is done or closed ([The install wizard](../getting-started/first-start.md)) |
+
+It is in F1 → Features as *Learn to play* (`learn`), and its Tip suggests it to someone who has not reached a step yet.
+
 Only the steps of the Variants that are on show ([Game families and Variants](../getting-started/game-families.md)).
 
 ## What it needs
