@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "Sie haben eine 3 gewürfelt. Landen Sie auf dem Haus der Schönheit, 26.",
  "learn.senet.beauty.why": "Jede Figur muss auf Feld 26, dem Haus der Schönheit, anhalten, bevor sie hinauszieht. Keine Figur darf daran vorbeispringen.",
  "learn.senet.bear-off.goal": "Sie haben eine 1 gewürfelt. Nehmen Sie die Figur auf 30 vom Brett.",
- "learn.senet.bear-off.why": "Eine Figur auf Feld 30 verlässt das Brett bei jedem Wurf. Von 29 braucht sie genau eine 2, von 28 genau eine 3."
+ "learn.senet.bear-off.why": "Eine Figur auf Feld 30 verlässt das Brett bei jedem Wurf. Von 29 braucht sie genau eine 2, von 28 genau eine 3.",
+ "learn.puzzles": "Aufgaben",
+ "learn.puzzle": "{title}: Finde den Zug.",
+ "learn.puzzle_miss": "Dieser Zug ist legal, aber nicht der richtige. Schau noch einmal genau hin.",
+ "learn.puzzle_of": "Aufgabe {n} von {total}"
 }

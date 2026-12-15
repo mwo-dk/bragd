@@ -2275,5 +2275,9 @@
  "learn.senet.beauty.goal": "Vous avez fait 3. Tombez sur la Maison de la Beauté, 26.",
  "learn.senet.beauty.why": "Chaque pièce doit s’arrêter sur la maison 26, la Maison de la Beauté, avant de sortir. Aucune pièce ne peut la dépasser en sautant.",
  "learn.senet.bear-off.goal": "Vous avez fait 1. Sortez la pièce de 30.",
- "learn.senet.bear-off.why": "Une pièce sur la maison 30 quitte le plateau à n’importe quel lancer. Depuis 29 il lui faut exactement 2, et depuis 28 exactement 3."
+ "learn.senet.bear-off.why": "Une pièce sur la maison 30 quitte le plateau à n’importe quel lancer. Depuis 29 il lui faut exactement 2, et depuis 28 exactement 3.",
+ "learn.puzzles": "Problèmes",
+ "learn.puzzle": "{title} : trouve le coup.",
+ "learn.puzzle_miss": "Ce coup est légal, mais ce n’est pas le bon. Regarde encore.",
+ "learn.puzzle_of": "Problème {n} sur {total}"
 }

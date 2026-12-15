@@ -2272,5 +2272,9 @@
  "learn.senet.beauty.goal": "Tiraste 3. Caé en la Casa de la Belleza, la 26.",
  "learn.senet.beauty.why": "Cada pieza tiene que parar en la casilla 26, la Casa de la Belleza, antes de salir. Ninguna pieza puede saltarla.",
  "learn.senet.bear-off.goal": "Tiraste 1. Sacá la pieza de la 30.",
- "learn.senet.bear-off.why": "Una pieza en la casilla 30 sale del tablero con cualquier tirada. Desde la 29 necesita exactamente un 2, y desde la 28 exactamente un 3."
+ "learn.senet.bear-off.why": "Una pieza en la casilla 30 sale del tablero con cualquier tirada. Desde la 29 necesita exactamente un 2, y desde la 28 exactamente un 3.",
+ "learn.puzzles": "Problemas",
+ "learn.puzzle": "{title}: encontrá la jugada.",
+ "learn.puzzle_miss": "Esa jugada es legal, pero no es la correcta. Mirá de nuevo.",
+ "learn.puzzle_of": "Problema {n} de {total}"
 }

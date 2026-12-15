@@ -2275,5 +2275,9 @@
  "learn.senet.beauty.goal": "Jums iznācis 3. Nonāciet uz Skaistuma nama, 26.",
  "learn.senet.beauty.why": "Katrai figūrai jāapstājas uz 26. mājas, Skaistuma nama, pirms tā iet tālāk. Neviena figūra nedrīkst to pārlēkt.",
  "learn.senet.bear-off.goal": "Jums iznācis 1. Izņemiet figūru no 30. mājas.",
- "learn.senet.bear-off.why": "Figūra 30. mājā iziet no dēļa ar jebkuru metienu. No 29. tai vajag tieši 2, un no 28. tieši 3."
+ "learn.senet.bear-off.why": "Figūra 30. mājā iziet no dēļa ar jebkuru metienu. No 29. tai vajag tieši 2, un no 28. tieši 3.",
+ "learn.puzzles": "Uzdevumi",
+ "learn.puzzle": "{title}: atrodi gājienu.",
+ "learn.puzzle_miss": "Šis gājiens ir likumīgs, bet nav īstais. Paskaties vēlreiz.",
+ "learn.puzzle_of": "{n}. uzdevums no {total}"
 }

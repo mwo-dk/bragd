@@ -2275,5 +2275,9 @@
  "learn.senet.beauty.goal": "Jums iškrito 3. Nusileiskite ant Grožio namelio, 26.",
  "learn.senet.beauty.why": "Kiekviena figūra turi sustoti ant 26 namelio, Grožio namelio, prieš eidama toliau. Nė viena figūra negali jo peršokti.",
  "learn.senet.bear-off.goal": "Jums iškrito 1. Nuimkite figūrą nuo 30.",
- "learn.senet.bear-off.why": "Figūra ant 30 namelio palieka lentą bet kokiu metimu. Nuo 29 reikia tiksliai 2, nuo 28 – tiksliai 3."
+ "learn.senet.bear-off.why": "Figūra ant 30 namelio palieka lentą bet kokiu metimu. Nuo 29 reikia tiksliai 2, nuo 28 – tiksliai 3.",
+ "learn.puzzles": "Uždaviniai",
+ "learn.puzzle": "{title}: surask ėjimą.",
+ "learn.puzzle_miss": "Toks ėjimas leistinas, bet tai ne tas. Pažiūrėk dar kartą.",
+ "learn.puzzle_of": "{n} uždavinys iš {total}"
 }

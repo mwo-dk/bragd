@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "3 atera duzu. Lurreratu Edertasunaren Etxean, 26an.",
  "learn.senet.beauty.why": "Pieza bakoitzak 26. etxean gelditu behar du, Edertasunaren Etxean, aurretik joan aurretik. Ez da pieza bat haren gainetik salto egingo.",
  "learn.senet.bear-off.goal": "1 atera duzu. Atera 30ean dagoen pieza.",
- "learn.senet.bear-off.why": "30. etxean dagoen pieza edozein ateraldirekin irteten da taulatik. 29tik zehazki 2 behar du, eta 28tik zehazki 3."
+ "learn.senet.bear-off.why": "30. etxean dagoen pieza edozein ateraldirekin irteten da taulatik. 29tik zehazki 2 behar du, eta 28tik zehazki 3.",
+ "learn.puzzles": "Ariketak",
+ "learn.puzzle": "{title}: aurkitu jokaldia.",
+ "learn.puzzle_miss": "Jokaldi hori legala da, baina ez da zuzena. Begiratu berriro.",
+ "learn.puzzle_of": "{n}. ariketa, guztira {total}"
 }

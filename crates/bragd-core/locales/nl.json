@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "Je gooide 3. Kom op het Huis van Schoonheid, 26, terecht.",
  "learn.senet.beauty.why": "Elk stuk moet op huis 26, het Huis van Schoonheid, stoppen voordat het eraf gaat. Geen stuk mag eroverheen springen.",
  "learn.senet.bear-off.goal": "Je gooide 1. Zet het stuk op 30 af.",
- "learn.senet.bear-off.why": "Een stuk op huis 30 verlaat het bord met elke worp. Vanaf 29 heeft het precies 2 nodig, en vanaf 28 precies 3."
+ "learn.senet.bear-off.why": "Een stuk op huis 30 verlaat het bord met elke worp. Vanaf 29 heeft het precies 2 nodig, en vanaf 28 precies 3.",
+ "learn.puzzles": "Puzzels",
+ "learn.puzzle": "{title}: vind de zet.",
+ "learn.puzzle_miss": "Die zet is legaal, maar het is niet de juiste. Kijk nog eens.",
+ "learn.puzzle_of": "Puzzel {n} van {total}"
 }

@@ -2275,5 +2275,9 @@
  "learn.senet.beauty.goal": "Hodili jste 3. Přistaňte na Domě krásy, na 26.",
  "learn.senet.beauty.why": "Každá figura musí zastavit na domě 26, Domě krásy, dřív než odejde. Žádná figura ji nesmí přeskočit.",
  "learn.senet.bear-off.goal": "Hodili jste 1. Vyveďte figuru z 30.",
- "learn.senet.bear-off.why": "Figura na domě 30 opustí desku s jakýmkoli hodem. Z 29 potřebuje přesně 2 a z 28 přesně 3."
+ "learn.senet.bear-off.why": "Figura na domě 30 opustí desku s jakýmkoli hodem. Z 29 potřebuje přesně 2 a z 28 přesně 3.",
+ "learn.puzzles": "Úlohy",
+ "learn.puzzle": "{title}: najdi tah.",
+ "learn.puzzle_miss": "Ten tah je legální, ale není to ten správný. Zkus to znovu.",
+ "learn.puzzle_of": "Úloha {n} z {total}"
 }

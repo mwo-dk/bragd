@@ -2,7 +2,7 @@
 
 # Learn to play
 
-A tutorial for each Game family, in short steps. Each step sets up a board and names one thing to do on it: move the knight to f3, capture the stone. You make the move on the board. Bragd checks every try with the Family's own rules, the same ones Play uses, and says how it went.
+A tutorial for each Game family, in short steps, then puzzles. Each step sets up a board and names one thing to do on it: move the knight to f3, capture the stone. You make the move on the board. Bragd checks every try with the Family's own rules, the same ones Play uses, and says how it went.
 
 <picture><img src="../screenshots/learn-chess-1100.png" alt="Learn to play for chess, 1100 px wide: the knight's step, with the board on the left and, beside it, the goal, the refusal of a knight moved straight ahead with the knight's rule under it, Try again, and the list of steps"></picture>
 
@@ -63,6 +63,10 @@ The other tafl Variants, Go 13×13 and 19×19 play by the same rules as the step
 ### Backgammon, Ur and senet
 
 The dice are thrown for you: each step starts with the throw it is about. In backgammon you move one checker at a time, as in Play; the turn is judged once both dice are used, and **Try again** takes the checkers back. Bring a piece in from the tray of waiting pieces in Ur, and click the tray of pieces off the board to bear off where the rules allow it.
+
+## Puzzles
+
+After the steps come puzzles: the teaching positions from **Rules** whose move is the one to find, such as the back-rank mate or the ladder in Go. Each names the position's title; find the move. A legal move that is not the one says so, without giving the answer away. Once you find it, the position's whole explanation is shown. The same positions, with their moves named, are on the Rules page, under *Teaching positions*.
 
 ## Settings and config.toml
 

@@ -20,6 +20,8 @@ pub struct Lesson {
     pub state: State,
     /// Reached before, on this machine.
     pub done: bool,
+    /// A puzzle: a teaching position whose move is to be found.
+    pub puzzle: bool,
 }
 
 /// How a try went, worded.
@@ -31,8 +33,16 @@ pub struct Answer {
     pub text: String,
 }
 
+/// A step's goal or the rule it teaches. A puzzle's are its teaching position's: the goal names
+/// its title, and its text is shown once the move is found, as it gives the move away.
 fn texts(step: &Step, part: &str) -> String {
-    tr(&format!("learn.{}.{part}", step.key), &[])
+    if !learn::is_puzzle(step.key) {
+        return tr(&format!("learn.{}.{part}", step.key), &[]);
+    }
+    match part {
+        "goal" => tr("learn.puzzle", &[("title", &tr(&format!("position.{}.title", step.key), &[]))]),
+        _ => tr(&format!("position.{}.text", step.key), &[]),
+    }
 }
 
 fn state(mut s: State) -> State {
@@ -44,15 +54,18 @@ fn state(mut s: State) -> State {
 pub fn lessons(family: Family, cfg: &Config, st: &AppState) -> Vec<Lesson> {
     learn::STEPS
         .iter()
+        .copied()
+        .chain(learn::puzzles())
         .filter(|s| Variant::from_key(s.variant).is_some_and(|v| v.family() == family) && cfg.variant_on(s.variant))
         .filter_map(|s| {
             Some(Lesson {
                 key: s.key,
                 variant: s.variant,
                 variant_name: Variant::from_key(s.variant)?.info().name,
-                goal: texts(s, "goal"),
+                goal: texts(&s, "goal"),
                 state: state(s.state().ok()?),
                 done: st.feature_uses.get(&format!("learn.{}", s.key)).is_some_and(|n| *n > 0),
+                puzzle: learn::is_puzzle(s.key),
             })
         })
         .collect()
@@ -61,14 +74,17 @@ pub fn lessons(family: Family, cfg: &Config, st: &AppState) -> Vec<Lesson> {
 /// Checks a try at the step `key`; reaching its goal counts.
 pub fn answer(key: &str, t: &Try) -> Result<Answer, GameError> {
     let step = learn::find(key).ok_or_else(|| GameError::BadPosition { reason: format!("no step {key}") })?;
-    let verdict = match learn::attempt(step, t)? {
+    let verdict = match learn::attempt(&step, t)? {
         Verdict::Right { state: s } => Verdict::Right { state: Box::new(state(*s)) },
         Verdict::Part { part, state: s } => Verdict::Part { part, state: Box::new(state(*s)) },
         v => v,
     };
+    let puzzle = learn::is_puzzle(key);
     let text = match &verdict {
-        Verdict::Right { .. } | Verdict::Illegal => texts(step, "why"),
-        Verdict::Miss => tr("learn.miss", &[("goal", &texts(step, "goal"))]),
+        Verdict::Right { .. } => texts(&step, "why"),
+        Verdict::Illegal if !puzzle => texts(&step, "why"),
+        Verdict::Miss if puzzle => tr("learn.puzzle_miss", &[]),
+        Verdict::Miss => tr("learn.miss", &[("goal", &texts(&step, "goal"))]),
         _ => String::new(),
     };
     if matches!(verdict, Verdict::Right { .. }) {
@@ -103,5 +119,17 @@ mod tests {
         assert_eq!(illegal.text, tr("learn.chess.knight.why", &[]));
         let miss = answer("chess.knight", &board("g1", "h3")).unwrap();
         assert!(miss.text.contains(&tr("learn.chess.knight.goal", &[])), "{}", miss.text);
+    }
+
+    #[test]
+    fn a_puzzle_keeps_its_answer_until_it_is_found() {
+        let p = "chess.back-rank-mate";
+        let board = |from: &str, to: &str| Try { from: Some(from.into()), to: Some(to.into()), ..Try::default() };
+        let miss = answer(p, &board("g1", "f1")).unwrap();
+        assert_eq!(miss.text, tr("learn.puzzle_miss", &[]));
+        assert_eq!(answer(p, &board("d1", "e3")).unwrap().text, "");
+        let st = AppState::default();
+        let lesson = lessons(Family::Chess, &Config::default(), &st).into_iter().find(|l| l.key == p).unwrap();
+        assert!(lesson.puzzle && lesson.goal.contains(&tr("position.chess.back-rank-mate.title", &[])));
     }
 }

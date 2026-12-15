@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "Heitit 3. Laskeudu kauneuden taloon, 26.",
  "learn.senet.beauty.why": "Jokaisen nappulan on pysähdyttävä taloon 26, kauneuden taloon, ennen kuin se pääsee pois. Mikään nappula ei saa hypätä sen ohi.",
  "learn.senet.bear-off.goal": "Heitit 1. Vie nappula ruudusta 30 pois.",
- "learn.senet.bear-off.why": "Talosta 30 nappula poistuu laudalta millä tahansa heitolla. Talosta 29 se tarvitsee täsmälleen 2:n ja talosta 28 täsmälleen 3:n."
+ "learn.senet.bear-off.why": "Talosta 30 nappula poistuu laudalta millä tahansa heitolla. Talosta 29 se tarvitsee täsmälleen 2:n ja talosta 28 täsmälleen 3:n.",
+ "learn.puzzles": "Tehtävät",
+ "learn.puzzle": "{title}: löydä siirto.",
+ "learn.puzzle_miss": "Tämä siirto on laillinen, mutta se ei ole oikea. Katso uudelleen.",
+ "learn.puzzle_of": "Tehtävä {n} / {total}"
 }
