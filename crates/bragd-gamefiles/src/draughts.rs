@@ -24,10 +24,12 @@ fn by_type(tag: &str) -> Option<Variant> {
     let mut v = match kind {
         20 => INTERNATIONAL,
         21 => ENGLISH,
-        // Pool, Brazilian: flying kings, men capturing backwards, on 8×8.
-        23 | 26 => Variant { kind, width: 8, height: 8, black_first: kind == 23, ..INTERNATIONAL },
+        // Pool, Russian, Brazilian: flying kings, men capturing backwards, on 8×8.
+        23 | 25 | 26 => Variant { kind, width: 8, height: 8, black_first: kind == 23, ..INTERNATIONAL },
         27 => Variant { kind, width: 12, height: 12, ..INTERNATIONAL },
-        // Italian, Spanish, Portuguese, Czech and the rest: 8×8, men forward only.
+        // Spanish, Portuguese, Czech: flying kings, men forward only, on 8×8.
+        24 | 28 | 29 => Variant { kind, black_first: false, flying: true, ..ENGLISH },
+        // Italian and the rest: 8×8, men forward only, kings one square.
         _ => Variant { kind, black_first: false, ..ENGLISH },
     };
     if let Some(c) = f.get(1) {
@@ -321,6 +323,20 @@ mod tests {
     }
 
     #[test]
+    fn an_impossible_plain_move_stops_the_line() {
+        let g = parse("1. 32-28 19-23 2. 28-32 23-19 *");
+        assert_eq!(g.error.as_deref(), Some("2.28-32"), "a man moving back");
+        let fens: Vec<bool> = g.main_line().iter().map(|&n| g.nodes[n as usize].fen.is_some()).collect();
+        assert_eq!(fens, [true, true, false, false], "the line stops there, as at a capture that cannot be made");
+        let g = parse("1. 32-28 19-23 2. 37-32 18-22 *");
+        assert_eq!(g.error, None);
+        assert_eq!(g.main_line().len(), 4);
+        // Kings fly in Russian draughts, not in Italian.
+        assert!(play(Some("W:WK29:B1"), "25", "1. 29-15").error.is_none());
+        assert!(play(Some("W:WK29:B1"), "22", "1. 29-15").error.is_some());
+    }
+
+    #[test]
     fn checkers_numbers_moves_by_black_first() {
         let g = parse("[GameType \"21\"]\n\n1. 11-15 23-19 2. 8-11 22-17 *");
         assert_eq!(g.error, None);
@@ -358,7 +374,7 @@ mod tests {
         let g = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || parse(&deep)).unwrap().join().unwrap();
         assert!(g.nodes.len() <= pgn::MAX_DEPTH as usize + 3);
         // More than MAX_MOVES: the rest not read.
-        let long = "1. 32-28 19-23 2. 28-32 23-19 ".repeat(pgn::MAX_MOVES);
+        let long = format!("[FEN \"W:WK46:BK5\"]\n{}", "1. 46-41 5-10 2. 41-46 10-5 ".repeat(pgn::MAX_MOVES));
         assert_eq!(parse(&long).nodes.len(), pgn::MAX_MOVES);
     }
 

@@ -2,7 +2,7 @@
 name = "rules-draughts"
 description = "Draughts and checkers. International 10x10 first; the 8x8 Variants fall out as flag combinations."
 # Its own version, apart from the workspace's: bragd-gamefiles uses it from crates.io (docs/adr/0008).
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true
