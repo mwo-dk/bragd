@@ -44,6 +44,11 @@ export const step = (/** @type {string} */ variant, /** @type {string|null} */ i
   invoke("game_step", { variant, initial, entries, part });
 /** @returns {Promise<{html: string, positions: any[]}>} */
 export const rulesPage = (/** @type {string} */ family) => invoke("rules_page", { family });
+/** Learn to play: the steps of a Family's Variants that are on. @returns {Promise<any[]>} */
+export const learnSteps = (/** @type {string} */ family) => invoke("learn_steps", { family });
+/** Learn to play: a try at step `key`, judged by Rust. @returns {Promise<{verdict: any, text: string}>} */
+export const learnTry = (/** @type {string} */ key, /** @type {{from: string|null, to: string|null, drop: string|null, wire: string|null, part: string[]}} */ x) =>
+  invoke("learn_try", { key, ...x });
 /** @returns {Promise<any[]>} */
 export const featureList = (/** @type {string} */ query) => invoke("feature_list", { query });
 /** Back (bragd_core::history): report a move from one place to another; true when Back has somewhere to go. */

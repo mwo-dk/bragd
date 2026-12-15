@@ -15,6 +15,7 @@ mod catalogue;
 mod chess;
 mod draughts;
 mod go;
+pub mod learn;
 pub mod positions;
 mod senet;
 mod shogi;

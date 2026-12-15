@@ -37,6 +37,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 | [Backgammon](play/backgammon.md) | Throwing the dice, moving checker by checker, the bar, bearing off, the doubling cube |
 | [Ur](play/ur.md) | Throwing four dice, entering, rosettes |
 | [Senet](play/senet.md) | Throwing the sticks, the special squares, bearing off |
+| [Learn to play](play/learn.md) | Each Family's tutorial, step by step, every try checked by the rules |
 
 ## [Knowledge](knowledge/README.md)
 

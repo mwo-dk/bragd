@@ -75,4 +75,4 @@ Every piece must land exactly on 26 before it goes further. A piece standing on 
 Every senet ruleset is a reconstruction. Bragd plays Kendall's and names every point where sources disagree in [Ur and senet](../rules/ur-and-senet-rules.md).
 
 ---
-[← Previous: Ur](ur.md) · [Next: Knowledge →](../knowledge/README.md)
+[← Previous: Ur](ur.md) · [Next: Learn to play →](learn.md)

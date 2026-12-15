@@ -1379,7 +1379,26 @@ def play():
         config("")
 
 
-ALL = {"play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "source-pages": source_pages,
+def learn():
+    """learn-chess-390.png and -1100.png: Learn to play, at the knight's step, after a try the
+    rules refuse, with the rule shown; learn-go-1100.png: Go's first step reached."""
+    def chess(d):
+        unfold(d)
+        nav(d, "chess", "Rules")
+        click(d, "Learn to play", "main")
+        click(d, "4", "main ol")
+        move(d, "g1", "g3")
+    widths("learn-chess", chess)
+    with Desktop(size=W1100) as d:
+        unfold(d)
+        nav(d, "go", "Rules")
+        click(d, "Learn to play", "main")
+        cell(d, "e5")
+        d.wait(0.6)
+        d.shot(HERE / "learn-go-1100.png")
+
+
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":

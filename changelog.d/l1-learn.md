@@ -1,0 +1,1 @@
+| **Learn to play: a tutorial for chess and Go, step by step.** Rules → **Learn to play** sets up a board, names one thing to do, and checks every try with the Family's rules: a move they refuse shows the rule that forbids it, and a legal move that misses names the goal again. | [Learn to play](play/learn.md) |

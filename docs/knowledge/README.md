@@ -28,4 +28,4 @@ Everything here is reached from the sidebar: a Family, then **Databases**. The p
 | [The Helper](helper.md) | The background process, its jobs, *Start with my session*, battery |
 
 ---
-[← Previous: Senet](../play/senet.md) · [Next: Foreign databases →](foreign-databases.md)
+[← Previous: Learn to play](../play/learn.md) · [Next: Foreign databases →](foreign-databases.md)
