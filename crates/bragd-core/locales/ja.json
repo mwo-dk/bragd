@@ -2249,5 +2249,9 @@
  "learn.senet.beauty.goal": "3 が出ました。美の家、26 に止まってください。",
  "learn.senet.beauty.why": "すべての駒は、先へ進む前に、美の家である 26 のマスで止まらなければなりません。どの駒も、それを飛び越えられません。",
  "learn.senet.bear-off.goal": "1 が出ました。30 の駒を外してください。",
- "learn.senet.bear-off.why": "30 のマスにある駒は、どの目でも盤から外れます。29 からは正確に 2、28 からは正確に 3 が必要です。"
+ "learn.senet.bear-off.why": "30 のマスにある駒は、どの目でも盤から外れます。29 からは正確に 2、28 からは正確に 3 が必要です。",
+ "learn.puzzles": "パズル",
+ "learn.puzzle": "{title}：その手を見つけよう。",
+ "learn.puzzle_miss": "その手は合法ですが、正解ではありません。もう一度見てください。",
+ "learn.puzzle_of": "パズル {n} / {total}"
 }

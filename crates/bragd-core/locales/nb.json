@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "Du kastet 3. Land på Skjønnhetens hus, 26.",
  "learn.senet.beauty.why": "Hver brikke må stoppe på hus 26, Skjønnhetens hus, før den går av. Ingen brikke får hoppe forbi det.",
  "learn.senet.bear-off.goal": "Du kastet 1. Ta av brikken på 30.",
- "learn.senet.bear-off.why": "En brikke på hus 30 forlater brettet med ethvert kast. Fra 29 trenger den nøyaktig 2, og fra 28 nøyaktig 3."
+ "learn.senet.bear-off.why": "En brikke på hus 30 forlater brettet med ethvert kast. Fra 29 trenger den nøyaktig 2, og fra 28 nøyaktig 3.",
+ "learn.puzzles": "Oppgaver",
+ "learn.puzzle": "{title}: finn trekket.",
+ "learn.puzzle_miss": "Det trekket er lovlig, men det er ikke det rette. Se etter en gang til.",
+ "learn.puzzle_of": "Oppgave {n} av {total}"
 }

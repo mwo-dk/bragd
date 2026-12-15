@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "Du slog 3. Landa på Skönhetens hus, 26.",
  "learn.senet.beauty.why": "Varje pjäs måste stanna på hus 26, Skönhetens hus, innan den går av. Ingen pjäs får hoppa förbi det.",
  "learn.senet.bear-off.goal": "Du slog 1. Plocka av pjäsen på 30.",
- "learn.senet.bear-off.why": "En pjäs på hus 30 lämnar brädet vid vilket kast som helst. Från 29 behövs exakt 2, och från 28 exakt 3."
+ "learn.senet.bear-off.why": "En pjäs på hus 30 lämnar brädet vid vilket kast som helst. Från 29 behövs exakt 2, och från 28 exakt 3.",
+ "learn.puzzles": "Problem",
+ "learn.puzzle": "{title}: hitta draget.",
+ "learn.puzzle_miss": "Det draget är lagligt, men det är inte rätt. Titta igen.",
+ "learn.puzzle_of": "Problem {n} av {total}"
 }

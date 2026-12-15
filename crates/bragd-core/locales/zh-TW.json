@@ -2249,5 +2249,9 @@
  "learn.senet.beauty.goal": "你擲出 3。落在美之屋 26 上。",
  "learn.senet.beauty.why": "每枚棋子都必須停在 26 格美之屋上，之後才能繼續。任何棋子都不能越過它。",
  "learn.senet.bear-off.goal": "你擲出 1。把 30 上的棋子退出。",
- "learn.senet.bear-off.why": "停在 30 格的棋子任何點數都能離開棋盤。從 29 格需要恰好 2，從 28 格需要恰好 3。"
+ "learn.senet.bear-off.why": "停在 30 格的棋子任何點數都能離開棋盤。從 29 格需要恰好 2，從 28 格需要恰好 3。",
+ "learn.puzzles": "棋題",
+ "learn.puzzle": "{title}：找出這步棋。",
+ "learn.puzzle_miss": "這步合法，但不是正解。再想想。",
+ "learn.puzzle_of": "第 {n} 題，共 {total} 題"
 }

@@ -126,8 +126,12 @@ fn checker(step: &Step, t: &Try) -> Result<Verdict, GameError> {
     let held: Vec<&str> = t.part.iter().map(String::as_str).collect();
     // `step` judges a turn under way; before its first checker the plain board has the steps.
     let now = if held.is_empty() { step.state()? } else { crate::step(step.variant, initial, line, &held)?.state };
+    // A whole turn named by its entry, as a puzzle's answer is.
+    if let Some(w) = t.wire.as_ref().filter(|w| held.is_empty() && now.moves.iter().any(|m| &m.wire == *w)) {
+        return judge(step, initial, line, w);
+    }
     let found: Vec<&LegalMove> = match &t.wire {
-        Some(w) => now.steps.iter().chain(&now.moves).filter(|m| &m.wire == w).collect(),
+        Some(w) => now.steps.iter().filter(|m| &m.wire == w).collect(),
         None => now.steps.iter().filter(|m| fits(m, t)).collect(),
     };
     let Some(m) = found.first() else {
@@ -154,8 +158,59 @@ const BG_BAR: [&str; 7] = ["3-1", "8/5 6/5", "6-5", "24/18 18/13", "6-1", "8/2 2
 /// A Game played on until White has one checker left outside home, and threw 4-3.
 const BG_HOME: [&str; 45] = ["3-1", "8/5 6/5", "6-5", "8/2 8/3", "6-4", "8/2 6/2", "5-4", "8/3 6/2", "6-6", "8/2 13/7 13/7 13/7", "5-5", "13/8 8/3 13/8 8/3", "4-3", "6/2 5/2", "6-3", "13/7 6/3", "5-3", "7/2 5/2", "6-2", "13/7 6/4", "4-4", "6/2 6/2 7/3 7/3", "6-5", "13/7 7/2", "6-4", "13/7 7/3", "5-4", "7/2 6/2", "6-6", "13/7 24/18* 18/12 12/6", "5-5", "bar/20 6/1* 20/15 15/10", "4-3", "bar/21* 6/3", "6-3", "bar/19 10/7", "5-3", "7/2 21/18*", "6-2", "bar/19 3/1", "4-4", "18/14 14/10", "6-5", "19/13 13/8", "4-3"];
 
-pub fn find(key: &str) -> Option<&'static Step> {
-    STEPS.iter().find(|s| s.key == key)
+/// The step or puzzle `key`.
+pub fn find(key: &str) -> Option<Step> {
+    STEPS.iter().copied().chain(puzzles()).find(|s| s.key == key)
+}
+
+/// The teaching positions ([`crate::positions`]) whose move is the one to find: Learn to play's
+/// puzzles, after the steps. A puzzle's key is its position's, and so are its texts.
+pub const PUZZLES: &[&str] = &[
+    "chess.back-rank-mate",
+    "chess.stalemate-thrown-away",
+    "chess.knight-fork-on-the-queen",
+    "chess960.castling-goes-somewhere-else",
+    "shatranj.baring-the-king",
+    "chaturanga.the-elephant-steps-forward",
+    "seirawan.the-hawk-does-not-come-back",
+    "capablanca.the-archbishop-mates-alone",
+    "capablanca.a-fork-with-two-different-legs",
+    "kingofthehill.the-hill-is-four-squares",
+    "racingkings.the-check-you-cannot-play",
+    "xiangqi.cannon-needs-a-screen",
+    "xiangqi.generals-may-not-face",
+    "janggi.cannon-with-nothing-to-leap",
+    "janggi.bikjang",
+    "shogi.pawn-drop-that-may-not-mate",
+    "shogi.knight-out-of-nowhere",
+    "go-9.the-vital-point",
+    "go-13.the-cut-that-hits-both",
+    "go-19.the-ladder",
+    "draughts.must-take-the-most",
+    "hnefatafl.shieldwall",
+    "hnefatafl.caught-beside-the-throne",
+    "brandubh.captured-against-the-corner",
+    "tablut.lines-before-material",
+    "backgammon.the-two-dice-are-one-move",
+    "ur.the-safe-square-is-worth-sitting-on",
+    "senet.the-water-is-not-progress",
+];
+
+/// Each puzzle as a step: its position, and its answer as the goal.
+pub fn puzzles() -> impl Iterator<Item = Step> {
+    PUZZLES.iter().filter_map(|key| crate::positions::POSITIONS.iter().find(|p| p.key == *key)).filter_map(|p| {
+        Some(Step {
+            variant: p.variant,
+            key: p.key,
+            diagram: if p.line.is_empty() { p.diagram } else { "" },
+            line: p.line,
+            goal: Goal::Moves(std::slice::from_ref(p.answer.as_ref()?)),
+        })
+    })
+}
+
+pub fn is_puzzle(key: &str) -> bool {
+    PUZZLES.contains(&key)
 }
 
 const fn at(variant: &'static str, key: &'static str, diagram: &'static str, goal: Goal) -> Step {
@@ -275,7 +330,7 @@ mod tests {
 
     #[test]
     fn a_knight_try_is_right_legal_or_against_the_rules() {
-        let s = find("chess.knight").unwrap();
+        let s = &find("chess.knight").unwrap();
         assert!(matches!(attempt(s, &board("g1", "f3")), Ok(Verdict::Right { .. })));
         assert_eq!(attempt(s, &board("g1", "h3")), Ok(Verdict::Miss));
         assert_eq!(attempt(s, &board("g1", "g3")), Ok(Verdict::Illegal));
@@ -284,14 +339,14 @@ mod tests {
 
     #[test]
     fn the_king_may_not_step_into_check() {
-        let s = find("chess.king").unwrap();
+        let s = &find("chess.king").unwrap();
         assert_eq!(attempt(s, &board("e1", "f2")), Ok(Verdict::Illegal));
         assert!(matches!(attempt(s, &board("e1", "d2")), Ok(Verdict::Right { .. })));
     }
 
     #[test]
     fn a_promotion_asks_which_piece() {
-        let s = find("chess.promotion").unwrap();
+        let s = &find("chess.promotion").unwrap();
         let Ok(Verdict::Choose { moves }) = attempt(s, &board("b7", "b8")) else { panic!() };
         assert_eq!(moves.len(), 4);
         let pick = |w: &str| attempt(s, &Try { wire: Some(w.into()), ..Try::default() });
@@ -301,24 +356,24 @@ mod tests {
 
     #[test]
     fn any_mate_reaches_a_mate_goal() {
-        let s = find("chess.checkmate").unwrap();
+        let s = &find("chess.checkmate").unwrap();
         assert!(matches!(attempt(s, &board("b1", "b8")), Ok(Verdict::Right { .. })));
                 assert_eq!(attempt(s, &board("b1", "b6")), Ok(Verdict::Miss));
     }
 
     #[test]
     fn a_stone_is_placed_on_an_empty_point_only() {
-        let s = find("go-9.place").unwrap();
+        let s = &find("go-9.place").unwrap();
         let place = |to: &str| attempt(s, &Try { to: Some(to.into()), ..Try::default() });
         assert!(matches!(place("e5"), Ok(Verdict::Right { .. })));
         assert_eq!(place("a1"), Ok(Verdict::Miss));
-        let s = find("go-9.capture").unwrap();
+        let s = &find("go-9.capture").unwrap();
         assert_eq!(attempt(s, &Try { to: Some("e5".into()), ..Try::default() }), Ok(Verdict::Illegal));
     }
 
     #[test]
     fn a_backgammon_turn_is_judged_once_both_dice_are_played_in_either_order() {
-        let s = find("backgammon.move").unwrap();
+        let s = &find("backgammon.move").unwrap();
         for order in [["8", "5", "6", "5"], ["6", "5", "8", "5"]] {
             let Ok(Verdict::Part { part, .. }) = attempt(s, &board(order[0], order[1])) else { panic!("{order:?}") };
             let t = Try { part, ..board(order[2], order[3]) };
@@ -331,13 +386,13 @@ mod tests {
 
     #[test]
     fn a_checker_on_the_bar_must_come_in_first() {
-        let s = find("backgammon.bar").unwrap();
+        let s = &find("backgammon.bar").unwrap();
         assert_eq!(attempt(s, &board("13", "9")), Ok(Verdict::Illegal));
     }
 
     #[test]
     fn a_seirawan_gate_is_a_drop_with_a_start() {
-        let s = find("seirawan.gating").unwrap();
+        let s = &find("seirawan.gating").unwrap();
         let Ok(Verdict::Choose { moves }) = attempt(s, &board("g1", "f3")) else { panic!() };
         assert_eq!(moves.len(), 3);
         let gate = moves.iter().find(|m| m.wire == "g1f3h").and_then(|m| m.drop.clone()).unwrap();
@@ -347,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_tafl_capture_takes_the_piece_off() {
-        let s = find("hnefatafl.capture").unwrap();
+        let s = &find("hnefatafl.capture").unwrap();
         let Ok(Verdict::Right { state }) = attempt(s, &board("h4", "c4")) else { panic!() };
         assert!(state.board.pieces.iter().all(|p| p.square != "c3"));
         assert_eq!(attempt(s, &board("h4", "g3")), Ok(Verdict::Illegal));
@@ -355,19 +410,31 @@ mod tests {
 
     #[test]
     fn janggi_passes_by_its_button() {
-        let s = find("janggi.pass").unwrap();
+        let s = &find("janggi.pass").unwrap();
         assert!(matches!(attempt(s, &Try { wire: Some("e2e2".into()), ..Try::default() }), Ok(Verdict::Right { .. })));
         assert_eq!(attempt(s, &board("e2", "f3")), Ok(Verdict::Miss));
     }
 
     #[test]
     fn a_race_piece_enters_from_waiting_and_leaves_for_home() {
-        let s = find("ur.bear-off").unwrap();
+        let s = &find("ur.bear-off").unwrap();
         let t = |from: &str, to: &str| attempt(s, &board(from, to));
         let state = s.state().unwrap();
         let off = state.moves.iter().find(|m| m.wire == "13-15").unwrap();
         assert!(matches!(t(off.from.as_deref().unwrap(), off.to.as_deref().unwrap()), Ok(Verdict::Right { .. })));
         let enter = state.moves.iter().find(|m| m.wire == "0-2").unwrap();
         assert_eq!(t("waiting", enter.to.as_deref().unwrap()), Ok(Verdict::Miss));
+    }
+
+    #[test]
+    fn every_puzzle_is_a_teaching_position_whose_answer_is_right() {
+        assert_eq!(puzzles().count(), PUZZLES.len(), "a puzzle names no position with an answer");
+        for p in puzzles() {
+            let Goal::Moves([answer]) = p.goal else { panic!("{}", p.key) };
+            let t = Try { wire: Some((*answer).into()), ..Try::default() };
+            assert!(matches!(attempt(&p, &t), Ok(Verdict::Right { .. })), "{}", p.key);
+            assert!(is_puzzle(p.key) && find(p.key) == Some(p));
+        }
+        assert!(!is_puzzle("chess.knight"));
     }
 }

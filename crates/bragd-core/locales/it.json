@@ -2275,5 +2275,9 @@
  "learn.senet.beauty.goal": "Hai tirato 3. Atterra sulla Casa della Bellezza, la 26.",
  "learn.senet.beauty.why": "Ogni pezzo deve fermarsi sulla casa 26, la Casa della Bellezza, prima di proseguire. Nessun pezzo può saltarla.",
  "learn.senet.bear-off.goal": "Hai tirato 1. Togli il pezzo dalla 30.",
- "learn.senet.bear-off.why": "Un pezzo sulla casa 30 esce dalla scacchiera con qualsiasi tiro. Dalla 29 gli serve esattamente 2, e dalla 28 esattamente 3."
+ "learn.senet.bear-off.why": "Un pezzo sulla casa 30 esce dalla scacchiera con qualsiasi tiro. Dalla 29 gli serve esattamente 2, e dalla 28 esattamente 3.",
+ "learn.puzzles": "Problemi",
+ "learn.puzzle": "{title}: trova la mossa.",
+ "learn.puzzle_miss": "Questa mossa è legale, ma non è quella giusta. Guarda di nuovo.",
+ "learn.puzzle_of": "Problema {n} di {total}"
 }

@@ -2275,5 +2275,9 @@
  "learn.senet.beauty.goal": "Has tret 3. Aterra a la Casa de la Bellesa, la 26.",
  "learn.senet.beauty.why": "Cada peça s'ha d'aturar a la casella 26, la Casa de la Bellesa, abans de sortir. Cap peça no pot saltar-la.",
  "learn.senet.bear-off.goal": "Has tret 1. Treu la peça de la 30.",
- "learn.senet.bear-off.why": "Una peça a la casella 30 surt del tauler amb qualsevol tirada. Des de la 29 necessita exactament 2, i des de la 28 exactament 3."
+ "learn.senet.bear-off.why": "Una peça a la casella 30 surt del tauler amb qualsevol tirada. Des de la 29 necessita exactament 2, i des de la 28 exactament 3.",
+ "learn.puzzles": "Problemes",
+ "learn.puzzle": "{title}: troba la jugada.",
+ "learn.puzzle_miss": "Aquesta jugada és legal, però no és la que cal. Mira-ho de nou.",
+ "learn.puzzle_of": "Problema {n} de {total}"
 }

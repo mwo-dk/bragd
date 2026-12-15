@@ -2249,5 +2249,9 @@
  "learn.senet.beauty.goal": "3이 나왔습니다. 아름다움의 칸인 26에 내려서세요.",
  "learn.senet.beauty.why": "모든 말은 나가기 전에 아름다움의 칸인 26에 멈춰야 합니다. 어떤 말도 그 칸을 뛰어넘을 수 없습니다.",
  "learn.senet.bear-off.goal": "1이 나왔습니다. 30의 말을 빼내세요.",
- "learn.senet.bear-off.why": "30번 칸의 말은 어떤 던짐이든 판을 떠납니다. 29에서는 정확히 2가, 28에서는 정확히 3이 필요합니다."
+ "learn.senet.bear-off.why": "30번 칸의 말은 어떤 던짐이든 판을 떠납니다. 29에서는 정확히 2가, 28에서는 정확히 3이 필요합니다.",
+ "learn.puzzles": "퍼즐",
+ "learn.puzzle": "{title}: 수를 찾으세요.",
+ "learn.puzzle_miss": "그 수는 둘 수 있지만 정답이 아닙니다. 다시 살펴보세요.",
+ "learn.puzzle_of": "{total}문제 중 {n}번째"
 }

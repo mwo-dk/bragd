@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "Viskasid 3. Maandu Ilu majale, 26.",
  "learn.senet.beauty.why": "Iga kivi peab enne edasiminekut peatuma majal 26, Ilu majal. Ükski kivi ei tohi sellest mööda hüpata.",
  "learn.senet.bear-off.goal": "Viskasid 1. Too 30. majal olev kivi välja.",
- "learn.senet.bear-off.why": "Majal 30 olev kivi lahkub laualt iga viske korral. Majast 29 vajab ta täpselt kahte ja majast 28 täpselt kolme."
+ "learn.senet.bear-off.why": "Majal 30 olev kivi lahkub laualt iga viske korral. Majast 29 vajab ta täpselt kahte ja majast 28 täpselt kolme.",
+ "learn.puzzles": "Ülesanded",
+ "learn.puzzle": "{title}: leia käik.",
+ "learn.puzzle_miss": "See käik on lubatud, aga see pole õige. Vaata uuesti.",
+ "learn.puzzle_of": "Ülesanne {n} / {total}"
 }

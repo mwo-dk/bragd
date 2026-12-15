@@ -2262,5 +2262,9 @@
  "learn.senet.beauty.goal": "You threw 3. Land on the House of Beauty, 26.",
  "learn.senet.beauty.why": "Every piece must stop on house 26, the House of Beauty, before it goes on. No piece may jump past it.",
  "learn.senet.bear-off.goal": "You threw 1. Bear off the piece on 30.",
- "learn.senet.bear-off.why": "A piece on house 30 leaves the board on any throw. From 29 it needs exactly 2, and from 28 exactly 3."
+ "learn.senet.bear-off.why": "A piece on house 30 leaves the board on any throw. From 29 it needs exactly 2, and from 28 exactly 3.",
+ "learn.puzzles": "Puzzles",
+ "learn.puzzle": "{title}: find the move.",
+ "learn.puzzle_miss": "That move is legal, but it is not the one. Look again.",
+ "learn.puzzle_of": "Puzzle {n} of {total}"
 }

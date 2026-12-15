@@ -45,6 +45,9 @@
   const flipped = $derived(!!step && step.state.toMove?.index === 1 && family.id !== "go");
   const targets = $derived(st ? [...new Set(movesOf(st, sel).map((m) => m.to).filter(Boolean))] : []);
 
+  /** Where the list `s` is in starts: steps first, then puzzles. */
+  const first = (/** @type {any} */ s) => (s.puzzle ? (steps?.findIndex((/** @type {any} */ x) => x.puzzle) ?? 0) : 0);
+
   function show(/** @type {number} */ i) {
     at = i;
     st = steps?.[i]?.state ?? null;
@@ -121,7 +124,7 @@
       </div>
 
       <aside class="panel">
-        <p class="count">{t("learn.step_of", { n: at + 1, total: steps.length })}{#if family.variants.length > 1}{" · "}{step.variantName}{/if}</p>
+        <p class="count">{t(step.puzzle ? "learn.puzzle_of" : "learn.step_of", { n: at + 1 - first(step), total: steps.filter((/** @type {any} */ s) => s.puzzle === step.puzzle).length })}{#if family.variants.length > 1}{" · "}{step.variantName}{/if}</p>
         <p class="goal">{step.goal}</p>
         {#if st.board.dice.length && family.id !== "backgammon"}
           <p class="count">{t("play.thrown", { n: st.board.dice.join(" ") })}</p>
@@ -169,16 +172,24 @@
           {/if}
         </div>
 
-        <h2 id="{uid}-steps">{t("learn.steps")}</h2>
-        <ol class="steps" aria-labelledby="{uid}-steps">
-          {#each steps as s, i}
-            <li>
-              <button class:done={s.done} aria-current={i === at ? "step" : undefined} aria-label="{i + 1}. {s.goal}{s.done ? ` (${t("learn.done")})` : ""}" title={s.goal} onclick={() => show(i)}>
-                {i + 1}{#if s.done}<span aria-hidden="true">✓</span>{/if}
-              </button>
-            </li>
-          {/each}
-        </ol>
+        {#snippet list(/** @type {string} */ id, /** @type {string} */ title, /** @type {boolean} */ puzzles)}
+          {#if steps?.some((/** @type {any} */ s) => s.puzzle === puzzles)}
+            <h2 id="{uid}-{id}">{title}</h2>
+            <ol class="steps" aria-labelledby="{uid}-{id}">
+              {#each steps as s, i}
+                {#if s.puzzle === puzzles}
+                  <li>
+                    <button class:done={s.done} aria-current={i === at ? "step" : undefined} aria-label="{i + 1 - first(s)}. {s.goal}{s.done ? ` (${t("learn.done")})` : ""}" title={s.goal} onclick={() => show(i)}>
+                      {i + 1 - first(s)}{#if s.done}<span aria-hidden="true">✓</span>{/if}
+                    </button>
+                  </li>
+                {/if}
+              {/each}
+            </ol>
+          {/if}
+        {/snippet}
+        {@render list("steps", t("learn.steps"), false)}
+        {@render list("puzzles", t("learn.puzzles"), true)}
       </aside>
     </div>
   {/if}

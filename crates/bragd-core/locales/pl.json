@@ -2288,5 +2288,9 @@
  "learn.senet.beauty.goal": "Wyrzuciłeś 3. Stań na Domu Piękna, 26.",
  "learn.senet.beauty.why": "Każda figura musi zatrzymać się na domu 26, Domu Piękna, zanim wyjdzie z gry. Żadna figura nie może go przeskoczyć.",
  "learn.senet.bear-off.goal": "Wyrzuciłeś 1. Zdejmij figurę z 30.",
- "learn.senet.bear-off.why": "Figura na domu 30 schodzi z planszy przy każdym rzucie. Z 29 potrzebuje dokładnie 2, a z 28 dokładnie 3."
+ "learn.senet.bear-off.why": "Figura na domu 30 schodzi z planszy przy każdym rzucie. Z 29 potrzebuje dokładnie 2, a z 28 dokładnie 3.",
+ "learn.puzzles": "Zadania",
+ "learn.puzzle": "{title}: znajdź ruch.",
+ "learn.puzzle_miss": "Ten ruch jest legalny, ale nie jest tym właściwym. Spójrz jeszcze raz.",
+ "learn.puzzle_of": "Zadanie {n} z {total}"
 }
