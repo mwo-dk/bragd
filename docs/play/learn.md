@@ -29,14 +29,40 @@ Nothing. The tutorial uses no Engine and nothing is downloaded.
 
 **Try again** sets the step's board up again. The list of steps under the goal opens any step, in any order. A step you have reached once is ticked.
 
-Moving works as in Play: click a piece, then a cell. In Go, click a point. A piece of either Side can be picked: moving the wrong Side's piece is a try like any other, and the rules refuse it.
+Moving works as in Play: click a piece, then a cell. In Go, click a point. In shogi, pick a piece in hand in the tray, then a square; in Seirawan chess, pick the hawk or elephant in the tray, then the piece that leaves its square and where it goes. A button under the goal plays a move that has no square, such as janggi's **Pass**. A piece of either Side can be picked: moving the wrong Side's piece is a try like any other, and the rules refuse it.
 
 ## The steps
 
-| Family | Steps |
-|---|---|
-| Chess | The rook, the bishop, the queen, the knight, the king, the pawn, a pawn taking, en passant, promotion, castling, getting out of check, checkmate |
-| Go | Placing a stone, capturing a stone, capturing on the edge |
+| Family | Variant | Steps |
+|---|---|---|
+| Chess | Chess | The rook, the bishop, the queen, the knight, the king, the pawn, a pawn taking, en passant, promotion, castling, getting out of check, checkmate |
+| | Chess960 | Castling onto the rook |
+| | Shatranj | The alfil, the ferz |
+| | Chaturanga | The elephant |
+| | King of the Hill | Winning on the hill |
+| | Racing Kings | The race to the eighth rank, with no check allowed |
+| | Seirawan chess | Gating the hawk |
+| | Capablanca chess | The archbishop, the chancellor |
+| Xiangqi | Xiangqi | The chariot, the horse, the elephant, the advisor, the general, the cannon, the soldier |
+| | Janggi | The cannon, the elephant, the palace diagonals, passing |
+| Shogi | Shogi | The pawn, the silver, the gold, the knight, promotion, drops |
+| Go | Go 9×9 | Placing a stone, capturing a stone, capturing on the edge |
+| Draughts | English checkers | A man's move, a compulsory capture |
+| | International draughts | Taking the most |
+| | Brazilian draughts | The flying king |
+| Tafl | Hnefatafl (Copenhagen) | Moving, capturing, the king's escape to a corner |
+| Backgammon | Backgammon | Moving by the dice, hitting a blot, coming in from the bar, bearing off |
+| Ur | The Royal Game of Ur | Entering, the rosette, capturing, bearing off |
+| | Ur (Masters) | The rosette that is not safe |
+| | Ur (Blitz) | Round the far end |
+| | Aseb | Bearing off at the end of the long row |
+| Senet | Senet | Moving by the sticks, swapping, the House of Beauty, bearing off |
+
+The other tafl Variants, Go 13×13 and 19×19 play by the same rules as the steps above, so they have no steps of their own. A Variant that is off takes its steps with it.
+
+### Backgammon, Ur and senet
+
+The dice are thrown for you: each step starts with the throw it is about. In backgammon you move one checker at a time, as in Play; the turn is judged once both dice are used, and **Try again** takes the checkers back. Bring a piece in from the tray of waiting pieces in Ur, and click the tray of pieces off the board to bear off where the rules allow it.
 
 ## Settings and config.toml
 
