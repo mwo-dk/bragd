@@ -311,9 +311,25 @@ impl Board {
         Some(out)
     }
 
+    /// A plain move: a man one step forward, a king along a clear diagonal (one step unless
+    /// kings fly in this variant).
+    fn slides(&self, from: usize, to: usize) -> bool {
+        let ((fx, fy), (tx, ty)) = (self.xy(from), self.xy(to));
+        let (dx, dy) = (tx - fx, ty - fy);
+        if dx == 0 || dx.abs() != dy.abs() {
+            return false;
+        }
+        if !king(self.cells[from]) {
+            return dy == if self.white { -1 } else { 1 };
+        }
+        let clear = |k: i32| self.at(fx + dx.signum() * k, fy + dy.signum() * k).is_some_and(|c| self.cells[c] == 0);
+        (self.v.flying || dx.abs() == 1) && (1..dx.abs()).all(clear)
+    }
+
     /// A move as a game file writes it, from the squares it names (the piece's first, where it
     /// lands last, a capture's between) and whether it is written as a capture: None when it
-    /// cannot be played. Gives the board and the cells it left and went to.
+    /// cannot be played (a plain move that is no step forward and no king's clear diagonal is
+    /// not played either). Gives the board and the cells it left and went to.
     pub fn play(&self, squares: &[usize], capture: bool, search: &Captures) -> Option<(Board, usize, usize)> {
         let (&from, &to) = (squares.first()?, squares.last()?);
         if from.max(to) >= self.cells.len() {
@@ -373,6 +389,7 @@ impl Board {
                 }
             }
             None if capture => return None,
+            None if !self.slides(from, to) => return None,
             None => {}
         }
         if b.cells[to] != 0 && to != from {
@@ -649,6 +666,26 @@ mod tests {
         assert!(b.play(&[z, a], true, &search).is_none(), "no piece there");
         assert!(b.play(&[a], false, &search).is_none(), "one square is no move");
         assert!(b.play(&[a, 10_000], false, &search).is_none(), "off the board");
+    }
+
+    #[test]
+    fn a_plain_move_is_a_step_forward_or_a_kings_clear_diagonal() {
+        let v = INTERNATIONAL;
+        let search = Captures::new();
+        let sq = |n: u32| v.cell(n).unwrap();
+        let plays = |fen: &str, a: u32, z: u32| Board::from_fen(v, fen).unwrap().play(&[sq(a), sq(z)], false, &search).is_some();
+        assert!(plays("W:W32:B1", 32, 28), "a man steps forward");
+        assert!(!plays("W:W32:B1", 32, 37), "a man does not step back");
+        assert!(!plays("W:W32:B1", 32, 23), "a man does not move two squares");
+        assert!(!plays("B:W50:B1", 1, 50), "1-50 is no move");
+        assert!(plays("W:WK46:B1", 46, 28), "a flying king along a clear diagonal");
+        assert!(!plays("W:WK46,37:B1", 46, 28), "a king does not pass over a piece");
+        assert!(!plays("W:WK46:B1", 46, 47), "a king moves diagonally");
+        // English kings move one square.
+        let e = ENGLISH;
+        let b = Board::from_fen(e, "W:WK29:B1").unwrap();
+        assert!(b.play(&[e.cell(29).unwrap(), e.cell(25).unwrap()], false, &search).is_some());
+        assert!(b.play(&[e.cell(29).unwrap(), e.cell(22).unwrap()], false, &search).is_none(), "an English king does not fly");
     }
 
     #[test]

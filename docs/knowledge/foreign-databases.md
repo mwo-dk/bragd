@@ -83,7 +83,7 @@ Lichess and other sites put commands such as `[%clk 0:03:00]` and `[%eval 0.17]`
 
 #### Why does a Game stop part way?
 
-The file has a move that cannot be played from the position before it. Bragd shows the moves up to that one and names it.
+The file has a move that cannot be played from the position before it. Bragd shows the moves up to that one and names it. In draughts this includes a man moving backwards or two squares without a capture, and a king passing over a piece.
 
 #### How does Bragd read a chess game's FEN tag?
 
