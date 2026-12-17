@@ -20,7 +20,7 @@ pub fn player(tx: &mut Transaction, name: &str) -> Result<uuid::Uuid, Error> {
 fn code() -> String {
     use base64::Engine;
     let mut b = [0u8; 16];
-    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).expect("the OS random source");
+    aws_lc_rs::rand::SecureRandom::fill(&aws_lc_rs::rand::SystemRandom::new(), &mut b).expect("the OS random source");
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 

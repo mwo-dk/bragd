@@ -13,10 +13,10 @@ bragd-games = { path = "../bragd-games" }
 bragd-core = { path = "../bragd-core" }
 # Glicko-2, as Clubs rate their members.
 bragd-clubs = { path = "../bragd-clubs" }
-# Postgres, with TLS to Supabase's database over rustls on ring, as the rest of Bragd's TLS.
+# Postgres, with TLS to Supabase's database over rustls on aws-lc-rs, as the rest of Bragd's TLS.
 postgres = { version = "0.19", features = ["with-serde_json-1", "with-uuid-1"] }
 tokio-postgres-rustls = "0.14"
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
 # The HTTP API, behind the host's TLS proxy: hyper on tokio, so a slow client holds a task, not a
 # worker, and every connection has a deadline.
@@ -25,7 +25,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync"] }
 # JWT signatures (HS256, ES256, RS256) and TURN credentials: tools/bom/crypto.toml.
-ring = "0.17"
+aws-lc-rs = "1"
 # The signing keys Supabase Auth publishes (JWKS).
 ureq = { version = "3", features = ["platform-verifier", "json"] }
 base64 = "0.23"

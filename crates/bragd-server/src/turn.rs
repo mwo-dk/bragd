@@ -10,8 +10,8 @@ use base64::Engine;
 /// The username and password for `user` at `now` (seconds since 1970), under `secret`.
 pub fn credentials(secret: &str, user: &str, now: u64) -> (String, String) {
     let username = format!("{}:{}", now + TTL, user);
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, secret.as_bytes());
-    let signature = ring::hmac::sign(&key, username.as_bytes());
+    let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, secret.as_bytes());
+    let signature = aws_lc_rs::hmac::sign(&key, username.as_bytes());
     let password = base64::engine::general_purpose::STANDARD.encode(signature.as_ref());
     (username, password)
 }
