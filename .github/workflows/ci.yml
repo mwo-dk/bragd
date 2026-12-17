@@ -59,7 +59,7 @@ jobs:
       # in the next pull request. A skipped matrix entry is simply absent, so "CI result" is
       # unaffected.
       matrix:
-        os: ${{ fromJSON(github.event_name != 'pull_request' && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"]' || '["ubuntu-24.04"]') }}
+        os: ["ubuntu-24.04", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"] # TEMP (#547): every machine on this PR; reverted before merge
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
