@@ -7,6 +7,7 @@ use bragd_peers::find::{advertise, interfaces, look};
 /// The announcing and the looking each have their own mDNS daemon, as two Helpers do, so the
 /// packets go through the system's multicast sockets.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS lets a program on the local network only once the user allows it, or as root: ci.yml runs it so")]
 fn looking_around_finds_an_announced_helper() {
     // Keys of this run's own: other Helpers on the network may answer too.
     let key = |who: &str| format!("{:08x}{who}", std::process::id());
