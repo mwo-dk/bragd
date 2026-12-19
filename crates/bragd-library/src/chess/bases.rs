@@ -27,6 +27,11 @@ pub fn scid(path: &Path) -> io::Result<scid::Base> {
     scid::Base::open(Box::new(move |ext| Ok(Box::new(File::open(p.with_extension(ext))?) as Box<dyn Source>)), v5)
 }
 
+/// The games file beside the SCID index at `path`.
+pub(crate) fn scid_games(path: &Path) -> PathBuf {
+    path.with_extension(if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("si5")) { "sg5" } else { "sg4" })
+}
+
 /// Whether `path` is a ChessBase database's header file, or an archive of one (`.cbv`), by its
 /// name.
 pub fn is_cbh(path: &Path) -> bool {

@@ -39,7 +39,7 @@
       <progress max="1" value={job.progress ?? undefined}></progress>
       <small>{job.count}</small>
     {/if}
-    {#if job.report}<p>{job.report}</p>{/if}
+    {#if job.report}<p class:short={job.short}>{job.report}</p>{/if}
     {#if job.error}<p class="error">{job.error}</p>{/if}
   {:else if error}
     <p class="error">{error}</p>
@@ -69,6 +69,13 @@
   }
   p {
     margin: 0;
+  }
+  .short {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    padding: 0.4rem 0.6rem;
+    border-inline-start: 3px solid var(--red);
+    background: var(--alt);
   }
   small {
     color: var(--dim);

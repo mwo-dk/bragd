@@ -18,13 +18,13 @@ fn dir(name: &str) -> PathBuf {
 const SAMPLE: &str = r#"{
   "next_id": 3,
   "jobs": [
-    { "id": 1, "work": { "kind": "fetch", "source": "twic" }, "status": "done", "done": 2048, "total": 2048, "error": null, "resumed": 1, "report": null },
+    { "id": 1, "work": { "kind": "fetch", "source": "twic" }, "status": "done", "done": 2048, "total": 2048, "error": null, "resumed": 1, "report": { "files": [], "removed": [], "library": null, "short": [{ "file": "twic1601g.zip", "read": 2047, "unread": 1, "missing": 0, "capped": false, "error": "invalid checksum" }], "again": true } },
     { "id": 2, "work": { "kind": "import", "path": "/home/anna/games.pgn", "library": "/home/anna/main.bragd", "source": "mine" }, "status": "failed", "done": 10, "total": null, "error": "no such file", "resumed": 0, "report": null }
   ],
   "sources": {
     "twic": {
       "options": { "enabled": true, "schedule": "weekly", "only_unmetered": true, "disk_cap": 1000000000, "max_download": null, "url": "", "routes": [{ "strip": { "min_rating": 2200 }, "library": "main" }], "after_import": "strip" },
-      "memo": { "last_fetch": 1800000000, "last_try": 1800000000, "last_issue": 1600 }
+      "memo": { "last_fetch": 1800000000, "last_try": 1800000000, "last_issue": 1600, "short": [{ "file": "twic1601g.zip", "read": 2047, "unread": 1, "missing": 0, "capped": false, "error": "invalid checksum" }], "short_tries": 1 }
     }
   }
 }"#;
@@ -63,6 +63,9 @@ fn every_committed_version_keeps_its_jobs_and_sources() {
         assert!(o.enabled && o.only_unmetered, "v{v}");
         assert_eq!((o.disk_cap, o.routes[0].library.as_str(), o.routes[0].strip.as_ref().and_then(|s| s.min_rating)), (Some(1_000_000_000), "main", Some(2200)), "v{v}");
         assert_eq!((twic.memo.last_fetch, twic.memo.last_issue), (Some(1_800_000_000), Some(1600)), "v{v}");
+        let report = st.jobs[0].report.as_ref().unwrap();
+        assert!(report.again && report.short == twic.memo.short, "v{v}");
+        assert_eq!((twic.memo.short[0].read, twic.memo.short[0].unread, twic.memo.short_tries), (2047, 1, 1), "v{v}");
     }
 }
 

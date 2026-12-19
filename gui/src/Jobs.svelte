@@ -42,7 +42,7 @@
       <progress max="1" value={j.progress ?? undefined}></progress>
     {/if}
     <small>{j.count}</small>
-    {#if j.report}<p>{j.report}</p>{/if}
+    {#if j.report}<p class:notice={j.short} class:short={j.short}>{j.report}</p>{/if}
     {#if j.error}<p class="error">{j.error}</p>{/if}
   </article>
 {/snippet}
@@ -115,6 +115,10 @@
   small,
   .dim {
     color: var(--dim);
+  }
+  .short {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .notice {
     padding: 0.4rem 0.6rem;

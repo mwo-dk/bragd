@@ -127,6 +127,11 @@ fn archived_pgn(path: &Path) -> Option<PathBuf> {
     super::bases::unpacked(path).ok()?.into_iter().next().filter(|p| is_pgn(p))
 }
 
+/// An index of `len` bytes holds whole entries of `entry` bytes, or its last one was cut.
+fn whole_entries(len: u64, entry: u64) -> io::Result<()> {
+    if len.is_multiple_of(entry) { Ok(()) } else { Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the index ends in the middle of a game")) }
+}
+
 /// The games of a ChessBase database (`cbh`), as the pass over a PGN file sees them: a game's
 /// `offset` is its record in the `.cbh` file. `read` is told how far of `size` it is: an
 /// archive's (`.cbv`) `size` is twice its own, the first half its unpacking (stopped by `stop`
@@ -256,6 +261,8 @@ pub struct Table {
     source: Mutex<Source>,
     /// A SCID database's names and files, when the file is one (`scid`).
     scid: Option<Arc<bragd_gamefiles::chess::scid::Base>>,
+    /// The bytes of a SCID database's games file.
+    scid_games: u64,
     /// A ChessBase archive's unpacked files, kept while this reads them (`cbv::hold`).
     _held: Option<super::bases::Held>,
 }
@@ -285,11 +292,17 @@ impl Table {
         let source = Mutex::new(Source { path: path.to_path_buf(), open: None });
         if super::bases::is_scid(path) {
             let base = Arc::new(super::bases::scid(path)?);
+            let scid_games = std::fs::metadata(super::bases::scid_games(path))?.len();
             let (sh, st, b, rd) = (shared.clone(), stop.clone(), base.clone(), read.clone());
+            let v5 = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("si5"));
             std::thread::Builder::new()
                 .name("chess-games".into())
-                .spawn(move || index(|each| scan::scid_heads(&b, &st, &rd, each), &sh, Format::Pgn, limits))?;
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), _held: None });
+                .spawn(move || index(|each| {
+                    scan::scid_heads(&b, &st, &rd, each)?;
+                    // SCID 5's index has no count, but a part of an entry says it was cut.
+                    if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
+                }, &sh, Format::Pgn, limits))?;
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None });
         }
         if super::bases::is_cbh(path) {
             // An archive is unpacked first, then read: its bar has both (`scan_cbh`).
@@ -299,7 +312,7 @@ impl Table {
                 .name("chess-games".into())
                 .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits))?;
             let _held = super::bases::is_cbv(path).then(|| super::bases::hold(path));
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, _held });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held });
         }
         let r = reader(path, read.clone(), u64::MAX)?;
         let (sh, st, rd) = (shared.clone(), stop.clone(), read.clone());
@@ -310,12 +323,26 @@ impl Table {
             let r = BufReader::with_capacity(1 << 16, crate::stream::capped(r, limits.ratio, &rd, &halt));
             index(|each| scan(r, &st, format, true, false, each), &sh, format, limits)
         })?;
-        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, _held: None })
+        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None })
     }
 
     pub fn progress(&self) -> Progress {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         Progress { games: s.recs.len(), done: s.done, capped: s.capped, read: self.read.load(Ordering::Relaxed).min(self.size), size: self.size, error: s.error.clone() }
+    }
+
+    /// How many Games the file says it has and does not: it was cut short. Only SCID 4's index
+    /// says how many it has.
+    pub fn missing(&self) -> u64 {
+        self.scid.as_ref().map_or(0, |b| b.stated().saturating_sub(b.count).into())
+    }
+
+    /// Whether the file has every byte of the game at index `i`: false where a SCID database's
+    /// games file was cut before the game's end, which `game` gives without its last moves.
+    pub fn has_all_of(&self, i: u32) -> bool {
+        let Some(base) = &self.scid else { return true };
+        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).recs.get(i as usize).map(|r| r.offset);
+        at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games)
     }
 
     /// The games that `q` lets through, in its order: their indices (from 0). A position is

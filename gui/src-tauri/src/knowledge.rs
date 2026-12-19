@@ -423,6 +423,8 @@ pub struct SourceView {
     /// When it was fetched last, and the last error.
     pub last: String,
     pub error: String,
+    /// What the last fetch could not read, and whether the next one asks again; empty: nothing.
+    pub short: String,
     pub paused: bool,
     /// What can be picked of it (Variants, game types, sections), those of Variants that are
     /// off left out; `options.parts` holds those it fetches.
@@ -516,6 +518,7 @@ pub fn sources_list(k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Sources
             rating_list: a.kind == sources::Kind::RatingList,
             last: ago(m.last_fetch, now),
             error: m.last_error.clone().unwrap_or_default(),
+            short: if m.short.is_empty() { String::new() } else { crate::helper_link::short_fetch(&m.short, m.short_tries > 0 || a.id.starts_with(sources::CUSTOM)) },
             paused: m.paused,
             disk_cap: o.disk_cap.map(limit_text).unwrap_or_default(),
             max_download: o.max_download.map(limit_text).unwrap_or_default(),

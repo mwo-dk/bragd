@@ -658,6 +658,48 @@ def jobs():
         state.unlink(missing_ok=True)
 
 
+def jobs_short():
+    """jobs-short-390.png and -1100.png: the Jobs page with an import of the test SCID database,
+    its index cut to half, and a fetch of The Week in Chess whose zip was damaged (written into
+    the Helper's state.json), both not complete."""
+    import time
+    home = Path(_env()["DEMO_HOME"])
+    state = home / ".local/share/bragd/helper/state.json"
+    test = HERE.parent.parent / "crates/bragd-gamefiles/src/chess/scid-test"
+    files = {e: home / f"Games/club.{e}" for e in ("si4", "sg4", "sn4")}
+    for e, f in files.items():
+        b = (test / f"test.{e}").read_bytes()
+        f.write_bytes(b[:len(b) // 2] if e == "si4" else b)
+    short = [{"file": "twic1663g.zip", "read": 5214, "unread": 0, "missing": 0, "capped": False, "error": "Invalid checksum"}]
+    job = {"id": 1, "work": {"kind": "fetch", "source": "twic"}, "status": "done", "done": 5214, "total": None, "error": None,
+           "report": {"files": [], "removed": [], "library": None, "short": short, "again": True}}
+    options = {"enabled": True, "schedule": "weekly"}
+    picker = stand_in_picker("/home/demo/Games/club.si4")
+    config('[look]\nfile_picker = "coxswain"\n')
+    state.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        for w, h in WIDTHS.items():
+            now = int(time.time())
+            state.write_text(json.dumps({"format": 1, "next_id": 1, "jobs": [job], "sources": {
+                "twic": {"options": options, "memo": {"last_fetch": now - 7 * 86400, "last_try": now, "last_issue": 1662, "short": short, "short_tries": 1}}}}))
+            with Desktop(size=(w, h)) as d:
+                unfold(d)
+                nav(d, "chess", "Databases")
+                click(d, "Open a file…", "main")
+                d.wait(1.5)
+                click(d, "Import into Library", "main")
+                d.wait(2.5)
+                js(d, "document.querySelector('button.helper').click()")
+                d.wait(1.5)
+                d.shot(HERE / f"jobs-short-{w}.png")
+    finally:
+        config("")
+        picker.unlink(missing_ok=True)
+        state.unlink(missing_ok=True)
+        for f in files.values():
+            f.unlink(missing_ok=True)
+
+
 def source_pages():
     """sources-routes-390.png and -1100.png: The Week in Chess's Options at its Routes, one into
     main keeping every Game and one into a new Library, elite, keeping Games where both players
@@ -1398,7 +1440,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":

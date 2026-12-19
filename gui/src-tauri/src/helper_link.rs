@@ -14,6 +14,7 @@ use bragd_core::t;
 use bragd_helper::disk;
 use bragd_helper::helper::{self, Conn, Reply, Request};
 use bragd_helper::jobs::{Job, Report, Status, Work};
+use bragd_helper::sources::Short;
 use serde::Serialize;
 
 /// How long a window waits before it tries again to reach a Helper that did not answer.
@@ -173,8 +174,10 @@ pub struct JobView {
     /// `1,234 of 5,000`, or `1,234` when the total is not known.
     pub count: String,
     pub error: String,
-    /// What a Strip or Prune job did or would do.
+    /// What a Strip or Prune job did or would do, or what an import or a fetch could not read.
     pub report: String,
+    /// Not every Game came in: `report` says why.
+    pub short: bool,
     /// Queued or running: it can be cancelled.
     pub live: bool,
     /// Background analysis (`Work::Analyse`): the Jobs page lists it apart.
@@ -247,12 +250,43 @@ pub fn report(r: &Report) -> String {
     out.join(" ")
 }
 
+/// Which Games of some files did not come in and why, a file a line, in the words an opened
+/// file's page has.
+pub fn short_text(short: &[Short]) -> String {
+    let line = |s: &Short| {
+        let mut out = vec![t!("job.short_read", "file" => s.file, "games" => s.read)];
+        if s.unread > 0 {
+            out.push(t!("db.unread", "games" => s.unread));
+        }
+        if s.missing > 0 {
+            out.push(t!("db.cut", "games" => s.missing));
+        }
+        if s.capped {
+            out.push(t!("db.capped", "games" => s.read + s.unread));
+        }
+        if let Some(e) = &s.error {
+            out.push(t!("db.read_error", "why" => e.trim_end_matches('.')) + ".");
+        }
+        if s.missing == 0 && (s.capped || s.error.is_some()) {
+            out.push(t!("db.more_unknown"));
+        }
+        out.join(" ")
+    };
+    short.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// `short_text` of a Source's fetch, and whether its next one asks for what is missing.
+pub fn short_fetch(short: &[Short], again: bool) -> String {
+    format!("{}\n{}", short_text(short), t!(if again { "source.short_again" } else { "source.short_over" }))
+}
+
 fn fraction(j: &Job) -> Option<f64> {
     j.total.filter(|&t| t > 0).map(|t| (j.done as f64 / t as f64).clamp(0.0, 1.0))
 }
 
 pub fn job_view(j: &Job) -> JobView {
-    let status_text = t!(&format!("job.status.{}", serde_json::to_value(j.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()));
+    let short = j.status == Status::Done && j.report.as_ref().is_some_and(|r| !r.short.is_empty());
+    let status_text = if short { t!("job.status.short") } else { t!(&format!("job.status.{}", serde_json::to_value(j.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default())) };
     JobView {
         id: j.id,
         // Background analysis shows under its own heading, which its jobs need not repeat.
@@ -273,8 +307,12 @@ pub fn job_view(j: &Job) -> JobView {
             (Work::Match { .. }, _) => String::new(),
             (Work::Analyse { .. }, Some(Report { left: Some(secs), .. })) if j.status == Status::Running => left(*secs),
             (Work::Analyse { .. }, _) => String::new(),
+            (Work::Fetch { .. }, Some(r)) if short => short_fetch(&r.short, r.again),
+            (_, Some(r)) if short => short_text(&r.short),
+            (Work::Import { .. } | Work::Fetch { .. } | Work::FetchGame { .. }, _) => String::new(),
             (_, r) => r.as_ref().map(report).unwrap_or_default(),
         },
+        short,
         live: matches!(j.status, Status::Queued | Status::Running),
         analysis: matches!(j.work, Work::Analyse { .. }),
     }
@@ -420,6 +458,41 @@ mod tests {
         assert_eq!(v.progress, Some(0.25));
         assert!(v.live && v.what.contains("twic"));
         assert!(!job_view(&Job { status: Status::Done, ..j }).live);
+    }
+
+    /// An import that did not read its whole file is not plainly done: how many Games came, how
+    /// many did not, and why, for each way to come short.
+    #[test]
+    fn an_import_that_came_short_says_so() {
+        let j = |s: Short| Job {
+            id: 1,
+            work: Work::Import { path: "/a/t.si4".into(), library: "/l/main.bragd".into(), source: "file".into() },
+            status: Status::Done,
+            done: 13,
+            total: None,
+            error: None,
+            resumed: 0,
+            report: Some(Report { short: vec![s], ..Default::default() }),
+            lent: None,
+            from: None,
+        };
+        let s = Short { file: "t.si4".into(), read: 13, ..Default::default() };
+        let unknown = "How many more Games it holds is not known.";
+        for (s, want) in [
+            (Short { missing: 17, ..s.clone() }, "The file is cut short. Games missing at its end: 17.".to_string()),
+            (Short { unread: 4, ..s.clone() }, "Games that could not be read: 4.".to_string()),
+            (Short { capped: true, ..s.clone() }, format!("{} {unknown}", t!("db.capped", "games" => 13))),
+            (Short { error: Some("bad block".into()), ..s.clone() }, format!("{}. {unknown}", t!("db.read_error", "why" => "bad block"))),
+        ] {
+            let v = job_view(&j(s));
+            assert_eq!((v.short, v.report), (true, format!("Games read from t.si4: 13. {want}")));
+            assert_ne!(v.status_text, t!("job.status.done"));
+        }
+        let whole = job_view(&Job { report: None, ..j(s.clone()) });
+        assert!(!whole.short && whole.report.is_empty() && whole.status_text == t!("job.status.done"));
+        // A fetch also says whether the rest is asked for again.
+        let fetch = |again| job_view(&Job { work: Work::Fetch { source: "twic".into() }, report: Some(Report { short: vec![s.clone()], again, ..Default::default() }), ..j(s.clone()) }).report;
+        assert!(fetch(true).ends_with(&t!("source.short_again")) && fetch(false).ends_with(&t!("source.short_over")));
     }
 
     #[test]
