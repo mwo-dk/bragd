@@ -492,11 +492,8 @@ impl Reader {
                 Some(c.game(i).map(|g| NewGame::from_go(&g)))
             }
             Reader::Table(t) => {
-                while t.progress().games <= i {
-                    if t.progress().done {
-                        return None;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(2));
+                if !listed(i, || t.progress()) {
+                    return None;
                 }
                 let row = t.row(i as u32)?;
                 Some(t.game(i as u32).map(|g| {
@@ -523,6 +520,18 @@ impl Reader {
                 }))
             }
         }
+    }
+}
+
+/// Whether the list has game `i` (from 0), once it has come that far or is done. Games and done
+/// are read from one `progress`: the last games may be listed between two.
+fn listed(i: usize, mut progress: impl FnMut() -> bragd_gamefiles::Progress) -> bool {
+    loop {
+        let p = progress();
+        if p.games > i || p.done {
+            return p.games > i;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }
 
@@ -1380,6 +1389,16 @@ pub(crate) mod tests {
         }
         assert_eq!(lib.merged_count(None).unwrap(), 0);
         assert_eq!(lib.merged(10, None).unwrap(), Vec::<i64>::new());
+    }
+
+    /// The last games and the end of the list can come just after a look that had neither.
+    #[test]
+    fn games_listed_as_the_list_ends_are_read() {
+        let at = |games, done| bragd_gamefiles::Progress { games, done, ..Default::default() };
+        let mut looks = [at(0, false), at(2, true)].into_iter();
+        assert!(listed(1, || looks.next().expect("the second look has the game")));
+        assert!(!listed(2, || at(2, true)), "past the last");
+        assert!(listed(0, || at(1, false)), "a list under way");
     }
 
     #[test]

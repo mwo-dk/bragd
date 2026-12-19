@@ -205,7 +205,7 @@ mod tests {
         assert_eq!((j.status, j.error.as_deref()), (Status::Done, None));
         let lib = d.0.join("lib/main.bragd");
         let count = || Library::open(&lib).unwrap().count().unwrap();
-        assert_eq!(count(), 2, "the two shogi Games, not the minishogi one");
+        assert_eq!(count(), 2, "the two shogi Games, not the minishogi one: {:?}", [1, 2, 3].map(|id| Library::open(&lib).unwrap().sources(id)));
         let memo = jobs.sources().into_iter().find(|(a, _, _)| a.id == "lishogi").unwrap().2;
         assert_eq!(memo.last_issue, Some(1_794_309_360), "when the newest Game was made");
         // The next fetch asks from then; the newest Game comes again and is stored once.
