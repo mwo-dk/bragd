@@ -1,0 +1,1 @@
+| **Encrypted connections are safe from a future quantum computer.** Bragd's TLS agrees its keys by X25519MLKEM768: always between Peers, and with every server that offers it for downloads and online play. A recording of the traffic cannot be read later. | [How Peers talk](peers/protocol.md#the-connection) |

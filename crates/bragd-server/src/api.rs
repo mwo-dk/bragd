@@ -720,7 +720,7 @@ pub(crate) fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str, Error> {
 
 fn random_bit() -> bool {
     let mut b = [0u8; 1];
-    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).is_ok() && b[0] & 1 == 1
+    aws_lc_rs::rand::SecureRandom::fill(&aws_lc_rs::rand::SystemRandom::new(), &mut b).is_ok() && b[0] & 1 == 1
 }
 
 #[cfg(test)]

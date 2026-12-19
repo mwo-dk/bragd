@@ -5,7 +5,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-use ring::signature::{self, UnparsedPublicKey};
+use aws_lc_rs::signature::{self, UnparsedPublicKey};
 use serde_json::Value;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -70,8 +70,8 @@ impl Verifier {
         match header["alg"].as_str() {
             Some("HS256") => {
                 let secret = self.secret.as_ref().ok_or("HS256 is not accepted here")?;
-                let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret);
-                ring::hmac::verify(&key, signed, &sig).map_err(|_| "bad signature")?;
+                let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, secret);
+                aws_lc_rs::hmac::verify(&key, signed, &sig).map_err(|_| "bad signature")?;
             }
             Some(alg @ ("ES256" | "RS256")) => {
                 let kid = header["kid"].as_str().unwrap_or_default();
@@ -153,8 +153,8 @@ fn parse_jwks(text: &str) -> Result<Vec<Key>, String> {
 /// A token signed with `secret` (HS256) for `claims`: for tests and the fakes.
 pub fn sign_hs256(secret: &str, claims: &Value) -> String {
     let signed = format!("{}.{}", B64.encode(r#"{"alg":"HS256","typ":"JWT"}"#), B64.encode(claims.to_string()));
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
-    let sig = ring::hmac::sign(&key, signed.as_bytes());
+    let key = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, secret.as_bytes());
+    let sig = aws_lc_rs::hmac::sign(&key, signed.as_bytes());
     format!("{signed}.{}", B64.encode(sig.as_ref()))
 }
 
@@ -166,7 +166,7 @@ pub fn user_claims(id: uuid::Uuid, exp: u64) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
+    use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 
     const NOW: u64 = 1_800_000_000;
 
@@ -208,9 +208,9 @@ mod tests {
 
     #[test]
     fn jwt_es256_checks_against_the_jwks() {
-        let rng = ring::rand::SystemRandom::new();
+        let rng = aws_lc_rs::rand::SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
-        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng).unwrap();
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref()).unwrap();
         let point = pair.public_key().as_ref();
         let jwks = serde_json::json!({ "keys": [{ "kty": "EC", "crv": "P-256", "kid": "k1", "alg": "ES256",
             "x": B64.encode(&point[1..33]), "y": B64.encode(&point[33..]) }] });

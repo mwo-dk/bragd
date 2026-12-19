@@ -12,9 +12,9 @@ use rustls::{CertificateError, DigitallySignedStruct, DistinguishedName, Error, 
 
 use crate::keys::{Key, from_spki};
 
-/// ring, as the rest of Bragd's TLS.
+/// aws-lc-rs, as the rest of Bragd's TLS.
 pub(crate) fn provider() -> Arc<CryptoProvider> {
-    static P: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| Arc::new(rustls::crypto::ring::default_provider()));
+    static P: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
     P.clone()
 }
 
@@ -120,4 +120,42 @@ pub(crate) fn client(me: Arc<rustls::sign::CertifiedKey>, server: Option<Key>) -
         .with_custom_certificate_verifier(Arc::new(Server(server)))
         .with_client_cert_resolver(Arc::new(rustls::client::AlwaysResolvesClientRawPublicKeys::new(me)));
     Ok(Arc::new(c))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keys::Identity;
+
+    struct Anyone;
+    impl Admit for Anyone {
+        fn admits(&self, _: &Key) -> bool {
+            true
+        }
+    }
+
+    /// Peers agree on the post-quantum hybrid, so a recording of today's traffic stays secret.
+    #[test]
+    fn peers_exchange_keys_post_quantum() {
+        let dir = std::env::temp_dir().join(format!("bp-tls-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (a, b) = (Identity::load_or_make(&dir.join("a")).unwrap(), Identity::load_or_make(&dir.join("b")).unwrap());
+        let mut s = rustls::ServerConnection::new(server(a.certified().unwrap(), Arc::new(Anyone)).unwrap()).unwrap();
+        let name = ServerName::try_from("peer").unwrap();
+        let mut c = rustls::ClientConnection::new(client(b.certified().unwrap(), Some(a.public)).unwrap(), name).unwrap();
+        let mut wire = Vec::new();
+        for _ in 0..10 {
+            wire.clear();
+            c.write_tls(&mut wire).unwrap();
+            s.read_tls(&mut wire.as_slice()).unwrap();
+            s.process_new_packets().unwrap();
+            wire.clear();
+            s.write_tls(&mut wire).unwrap();
+            c.read_tls(&mut wire.as_slice()).unwrap();
+            c.process_new_packets().unwrap();
+        }
+        assert!(!c.is_handshaking() && !s.is_handshaking());
+        assert_eq!(c.negotiated_key_exchange_group().map(|g| g.name()), Some(rustls::NamedGroup::X25519MLKEM768));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

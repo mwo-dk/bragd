@@ -20,7 +20,7 @@ Each machine makes one Ed25519 key the first time Peers are used, from the syste
 
 ## The connection
 
-Peers talk TLS 1.3 over TCP, port 47247, through rustls with ring. There are no certificates and no CA. Each side presents its Ed25519 key as a raw public key (RFC 7250), and proves it holds the private key with the handshake signature. Ed25519 is the only signature accepted, and TLS 1.2 is not offered.
+Peers talk TLS 1.3 over TCP, port 47247, through rustls with aws-lc-rs. The keys are exchanged by X25519MLKEM768, which adds post-quantum ML-KEM-768 to X25519, so a recording of the traffic stays secret even from a future quantum computer. There are no certificates and no CA. Each side presents its Ed25519 key as a raw public key (RFC 7250), and proves it holds the private key with the handshake signature. Ed25519 is the only signature accepted, and TLS 1.2 is not offered.
 
 | Side | Accepts |
 |---|---|
