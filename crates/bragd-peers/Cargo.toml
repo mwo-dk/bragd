@@ -27,7 +27,7 @@ if-addrs = "0.16"
 
 # Finding Peers on the home network. Its socket crate does not build on OpenBSD (`find::MDNS`).
 [target.'cfg(not(target_os = "openbsd"))'.dependencies]
-mdns-sd = { version = "0.22.0", default-features = false }
+mdns-sd = { version = "0.23.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # The machine's name.
