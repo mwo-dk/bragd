@@ -1554,6 +1554,7 @@
  "peers.error.off": "Turn on Peers first.",
  "peers.error.listen": "The Helper could not listen for Peers: {why}",
  "peers.error.no_network": "No home network address found to listen on. Pick an interface.",
+ "peers.error.refused": "macOS stopped the search: either Bragd is not allowed on the local network, or this Mac has no network. Allow Bragd under System Settings → Privacy & Security → Local Network, then look around again.",
  "peers.sync.never": "Not synced yet.",
  "peers.sync.at": "Position store synced {when}: {got} rows came, {rows} in all.",
  "peers.sync.failed": "Sync failed {when}: {why}",

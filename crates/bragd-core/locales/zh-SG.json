@@ -1544,6 +1544,7 @@
  "peers.error.off": "请先开启配对设备。",
  "peers.error.listen": "辅助程序无法为配对设备监听：{why}",
  "peers.error.no_network": "未找到可供监听的家庭网络地址。请选择一个网络接口。",
+ "peers.error.refused": "macOS 阻止了搜索：可能是 Bragd 未获准访问本地网络，也可能是这台 Mac 没有连接网络。请在“系统设置”→“隐私与安全”→“本地网络”中允许 Bragd，然后重新搜索。",
  "peers.sync.never": "尚未同步。",
  "peers.sync.at": "局面库已于 {when} 同步：来了 {got} 行，共 {rows} 行。",
  "peers.sync.failed": "同步失败（{when}）：{why}",

@@ -1554,6 +1554,7 @@
  "peers.error.off": "Slå Partnere til først.",
  "peers.error.listen": "Hjælperen kunne ikke lytte efter Partnere: {why}",
  "peers.error.no_network": "Ingen adresse på hjemmenetværket fundet at lytte på. Vælg en netgrænseflade.",
+ "peers.error.refused": "macOS stoppede søgningen: enten har Bragd ikke adgang til det lokale netværk, eller også har denne Mac intet netværk. Giv Bragd adgang under Systemindstillinger → Anonymitet & sikkerhed → Lokalt netværk, og se efter igen.",
  "peers.sync.never": "Ikke synkroniseret endnu.",
  "peers.sync.at": "Stillingslageret synkroniseret {when}: {got} rækker kom, {rows} i alt.",
  "peers.sync.failed": "Synkronisering mislykkedes {when}: {why}",

@@ -75,6 +75,8 @@ The code ran out after two minutes, was used, or its five tries are gone. Press 
 
 The other machine has Peers off, is on another network, or a firewall or the router blocks mDNS. Type its address instead.
 
+On macOS 15 and later, an app reaches the local network only once you allow it. When macOS stops the search, Look around says so instead of showing an empty list. Turn Bragd on under *System Settings → Privacy & Security → Local Network* and press **Look around** again. Typing the address does not get round this: macOS also stops Bragd from connecting to a machine on your local network. macOS gives the same answer when the Mac has no network at all, so check that too.
+
 #### What do Peers share?
 
 Their names, Bragd versions and whether they are reachable, what is new in their Position stores, and their queues of background analysis and translations ([Sharing between Peers](sharing.md)). Libraries, Slices and Settings always stay on each machine.

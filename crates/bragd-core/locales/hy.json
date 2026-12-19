@@ -1554,6 +1554,7 @@
  "peers.error.off": "Նախ միացրեք Գործընկերները։",
  "peers.error.listen": "Օգնականը չկարողացավ լսել գործընկերներին։ {why}",
  "peers.error.no_network": "Լսելու համար տնային ցանցի հասցե չի գտնվել։ Ընտրեք միջերես։",
+ "peers.error.refused": "macOS-ը կանգնեցրեց որոնումը. կա՛մ Bragd-ին թույլատրված չէ օգտվել տեղային ցանցից, կա՛մ այս Mac-ը ցանց չունի։ Թույլատրեք Bragd-ին System Settings → Privacy & Security → Local Network բաժնում և նորից փնտրեք։",
  "peers.sync.never": "Դեռ համաժամեցված չէ։",
  "peers.sync.at": "Դիրքերի պահոցը համաժամեցվել է {when}՝ եկել է {got} տող, ընդամենը՝ {rows}։",
  "peers.sync.failed": "Համաժամեցումը ձախողվեց {when}՝ {why}",

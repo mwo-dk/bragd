@@ -1554,6 +1554,7 @@
  "peers.error.off": "Slå på Kopplade datorer först.",
  "peers.error.listen": "Hjälparen kunde inte lyssna efter Kopplade datorer: {why}",
  "peers.error.no_network": "Ingen adress på hemnätet hittades att lyssna på. Välj ett gränssnitt.",
+ "peers.error.refused": "macOS stoppade sökningen: antingen har Bragd inte åtkomst till det lokala nätverket eller så saknar den här datorn nätverk. Ge Bragd åtkomst under Systeminställningar → Integritet och säkerhet → Lokalt nätverk och sök sedan igen.",
  "peers.sync.never": "Inte synkad än.",
  "peers.sync.at": "Ställningslagret synkat {when}: {got} rader kom, {rows} totalt.",
  "peers.sync.failed": "Synken misslyckades {when}: {why}",

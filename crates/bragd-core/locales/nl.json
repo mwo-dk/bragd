@@ -1554,6 +1554,7 @@
  "peers.error.off": "Zet eerst Koppelingen aan.",
  "peers.error.listen": "De helper kon niet luisteren naar Koppelingen: {why}",
  "peers.error.no_network": "Geen adres op het thuisnetwerk gevonden om op te luisteren. Kies een interface.",
+ "peers.error.refused": "macOS heeft het zoeken tegengehouden: Bragd heeft geen toegang tot het lokale netwerk, of deze Mac heeft geen netwerk. Geef Bragd toegang onder Systeeminstellingen → Privacy en beveiliging → Lokaal netwerk en zoek dan opnieuw.",
  "peers.sync.never": "Nog niet gesynchroniseerd.",
  "peers.sync.at": "Stellingopslag gesynchroniseerd {when}: {got} rijen binnengekomen, {rows} in totaal.",
  "peers.sync.failed": "Synchroniseren mislukt {when}: {why}",

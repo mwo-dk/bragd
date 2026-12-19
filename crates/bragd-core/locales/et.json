@@ -1554,6 +1554,7 @@
  "peers.error.off": "Lülita enne sisse Partnerid.",
  "peers.error.listen": "Abiline ei saanud Partnerite jaoks kuulata: {why}",
  "peers.error.no_network": "Kodusest võrgust ei leitud aadressi, mida kuulata. Vali liides.",
+ "peers.error.refused": "macOS peatas otsingu: kas Bragdil pole kohtvõrgu kasutamise luba või pole sellel Macil võrku. Luba Bragd jaotises System Settings → Privacy & Security → Local Network ja otsi uuesti.",
  "peers.sync.never": "Pole veel sünkroonitud.",
  "peers.sync.at": "Positsioonide hoidla sünkroonitud {when}: tuli {got} rida, kokku {rows}.",
  "peers.sync.failed": "Sünkroonimine ebaõnnestus {when}: {why}",

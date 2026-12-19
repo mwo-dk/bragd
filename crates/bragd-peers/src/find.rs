@@ -3,7 +3,8 @@
 //! interface: private IPv4 ranges, link-local IPv4, the 100.64.0.0/10 range Tailscale uses,
 //! and IPv6 unique local addresses. Never a public address by itself.
 
-use std::net::{IpAddr, SocketAddr};
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant};
 
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
@@ -106,6 +107,26 @@ pub fn look(wait: Duration, me: &str) -> Result<Vec<Found>, String> {
     }
     let _ = d.shutdown();
     Ok(found)
+}
+
+/// Whether macOS stops Bragd's messages on the local network. It does until the user allows
+/// Bragd there (macOS 15 and later), and it answers the same, "No route to host", with no network
+/// at all. mdns-sd keeps a failed send to itself, so this sends a message of its own on each
+/// interface. Always false on other systems.
+/// shortcut: IPv4 only, add ff02::fb once a home network without IPv4 turns up.
+pub fn refused() -> bool {
+    cfg!(target_os = "macos")
+        && interfaces().into_iter().flat_map(|i| i.addrs).any(|ip| match ip {
+            IpAddr::V4(ip) => ask(ip).is_err_and(|e| e.kind() == io::ErrorKind::HostUnreachable),
+            IpAddr::V6(_) => false,
+        })
+}
+
+/// Sends an mDNS query without a question, which nobody answers, from the interface with `ip`.
+fn ask(ip: Ipv4Addr) -> io::Result<()> {
+    let s = UdpSocket::bind((ip, 0))?;
+    socket2::SockRef::from(&s).set_multicast_if_v4(&ip)?;
+    s.send_to(&[0; 12], (Ipv4Addr::new(224, 0, 0, 251), 5353)).map(drop)
 }
 
 #[cfg(test)]
