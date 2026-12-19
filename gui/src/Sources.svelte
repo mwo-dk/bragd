@@ -125,6 +125,7 @@
       </span>{/if}
     </div>
     {#if s.error}<p class="error">{s.error}</p>{/if}
+    {#if s.short && jobs[s.id] === undefined}<p class="notice short">{s.short}</p>{/if}
     {#if s.paused}<p class="notice">{t("source.paused")}</p>{/if}
     {#if s.tooBig}
       <p class="notice">{s.tooBig} <button onclick={() => start(s.id, k.sourceAllow(s.id))}>{t("source.allow")}</button></p>
@@ -314,6 +315,10 @@
     margin: 0;
     border: 1px solid var(--border);
     border-radius: 4px;
+  }
+  .short {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .notice {
     margin: 0;

@@ -5,7 +5,24 @@
       "done": 2048,
       "error": null,
       "id": 1,
-      "report": null,
+      "report": {
+        "again": true,
+        "files": [],
+        "left": null,
+        "library": null,
+        "removed": [],
+        "results": null,
+        "short": [
+          {
+            "capped": false,
+            "error": "invalid checksum",
+            "file": "twic1601g.zip",
+            "missing": 0,
+            "read": 2047,
+            "unread": 1
+          }
+        ]
+      },
       "resumed": 1,
       "status": "done",
       "total": 2048,
@@ -42,6 +59,17 @@
         "last_issue": 1600,
         "last_try": 1800000000,
         "paused": false,
+        "short": [
+          {
+            "capped": false,
+            "error": "invalid checksum",
+            "file": "twic1601g.zip",
+            "missing": 0,
+            "read": 2047,
+            "unread": 1
+          }
+        ],
+        "short_tries": 1,
         "too_big": null
       },
       "options": {

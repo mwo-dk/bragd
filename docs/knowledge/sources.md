@@ -111,7 +111,15 @@ A Source's options and what each fetch remembered live in the Helper's `state.js
 
 #### Why did an import stop, saying the file unpacks too far?
 
-A packed game file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked as it is read. A file of blank blocks can be 100 MB packed and terabytes unpacked, and reading it would take hours. So an import stops once a file has unpacked to more than *Largest unpacking ratio* times its packed size, 50 unless you change it. The Games already imported stay, except the last batch under way. The first 64 MB unpacked always pass. Real game files stay far below: a Lichess month of about 30 GB unpacks to about 200 GB, 7 times its size. If a file you trust stops, raise the ratio in *Settings → Knowledge* and import it again. The next import uses the new value. The same ratio holds when a packed file is opened in place as a [Foreign database](foreign-databases.md#why-does-a-packed-file-stop-saying-it-unpacks-too-far).
+A packed game file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked as it is read. A file of blank blocks can be 100 MB packed and terabytes unpacked, and reading it would take hours. So an import stops once a file has unpacked to more than *Largest unpacking ratio* times its packed size, 50 unless you change it. The Games read before that stay, and the job says it is [not complete](helper.md#why-does-a-job-say-not-complete). The first 64 MB unpacked always pass. Real game files stay far below: a Lichess month of about 30 GB unpacks to about 200 GB, 7 times its size. If a file you trust stops, raise the ratio in *Settings → Knowledge* and import it again. A Source's fetch is tried again an hour later, three times at most. The next import uses the new value. The same ratio holds when a packed file is opened in place as a [Foreign database](foreign-databases.md#why-does-a-packed-file-stop-saying-it-unpacks-too-far).
+
+#### What happens when a Source's file is damaged or cut short?
+
+The Games Bragd could read are imported and stay. The Source's line and the Jobs page say which file it was, how many Games came, how many did not where that is known, and why.
+
+The Source does not move on past what was read. The next fetch asks for the file again, an hour later or when you press **Fetch now**, and downloads only the file that came short. Once it comes whole, the missing Games are in and the line goes away.
+
+A file can be broken at the Source itself. When it comes short in the same way twice in a row, or three fetches in a row come short, the next fetches go on without what is missing, and the line says so. The download stays in the Source's folder unless *After import* deletes it. A Strip rule leaves it as it came. A custom URL's file is downloaded again on every fetch anyway.
 
 #### Does Bragd download anything before I turn a Source on?
 

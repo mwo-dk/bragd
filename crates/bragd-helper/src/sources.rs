@@ -163,6 +163,48 @@ pub struct Memo {
     pub too_big: Option<u64>,
     /// The user's yes: the next download may be this big, once.
     pub allowed: Option<u64>,
+    /// The files the last fetch could not read whole (`jobs::Jobs::fetch`); none when it could.
+    pub short: Vec<Short>,
+    /// How many fetches in a row came short, the rest of this memo left where it was so the
+    /// next one asks for the same again. 0 once it went on without the missing Games.
+    pub short_tries: u32,
+}
+
+impl Memo {
+    /// Whether a fetch that came `short` is tried again, with the memo left where it was: not
+    /// when the files came the same way the last time, as the fault is then the Source's own
+    /// and not the download's, nor after `SHORT_TRIES` in all.
+    pub fn retries(&self, short: &[Short]) -> bool {
+        !short.is_empty() && self.short != short && self.short_tries + 1 < SHORT_TRIES
+    }
+}
+
+/// The most times a Source's file that comes short is fetched.
+const SHORT_TRIES: u32 = 3;
+
+/// A file whose Games did not all come in, and why (`bragd_library::library::Progress`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Short {
+    /// The file's name.
+    pub file: String,
+    /// Games read from it.
+    pub read: u64,
+    /// Games in it that could not be read.
+    pub unread: u64,
+    /// Games it says it has and does not: it was cut short.
+    pub missing: u64,
+    /// Only its first Games were read: it has more than Bragd lists.
+    pub capped: bool,
+    /// Why it was not read to its end.
+    pub error: Option<String>,
+}
+
+impl Short {
+    /// What `p`, the import of `file`, left out; None when it read the whole file.
+    pub fn of(file: &Path, p: &bragd_library::library::Progress) -> Option<Short> {
+        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        (!p.whole()).then(|| Short { file: name, read: (p.read - p.skipped) as u64, unread: p.skipped as u64, missing: p.missing, capped: p.capped, error: p.error.clone() })
+    }
 }
 
 /// The most bytes one download takes unless its Source says otherwise: 2 GB.

@@ -14,13 +14,13 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use bragd_core::config::Config;
-use bragd_library::library::{Library, Pruned};
+use bragd_library::library::{Error, Library, Progress, Pruned, local_fault};
 use bragd_library::strip::{self, Rewritten, StripRule};
 use serde::{Deserialize, Serialize};
 
 use crate::disk::{self, Crossed};
 use crate::net::Fetcher;
-use crate::sources::{self, About, AfterImport, Cx, Memo, Options};
+use crate::sources::{self, About, AfterImport, Cx, Memo, Options, Short};
 
 /// What a job does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -90,7 +90,8 @@ impl Lane {
 /// Jobs from Games the user opened, queued at most: the oldest give way.
 const LOW_QUEUED: usize = 20;
 
-/// What a Strip or Prune job did, or would do in a dry run, and how far a match is.
+/// What a Strip or Prune job did, or would do in a dry run, how far a match is, and what an
+/// import or a fetch could not read.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Report {
     /// Downloads written again with only the Games kept.
@@ -109,6 +110,12 @@ pub struct Report {
     /// A translation or a Commentary, once done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub translation: Option<bragd_model::Translation>,
+    /// The files of an import or a fetch whose Games did not all come in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub short: Vec<Short>,
+    /// The Source's next fetch asks for the `short` files again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -568,9 +575,12 @@ impl Jobs {
         Ok(lib)
     }
 
-    fn import(&self, id: u64, lib: &mut Library, path: &Path, source: &str, rule: Option<&StripRule>) -> Result<u64, String> {
+    fn import(&self, id: u64, lib: &mut Library, path: &Path, source: &str) -> Result<u64, String> {
         let stop = || self.should_stop(id);
-        let p = lib.import_with(path, source, rule, &stop, &mut |p| self.progress(id, p.read as u64, None)).map_err(|e| format!("{}: {e}", path.display()))?;
+        let p = lib.import(path, source, &stop, &mut |p| self.progress(id, p.read as u64, None)).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(s) = Short::of(path, &p) {
+            self.set_report(id, Report { short: vec![s], ..Default::default() });
+        }
         Ok(p.read as u64)
     }
 
@@ -639,7 +649,7 @@ impl Jobs {
                 if !path.exists() {
                     return Err(format!("{} is not there any more", path.display()));
                 }
-                self.import(id, &mut self.open_library(library)?, path, source, None)
+                self.import(id, &mut self.open_library(library)?, path, source)
             }
             Work::Dedupe { library } => {
                 let stop = || self.should_stop(id);
@@ -966,7 +976,12 @@ impl Jobs {
                 }
                 report.removed.push((f.clone(), len));
             } else if let Some(rules) = &rules {
-                report.files.push(strip::rewrite(f, rules, dry_run, max_ratio(), &stop).map_err(|e| format!("{}: {e}", f.display()))?);
+                match strip::rewrite(f, rules, dry_run, max_ratio(), &stop) {
+                    Ok(r) => report.files.push(r),
+                    // A file its Source keeps giving broken stays as it came; the others go on.
+                    Err(e) if !stop() && !local_fault(&e) => crate::note(format_args!("{} is left as it came: {e}", f.display())),
+                    Err(e) => return Err(format!("{}: {e}", f.display())),
+                }
             }
             self.progress(id, n as u64 + 1, Some(files.len() as u64));
         }
@@ -1072,7 +1087,8 @@ impl Jobs {
     fn fetch(&self, id: u64, source: &str, game: Option<&str>) -> Result<u64, String> {
         let now = bragd_core::fs::now();
         let kept = self.lock().sources.get(source).cloned().unwrap_or_default();
-        let (options, mut memo) = (kept.options, kept.memo);
+        let (options, kept_memo) = (kept.options, kept.memo);
+        let mut memo = kept_memo.clone();
         // Found before anything is stored: a mistyped id leaves no entry behind for good.
         let src = (!source.starts_with(sources::CUSTOM) || options.is_some())
             .then(|| sources::find(source, &options.as_ref().map(|o| o.url.clone()).unwrap_or_default()))
@@ -1090,6 +1106,7 @@ impl Jobs {
         let cap = sources::cap(&options, &memo);
         // The size the server gave for a download over the cap, for the user to say yes to.
         let mut too_big = None;
+        let mut short: Vec<Short> = vec![];
         let got = (|| {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let mut cx = Cx { net: self.net.as_ref(), dir: &dir, cap, memo: &mut memo, options: &options, stop: &stop, progress: &mut |b| self.progress(id, b, None) };
@@ -1113,8 +1130,14 @@ impl Jobs {
             let mut read = 0;
             for f in &files {
                 let mut routes: Vec<(&mut Library, Option<&StripRule>)> = libraries.iter_mut().zip(&options.routes).map(|(l, r)| (l, r.rule())).collect();
-                let all = bragd_library::library::import_routes(f, source, &mut routes, &stop, &mut |_, p| self.progress(id, p.read as u64, None)).map_err(|e| format!("{}: {e}", f.display()))?;
-                read += all.first().map_or(0, |p| p.read as u64);
+                let got = match bragd_library::library::import_routes(f, source, &mut routes, &stop, &mut |_, p| self.progress(id, p.read as u64, None)) {
+                    Ok(all) => all.into_iter().next().unwrap_or_default(),
+                    // Nothing in it could be read: the Source's other files still come in.
+                    Err(Error::Io(e)) if !local_fault(&e) => Progress { error: Some(e.to_string()), ..Default::default() },
+                    Err(e) => return Err(format!("{}: {e}", f.display())),
+                };
+                read += got.read as u64;
+                short.extend(Short::of(f, &got));
                 if stop() {
                     return Err("stopped".to_string());
                 }
@@ -1122,8 +1145,20 @@ impl Jobs {
             // The Games are in their Libraries now: the downloads stay, shrink to what some Route
             // keeps, or go, as the user chose.
             let rules: Option<Vec<&StripRule>> = options.routes.iter().map(|r| r.rule()).collect();
+            let is_short = |f: &Path| short.iter().any(|s| f.file_name().is_some_and(|n| n.to_string_lossy() == s.file));
+            let retries = game.is_none() && kept_memo.retries(&short);
             for f in &files {
+                if retries {
+                    // The next fetch asks for all of these again: only a file that came short is
+                    // downloaded again, the others are read from here.
+                    if is_short(f) {
+                        std::fs::remove_file(f).map_err(|e| format!("{}: {e}", f.display()))?;
+                    }
+                    continue;
+                }
                 match (options.after_import, &rules) {
+                    // Written again, it would lose what could not be read.
+                    (AfterImport::Strip, _) if is_short(f) => {}
                     (AfterImport::Delete, _) => std::fs::remove_file(f).map_err(|e| format!("{}: {e}", f.display()))?,
                     (AfterImport::Strip, Some(rules)) => {
                         strip::rewrite(f, rules, false, max_ratio(), &stop).map_err(|e| format!("{}: {e}", f.display()))?;
@@ -1134,14 +1169,23 @@ impl Jobs {
             Ok(read)
         })();
         prune(&dir, options.disk_cap);
+        let again = game.is_none() && got.is_ok() && (kept_memo.retries(&short) || !short.is_empty() && source.starts_with(sources::CUSTOM));
+        if got.is_ok() && !short.is_empty() {
+            self.set_report(id, Report { short: short.clone(), again, ..Default::default() });
+        }
         if game.is_some() {
             return got;
         }
         let mut st = self.lock();
         let kept = &mut st.sources.entry(source.into()).or_default().memo;
         match &got {
+            // What was read stays; the memo does not, or the missing Games were never asked for
+            // again. The next try is in an hour, as after an error (`sources::due`).
+            Ok(_) if kept_memo.retries(&short) => {
+                (kept.last_error, kept.too_big, kept.short, kept.short_tries) = (None, None, short, kept_memo.short_tries + 1);
+            }
             Ok(_) => {
-                *kept = Memo { last_fetch: Some(now), last_try: Some(now), last_error: None, too_big: None, allowed: None, ..memo };
+                *kept = Memo { last_fetch: Some(now), last_try: Some(now), last_error: None, too_big: None, allowed: None, short, short_tries: 0, ..memo };
             }
             Err(e) => {
                 // A download over its cap is the too-big notice, not an error.
@@ -1550,6 +1594,116 @@ pub(crate) mod tests {
         assert_eq!((found[0].player.name.as_str(), found[0].player.rating), ("Helper Testesen", Some(1777)));
         assert!(!d.0.join("lib/main.bragd").exists(), "no Library is made for it");
         assert!(d.0.join(format!("sources/{}/{}", list.id, list.file)).exists());
+    }
+
+    /// A zip of one PGN file of `games` games whose checksum is wrong: its last game never comes.
+    fn damaged(games: usize) -> Vec<u8> {
+        let text: String = (0..games).map(|i| format!("[Event \"E\"]\n[White \"w{i}\"]\n\n1. e4 e5 *\n\n")).collect();
+        let mut zip = zip_of(&[("t.pgn", &text)]);
+        let at = zip.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        zip[at + 16] ^= 0xff;
+        zip
+    }
+
+    /// One fetch of TWIC, whose issues from 1500 on are `issues`, by a Helper started on `d`:
+    /// the job's report, what the Source remembers, and what was downloaded.
+    fn fetch_twic(d: &Path, issues: &[Vec<u8>]) -> (Option<Report>, Memo, Vec<String>) {
+        struct Net(Arc<Recorded>);
+        impl Fetcher for Net {
+            fn get(&self, url: &str, from: u64) -> std::io::Result<crate::net::Got> {
+                self.0.get(url, from)
+            }
+            fn exists(&self, url: &str) -> std::io::Result<bool> {
+                self.0.exists(url)
+            }
+            fn api(&self, url: &str, token: &str, accept: &str) -> std::io::Result<crate::net::Got> {
+                self.0.api(url, token, accept)
+            }
+        }
+        let files = (1500..).zip(issues).map(|(n, b)| (sources::TWIC_URL.replace("{issue}", &n.to_string()), b.clone())).collect();
+        let net = Arc::new(Recorded { files, ..Default::default() });
+        let jobs = Jobs::open(d, d, Box::new(Net(net.clone())), d.join("lib/main.bragd"), vec![], Box::new(|| false), Box::new(Vec::new));
+        let id = jobs.add(Work::Fetch { source: "twic".into() });
+        assert!(jobs.run_next());
+        let j = jobs.list().into_iter().find(|j| j.id == id).unwrap();
+        assert_eq!((j.status, j.error), (Status::Done, None));
+        let memo = jobs.lock().sources["twic"].memo.clone();
+        let got = net.asked.lock().unwrap().iter().filter(|a| a.starts_with("GET")).map(|a| a.split("twic").last().unwrap()[..4].to_string()).collect();
+        (j.report, memo, got)
+    }
+
+    /// A fetch that came short leaves the Source's memo, so the missing Games are asked for
+    /// again: only the damaged file is downloaded again, and once whole the memo moves on.
+    #[test]
+    fn a_fetch_that_came_short_asks_for_the_file_again() {
+        let d = crate::tests::Dir::new("short-again");
+        let whole = |n: &str| zip_of(&[("t.pgn", &PGN.replace("Fixture", n))]);
+        fetch_twic(&d.0, &[whole("a")]);
+        let (report, memo, _) = fetch_twic(&d.0, &[whole("a"), whole("b"), damaged(3), whole("c")]);
+        let report = report.unwrap();
+        assert!(report.again);
+        assert_eq!(report.short.iter().map(|s| (s.file.as_str(), s.read, s.error.is_some())).collect::<Vec<_>>(), [("twic1502g.zip", 2, true)]);
+        assert_eq!((memo.last_issue, memo.short_tries, &memo.short), (Some(1500), 1, &report.short));
+        let n = count(&d.0.join("lib/main.bragd"));
+        assert_eq!(n, 2 + 1, "what was read stays, the same Games of each issue once");
+        // It is due again in an hour, not a week.
+        let o = Options { enabled: true, ..sources::Twic.about().defaults() };
+        assert!(sources::due(&o, &Memo { last_fetch: None, ..memo.clone() }, memo.last_try.unwrap() + 3600));
+        let (report, memo, got) = fetch_twic(&d.0, &[whole("a"), whole("b"), whole("new"), whole("c")]);
+        assert_eq!(got, ["1502"], "the others are still here");
+        assert_eq!((report, memo.last_issue, memo.short_tries, memo.short), (None, Some(1503), 0, vec![]));
+    }
+
+    /// A file that is broken at the Source is not fetched for ever: the same fault twice, or a
+    /// third file in a row that came short, and the memo goes on without the rest.
+    #[test]
+    fn a_source_s_broken_file_is_not_fetched_for_ever() {
+        let d = crate::tests::Dir::new("short-same");
+        assert_eq!(fetch_twic(&d.0, &[damaged(3)]).1.last_issue, None);
+        let (report, memo, got) = fetch_twic(&d.0, &[damaged(3)]);
+        let report = report.unwrap();
+        assert!(!report.again && report.short.len() == 1 && got == ["1500"]);
+        assert_eq!((memo.last_issue, memo.short_tries, memo.short.len()), (Some(1500), 0, 1), "still told of");
+        assert!(d.0.join("sources/twic/twic1500g.zip").exists(), "kept as it came");
+        let (report, memo, got) = fetch_twic(&d.0, &[damaged(3)]);
+        assert_eq!((report, got, memo.short), (None, vec![], vec![]));
+        // It does not stop the Strip rule from being applied to the rest.
+        let jobs = jobs_in(&d.0, Recorded::default(), Arc::default());
+        let mut o = sources::Twic.about().defaults();
+        o.routes[0].strip = Some(StripRule { min_rating: Some(3000), ..Default::default() });
+        jobs.set_source("twic", o).unwrap();
+        jobs.add(Work::Strip { source: "twic".into(), dry_run: false });
+        assert!(jobs.run_next());
+        let j = jobs.list().pop().unwrap();
+        assert_eq!((j.status, j.report.unwrap().library.unwrap().games), (Status::Done, 1), "the three games are one Game");
+        assert!(d.0.join("sources/twic/twic1500g.zip").exists());
+        let d = crate::tests::Dir::new("short-other");
+        let last: Vec<_> = [3, 4, 5].into_iter().map(|n| fetch_twic(&d.0, &[damaged(n)]).1.last_issue).collect();
+        assert_eq!(last, [None, None, Some(1500)]);
+        // Nothing in it can be read at all: the same.
+        let d = crate::tests::Dir::new("short-none");
+        let last: Vec<_> = (0..2).map(|_| fetch_twic(&d.0, &[b"<html>".to_vec()]).1.last_issue).collect();
+        assert_eq!(last, [None, Some(1500)]);
+    }
+
+    #[test]
+    fn an_import_that_came_short_is_reported() {
+        let d = crate::tests::Dir::new("short-import");
+        for ext in ["si4", "sg4", "sn4"] {
+            std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src/chess/scid-test/test").with_extension(ext), d.0.join("t").with_extension(ext)).unwrap();
+        }
+        let path = d.0.join("t.si4");
+        let jobs = jobs_in(&d.0, Recorded::default(), Arc::default());
+        let import = || {
+            let id = jobs.add(Work::Import { path: path.clone(), library: d.0.join("lib/main.bragd"), source: "file".into() });
+            assert!(jobs.run_next());
+            let j = jobs.list().into_iter().find(|j| j.id == id).unwrap();
+            assert_eq!(j.status, Status::Done);
+            j.report
+        };
+        assert_eq!(import(), None, "a whole file");
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(1592 / 2).unwrap();
+        assert_eq!(import().unwrap().short, [Short { file: "t.si4".into(), read: 13, missing: 17, ..Default::default() }]);
     }
 
     #[test]

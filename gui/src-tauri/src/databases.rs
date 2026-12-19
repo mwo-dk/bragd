@@ -200,14 +200,16 @@ impl OpenFile {
     }
 
     pub fn view(&self, cfg: &Config) -> FileView {
-        let p = match &self.reader {
-            Reader::Table(t) => t.progress(),
-            Reader::Go(c) => c.progress(),
+        let (p, missing) = match &self.reader {
+            Reader::Table(t) => (t.progress(), t.missing()),
+            Reader::Go(c) => (c.progress(), 0),
         };
         let status = if let Some(e) = &p.error {
             t!("db.read_error", "why" => e)
         } else if p.capped {
             t!("db.capped", "games" => p.games)
+        } else if p.done && missing > 0 {
+            format!("{}. {}", bragd_core::tn!("db.games", p.games), t!("db.cut", "games" => missing))
         } else if p.done {
             bragd_core::tn!("db.games", p.games)
         } else {
@@ -706,6 +708,26 @@ mod tests {
         assert_eq!(evp.points.split(' ').count(), 3);
         assert!(evp.points.ends_with(",0.0"), "{}", evp.points);
         assert_eq!((r.steps[0].evp_x, r.steps[2].evp_x, r.steps[3].evp_x), (Some(0.0), Some(EVP_W), None));
+    }
+
+    /// A SCID index cut short says how many of its Games are not there.
+    #[test]
+    fn a_file_cut_short_says_so_when_opened_in_place() {
+        let d = std::env::temp_dir().join(format!("bragd-cut-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("t.si4");
+        for ext in ["si4", "sg4", "sn4"] {
+            std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/bragd-gamefiles/src/chess/scid-test/test").with_extension(ext), path.with_extension(ext)).unwrap();
+        }
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(1592 / 2).unwrap();
+        let cfg = Config::default();
+        let file = OpenFile::open(&path, &cfg).unwrap();
+        while !file.view(&cfg).done {
+            std::thread::yield_now();
+        }
+        let status = file.view(&cfg).status;
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(status.contains("13") && status.ends_with(&t!("db.cut", "games" => 17)), "{status}");
     }
 
     #[test]

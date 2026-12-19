@@ -13,7 +13,7 @@ The Helper is a background process, `bragd-helper`, shared by every Bragd window
 ## How to reach it
 
 - The sidebar's footer shows the Helper: *Helper idle*, *N jobs* with the running job's progress, *Paused on battery*, *Reaching the Helper…* while it starts or restarts (a request made meanwhile, such as a translation, waits up to three seconds for it first), or *Helper out of reach*. Click it to open the **Jobs** page.
-- The Jobs page lists every job, its progress and status (queued, running, done, failed, cancelled). **Cancel** stops one. **Try again** dials a Helper that could not be reached.
+- The Jobs page lists every job, its progress and status (queued, running, done, not complete, failed, cancelled). **Cancel** stops one. **Try again** dials a Helper that could not be reached.
 - *Start with my session* is in *Settings → Knowledge* and in the install wizard's last step.
 
 You never start the Helper yourself. A window that finds none starts the `bragd-helper` beside its own program.
@@ -80,6 +80,23 @@ Yes. The switch registers the Helper with your session, as `bragd-helper --servi
 #### What happens to a job if the Helper stops in the middle?
 
 It starts again from its beginning when the next Helper starts. That is safe, because importing a Game already there merges it into itself. A job whose file has gone fails and says so.
+
+#### Why does a job say *not complete*?
+
+![The Jobs page: an import of a SCID database that is not complete, with 13 Games read and 17 missing because the file is cut short, and a fetch of The Week in Chess whose zip could not be read to its end](../screenshots/jobs-short-1100.png)
+
+An import or a fetch ended, but not every Game of its file came in. The Games that were read are in the Library. Below the job, each such file has a line with the Games read and why the rest are not there:
+
+| It says | Why |
+|---|---|
+| Games that could not be read | These Games are listed in the file, but their moves are not in it, as when a SCID database's `.sg4` file is cut short |
+| The file is cut short | The file says it has more Games than are in it. Only a SCID 4 database says how many it has |
+| Only the first Games are listed | The file has more Games than Bragd lists at once: 10 million, or 100,000 in an SGF file |
+| The file could not be read to its end | Reading failed part way: a packed file that is damaged or ends too soon, or one that unpacks too far. In a zip, the file inside is named |
+
+Get a whole copy of the file and import it again. Games already there are not stored twice. What a Source's fetch does about it is in [Sources](sources.md#what-happens-when-a-sources-file-is-damaged-or-cut-short).
+
+A PGN, PDN, SGF, KIF or CSA file that is not packed has no count of its Games. When such a file was cut short, Bragd cannot tell, so check the last Game yourself.
 
 #### Why does the sidebar say *Helper out of reach*?
 

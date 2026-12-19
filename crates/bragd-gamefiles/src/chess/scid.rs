@@ -133,6 +133,8 @@ pub struct Base {
     files: Box<Files>,
     /// How many games the index has (by its header, at most what its size holds).
     pub count: u32,
+    /// How many its header says it has (`Base::stated`).
+    stated: u32,
     /// Players, events, sites and rounds, by id.
     names: [Vec<Box<str>>; 4],
     /// A SCID 5 base.
@@ -156,7 +158,7 @@ impl Base {
             let len = crate::len(&mut *files("si5")?)?;
             let names = read_names5(files("sn5")?)?;
             let count = (len / ENTRY5).min(u32::MAX as u64) as u32;
-            return Ok(Base { files, count, names, v5: true });
+            return Ok(Base { files, count, stated: count, names, v5: true });
         }
         let mut f = files("si4")?;
         let len = crate::len(&mut *f)?;
@@ -172,7 +174,13 @@ impl Base {
         let stated = u32::from_be_bytes([0, head[14], head[15], head[16]]);
         let fits = (len.saturating_sub(HEADER) / ENTRY) as u32;
         let names = read_names(files("sn4")?)?;
-        Ok(Base { files, count: stated.min(fits), names, v5: false })
+        Ok(Base { files, count: stated.min(fits), stated, names, v5: false })
+    }
+
+    /// How many games the index's header says the database has: more than `count` when the index
+    /// was cut short. SCID 5's index has no header, so there it is `count`.
+    pub fn stated(&self) -> u32 {
+        self.stated
     }
 
     /// The index file, or the games file.

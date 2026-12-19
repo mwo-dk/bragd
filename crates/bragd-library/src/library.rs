@@ -57,6 +57,13 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Whether `e` is this machine's fault (no room, no right to write) and not the file's: the same
+/// file reads once that is put right.
+pub fn local_fault(e: &io::Error) -> bool {
+    use io::ErrorKind::*;
+    matches!(e.kind(), StorageFull | QuotaExceeded | PermissionDenied | ReadOnlyFilesystem)
+}
+
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Self {
         Error::Io(e)
@@ -448,6 +455,20 @@ pub struct Progress {
     /// Games written for good (whole batches).
     pub committed: usize,
     pub cancelled: bool,
+    /// Games the file says it has and does not: it was cut short. 0 as well where the format
+    /// has no count (`Table::missing`).
+    pub missing: u64,
+    /// The file has more Games than `Limits` lists: only the first ones were read.
+    pub capped: bool,
+    /// Why the file was not read to its end; a zip's first such file.
+    pub error: Option<String>,
+}
+
+impl Progress {
+    /// Whether every Game of the file was read, as far as the file tells.
+    pub fn whole(&self) -> bool {
+        self.skipped == 0 && self.missing == 0 && !self.capped && self.error.is_none()
+    }
 }
 
 /// What pruning a Library did, or would do (`Library::prune`).
@@ -478,9 +499,17 @@ enum Reader {
 }
 
 impl Reader {
-    /// The file at `path`, unpacked to at most `max_ratio` times its size (`Limits::ratio`).
-    fn open(path: &Path, max_ratio: u64) -> io::Result<Reader> {
-        if crate::chess::format(path) == Some(Format::Sgf) { Ok(Reader::Go(crate::chess::go_games(path)?)) } else { Ok(Reader::Table(Table::open_with(path, Limits { ratio: max_ratio, ..Limits::default() })?)) }
+    /// The file at `path`, read no further than `limits`.
+    fn open(path: &Path, limits: Limits) -> io::Result<Reader> {
+        if crate::chess::format(path) == Some(Format::Sgf) { Ok(Reader::Go(crate::chess::go_games(path)?)) } else { Ok(Reader::Table(Table::open_with(path, limits)?)) }
+    }
+
+    /// How the listing went, and the Games the file says it has and does not.
+    fn ended(&self) -> (bragd_gamefiles::Progress, u64) {
+        match self {
+            Reader::Go(c) => (c.progress(), 0),
+            Reader::Table(t) => (t.progress(), t.missing()),
+        }
     }
 
     /// Game `i` (from 0), once the reader has listed it; `None` past the last.
@@ -496,6 +525,9 @@ impl Reader {
                     return None;
                 }
                 let row = t.row(i as u32)?;
+                if !t.has_all_of(i as u32) {
+                    return Some(Err(io::ErrorKind::UnexpectedEof.into()));
+                }
                 Some(t.game(i as u32).map(|g| {
                     let mut new = from_parsed(t.format, &g);
                     // The table's reading of the headers fills what the tags leave out: an opening
@@ -614,6 +646,8 @@ pub struct Library {
     /// How many times its size a packed file may unpack to during an import (`stream::games`,
     /// `Limits::ratio`): `knowledge.max_unpack_ratio`.
     pub max_ratio: u64,
+    /// The most Games of one file read through a table (`Limits::games`); a test sets fewer.
+    max_games: usize,
 }
 
 impl Library {
@@ -624,7 +658,7 @@ impl Library {
         // before its first table, or it does nothing.
         conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
         FORMAT.open(&mut conn)?;
-        Ok(Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO })
+        Ok(Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games })
     }
 
     pub fn path(&self) -> &Path {
@@ -677,7 +711,13 @@ impl Library {
         const MAX: u64 = 256 << 20;
         let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?).map_err(io::Error::other)?;
         for i in 0..zip.len() {
-            let mut m = zip.by_index(i).map_err(io::Error::other)?;
+            let mut m = match zip.by_index(i) {
+                Ok(m) => m,
+                Err(e) => {
+                    p.error.get_or_insert(e.to_string());
+                    continue;
+                }
+            };
             let Some(name) = m.enclosed_name().and_then(|n| n.file_name().map(|n| n.to_string_lossy().into_owned())) else { continue };
             let lower = name.to_ascii_lowercase();
             if !m.is_file() || !(crate::stream::importable(&lower) && !crate::stream::is_text(&lower)) {
@@ -685,13 +725,20 @@ impl Library {
             }
             let to = path.with_file_name(format!(".{}.{name}", path.file_name().unwrap_or_default().to_string_lossy()));
             let copied = std::fs::File::create(&to).and_then(|mut f| io::copy(&mut io::Read::take(&mut m, MAX + 1), &mut f));
+            let before = p.error.take();
             let got = match copied {
                 Ok(n) if n <= MAX => self.import_reader(&to, source, rule, p.clone(), stop, progress),
-                Ok(_) => Err(io::Error::other(format!("{name} unpacks to more than {MAX} bytes")).into()),
+                Ok(_) => Err(io::Error::other(format!("unpacks to more than {MAX} bytes")).into()),
                 Err(e) => Err(e.into()),
             };
             let _ = std::fs::remove_file(&to);
-            p = got?;
+            // One file that cannot be read does not keep the others out.
+            match got {
+                Ok(got) => p = got,
+                Err(Error::Io(e)) if !local_fault(&e) => p.error = Some(e.to_string()),
+                Err(e) => return Err(e),
+            }
+            p.error = before.or(p.error.map(|e| format!("{name}: {e}")));
             if p.cancelled {
                 break;
             }
@@ -701,7 +748,7 @@ impl Library {
 
     /// `import_with` through the table a reader makes of the file, counting on from `p`.
     fn import_reader(&mut self, path: &Path, source: &str, rule: Option<&StripRule>, mut p: Progress, stop: &dyn Fn() -> bool, progress: &mut dyn FnMut(&Progress)) -> Result<Progress> {
-        let reader = Reader::open(path, self.max_ratio)?;
+        let reader = Reader::open(path, Limits { games: self.max_games, ratio: self.max_ratio, ..Limits::default() })?;
         let batch = self.batch.max(1);
         let mut i = 0usize;
         'batches: loop {
@@ -716,6 +763,10 @@ impl Library {
                 let Some(game) = reader.game(i) else {
                     tx.commit()?;
                     done.committed = done.added + done.merged;
+                    let (ended, missing) = reader.ended();
+                    done.missing += missing;
+                    done.capped |= ended.capped;
+                    done.error = done.error.or(ended.error);
                     p = done;
                     break 'batches;
                 };
@@ -962,8 +1013,19 @@ pub struct Stored {
 /// PGN or PDN file, packed or not, and a zip's game files are read once for all of them, each
 /// Library writing its own batches (`Library::batch`) in transactions of its own. `progress`
 /// hears the route's index and its progress after each of its batches; `stop` is asked between
-/// Games, and true ends every import there: each batch under way is rolled back.
+/// Games, and true ends every import there: each batch under way is rolled back. A file that
+/// could not be read to its end keeps the Games before that, and its progress says why
+/// (`Progress::whole`); one that gave no Game at all is an error.
 pub fn import_routes(path: &Path, source: &str, routes: &mut [(&mut Library, Option<&StripRule>)], stop: &dyn Fn() -> bool, progress: &mut dyn FnMut(usize, &Progress)) -> Result<Vec<Progress>> {
+    let all = import_file(path, source, routes, stop, progress)?;
+    match all.iter().find(|p| p.read == 0 && !p.cancelled).and_then(|p| p.error.clone()) {
+        Some(e) => Err(io::Error::other(e).into()),
+        None => Ok(all),
+    }
+}
+
+/// `import_routes`, with a file that gave no Game among those not read to their end.
+fn import_file(path: &Path, source: &str, routes: &mut [(&mut Library, Option<&StripRule>)], stop: &dyn Fn() -> bool, progress: &mut dyn FnMut(usize, &Progress)) -> Result<Vec<Progress>> {
     if !crate::stream::streams(path) {
         // shortcut: a file read through a table (SCID, CBH, a lone SGF) is read once per Route; read it once when a Source brings such files often.
         return routes.iter_mut().enumerate().map(|(i, (lib, rule))| lib.import_reader(path, source, rule.filter(|r| !r.is_empty()), Progress::default(), stop, &mut |p| progress(i, p))).collect();
@@ -1044,13 +1106,14 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         }
         true
     });
-    match read {
+    let error = match read {
         // Stopped between two games' worth of bytes, as in a stream with no games in it.
-        Err(_) if stop() => cancelled = true,
-        r => {
-            r?;
+        Err(_) if stop() => {
+            cancelled = true;
+            None
         }
-    }
+        r => r.err().map(|e| e.to_string()),
+    };
     if let Some(e) = failed {
         return Err(e);
     }
@@ -1063,6 +1126,7 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         } else {
             w.tx.take().expect("a transaction is open").commit()?;
             w.done.committed = w.done.added + w.done.merged;
+            w.done.error.clone_from(&error);
             w.p = w.done;
         }
         progress(i, &w.p);
@@ -1602,6 +1666,104 @@ pub(crate) mod tests {
         assert!(got.added >= 1 && got.skipped == 0, "{got:?}");
         let positions: i64 = lib.conn().query_row("SELECT count(*) FROM positions", [], |r| r.get(0)).unwrap();
         assert!(positions > 0);
+    }
+
+    /// The test SCID database in `d`, its file ending in `cut` left with `len` bytes.
+    fn cut_scid(d: &Path, cut: &str, len: u64) -> PathBuf {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src/chess/scid-test/test");
+        std::fs::create_dir_all(d).unwrap();
+        let v = &cut[2..];
+        for ext in ["si", "sg", "sn"].map(|e| format!("{e}{v}")) {
+            std::fs::copy(from.with_extension(&ext), d.join("t").with_extension(&ext)).unwrap();
+        }
+        std::fs::OpenOptions::new().write(true).open(d.join("t").with_extension(cut)).unwrap().set_len(len).unwrap();
+        d.join("t").with_extension(format!("si{v}"))
+    }
+
+    /// SCID 4's index says how many games it should have; SCID 5's cannot, but ends in the
+    /// middle of one.
+    #[test]
+    fn an_index_cut_short_is_not_the_whole_file() {
+        let d = Dir::new("cut-index");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        let got = import(&mut lib, &cut_scid(&d.0.join("4"), "si4", 1592 / 2), "club");
+        assert_eq!((got.read, got.missing, got.error.clone(), got.whole()), (13, 17, None, false));
+        assert_eq!(got.added + got.merged, 13, "those read stay");
+        let got = import(&mut lib, &cut_scid(&d.0.join("5"), "si5", 13 * 56 + 5), "club");
+        assert_eq!((got.read, got.missing, got.whole()), (13, 0, false));
+        assert!(got.error.unwrap().contains("middle of a game"));
+        for whole in [cut_scid(&d.0.join("w4"), "si4", 1592), cut_scid(&d.0.join("w5"), "si5", 1680)] {
+            let got = import(&mut lib, &whole, "club");
+            assert!(got.read == 30 && got.whole(), "{got:?}");
+        }
+    }
+
+    #[test]
+    fn games_whose_moves_are_not_there_are_counted_and_left_out() {
+        let d = Dir::new("cut-games");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        for (n, cut) in ["sg4", "sg5"].into_iter().enumerate() {
+            let got = import(&mut lib, &cut_scid(&d.0.join(n.to_string()), cut, 5466 / 2), "club");
+            assert!(got.skipped > 0 && got.skipped < 30 && !got.whole(), "{cut}: {got:?}");
+            assert_eq!((got.read, got.added + got.merged + got.skipped), (30, 30), "{cut}");
+        }
+    }
+
+    #[test]
+    fn a_file_past_the_limit_says_only_its_first_games_came() {
+        let d = Dir::new("capped");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        lib.max_games = 5;
+        let got = import(&mut lib, &cut_scid(&d.0, "si4", 1592), "club");
+        assert_eq!((got.read, got.capped, got.whole()), (5, true, false));
+    }
+
+    /// A packed download that ends too soon: the games before that stay, also those of the
+    /// batch under way, and the reason is kept. One that gives no game is an error.
+    #[test]
+    fn a_stream_cut_short_keeps_its_games_and_says_so() {
+        use crate::stream::tests::{bz2, gz, zst};
+        let d = Dir::new("cut-stream");
+        // Games no packer can shrink to one block: half the bytes hold some of them.
+        let mut seed = 7u64;
+        let text: String = (0..12_000)
+            .map(|i| {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                pgn(&[("White", &format!("p{i} {seed:x}")), ("Black", &format!("{:x}", seed.rotate_left(17)))], "1. e4 e5", "*")
+            })
+            .collect();
+        let pdn = text.replace("1. e4 e5", "1. 32-28 19-23");
+        for (name, bytes) in [("a.pgn.gz", gz(&text)), ("a.pgn.zst", zst(&text)), ("a.pgn.bz2", bz2(&text)), ("a.pdn.gz", gz(&pdn))] {
+            let p = d.0.join(name);
+            std::fs::write(&p, &bytes[..bytes.len() / 2]).unwrap();
+            let mut lib = Library::open(&d.0.join(format!("{name}.bragd"))).unwrap();
+            lib.batch = 1_000_000;
+            let got = import(&mut lib, &p, "club");
+            assert!(got.read > 0 && got.read < 12_000 && got.error.is_some() && !got.cancelled, "{name}: {got:?}");
+            assert_eq!(got.committed, got.read, "{name}");
+            std::fs::write(&p, &bytes[..20]).unwrap();
+            assert!(lib.import(&p, "club", &|| false, &mut |_| {}).is_err(), "{name}: nothing in it");
+        }
+    }
+
+    /// One damaged file in a zip of SGF files is named, and the others still come in.
+    #[test]
+    fn a_damaged_file_in_a_zip_is_named_and_the_others_come_in() {
+        let d = Dir::new("cut-zip");
+        let sgf = |w: &str| format!("(;FF[4]GM[1]SZ[19]PB[Shusaku]PW[{w}];B[qd];W[dc])");
+        let mut zip = crate::stream::tests::zip_of(&[("a.sgf", sgf("Anna").as_bytes()), ("b.sgf", b""), ("c.sgf", sgf("Carl").as_bytes()), ("d.pgn", pgn(&[("White", "Dora")], "1. e4 e5", "*").as_bytes())]);
+        let p = d.0.join("kgs.zip");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        std::fs::write(&p, &zip).unwrap();
+        let got = import(&mut lib, &p, "kgs");
+        assert!(got.read == 3 && got.whole(), "an empty SGF file holds no Game: {got:?}");
+        // The first file's packed bytes spoilt.
+        let at = zip.windows(5).position(|w| w == b"a.sgf").unwrap() + 5;
+        zip[at..at + 8].fill(0xff);
+        std::fs::write(&p, &zip).unwrap();
+        let got = import(&mut lib, &p, "kgs");
+        assert_eq!((got.read, got.whole()), (2, false));
+        assert!(got.error.as_deref().is_some_and(|e| e.starts_with("a.sgf: ")), "{got:?}");
     }
 
     #[test]
