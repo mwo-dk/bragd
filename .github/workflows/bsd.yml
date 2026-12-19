@@ -110,6 +110,8 @@ jobs:
             cargo build --release --locked -p bragd-gui -p bragd-helper
             mkdir out && cp target/release/bragd-gui target/release/bragd-helper out/
             ./out/bragd-gui --version
+            # mDNS's socket crate (socket-pktinfo) is not tested on OpenBSD by its own project.
+            cargo test --release --locked -p bragd-peers --test find
             rm -rf target
       # Packed as the release packs it, with this checkout's version: the archive's layout is
       # tested on every run, not first in a release.
