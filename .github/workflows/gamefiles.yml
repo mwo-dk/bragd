@@ -136,7 +136,6 @@ jobs:
             set -e
             export PATH="/opt/ooce/bin:$PATH"
             rustc -V
-            cargo build --locked -p aws-lc-rs -p rustls -p ureq # TEMP (#547): aws-lc-sys on illumos; reverted before merge
             cargo test --locked $CRATES
 
   # Random bytes for every reader, for a minute: none may panic, hang or grow without bound
