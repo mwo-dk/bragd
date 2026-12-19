@@ -37,7 +37,7 @@ In the Flatpak, the XDG folders are the app's own: `~/.var/app/io.github.mwo_dk.
 | data/`networks/pikafish/pikafish.nnue` | Pikafish's evaluation network, for its image, downloaded once you agree to its licence |
 | data/`ur/<rule set>.urt` | An [Ur solved table](../play/ur.md#the-solved-tables) (`finkel.urt`, `masters.urt`, `blitz.urt`, `aseb.urt`), made by the Helper when you ask. Delete it on Ur's Engines page |
 | data/`helper/` | The Helper's folder |
-| data/`helper/helper.lock` | Held while a Helper runs, so only one runs |
+| data/`helper/helper.lock` | Held until a Helper's process ends, so only one runs and only one saves `state.json` |
 | data/`helper/helper.sock` | Where windows reach the Helper (Unix). On Windows it listens on a loopback port instead |
 | data/`helper/helper.addr` | The Helper's address and a token, readable by you only |
 | data/`helper/helper.log` | What the Helper did, with times in UTC |

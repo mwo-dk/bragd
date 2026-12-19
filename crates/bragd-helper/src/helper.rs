@@ -304,7 +304,11 @@ pub fn serve(stay: bool) -> io::Result<Ended> {
     let images = Box::new(move || crate::disk::pulled_images(&runtime));
     let data = bragd_core::dirs::app_data().ok_or_else(|| io::Error::other("no data folder"))?;
     let jobs = || Jobs::open(&dir, &data, Box::new(crate::net::Web::default()), library, cfg.knowledge.source_priority.clone(), Box::new(crate::battery::on_battery), images);
-    let ended = serve_in(OURS, &dir, stay || cfg.helper.start_with_session, LINGER, jobs);
+    let ended = serve_in(OURS, &dir, stay || cfg.helper.start_with_session, LINGER, jobs).map(|(ended, lock)| {
+        // Never let go here: the process' end does it, once no thread can save the jobs any more.
+        std::mem::forget(lock);
+        ended
+    });
     match &ended {
         Ok(e) => note(format_args!("Helper leaves: {e:?}")),
         Err(e) => note(format_args!("Helper stops: {e}")),
@@ -312,19 +316,21 @@ pub fn serve(stay: bool) -> io::Result<Ended> {
     ended
 }
 
-/// `serve` with its version, folder, patience and jobs given, for tests.
-pub fn serve_in(ours: Ours, dir: &Path, stays: bool, linger: Duration, jobs: impl FnOnce() -> Arc<Jobs>) -> io::Result<Ended> {
+/// `serve` with its version, folder, patience and jobs given, for tests. Gives the lock back,
+/// still held: connections and Peers are not waited for, and may still change the jobs and save
+/// `state.json`, over what the next Helper saved if it had the lock by then.
+pub fn serve_in(ours: Ours, dir: &Path, stays: bool, linger: Duration, jobs: impl FnOnce() -> Arc<Jobs>) -> io::Result<(Ended, Option<Lock>)> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
     std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
     // A Helper that was asked to go may take a moment to let go.
     let wait = Instant::now();
-    let _lock = loop {
+    let lock = loop {
         if let Some(l) = Lock::take(dir)? {
             break l;
         }
         if wait.elapsed() > Duration::from_secs(3) {
-            return Ok(Ended::AnotherRuns);
+            return Ok((Ended::AnotherRuns, None));
         }
         std::thread::sleep(Duration::from_millis(100));
     };
@@ -393,13 +399,14 @@ pub fn serve_in(ours: Ours, dir: &Path, stays: bool, linger: Duration, jobs: imp
     let _ = analysis_worker.join();
     let _ = model_worker.join();
     let _ = std::fs::remove_file(addr_file);
-    Ok(if gone {
+    let ended = if gone {
         Ended::Replaced
     } else if quit.load(Ordering::SeqCst) {
         Ended::Asked
     } else {
         Ended::Idle
-    })
+    };
+    Ok((ended, Some(lock)))
 }
 
 /// Where a connection stands: waiting for its hello, or a window.
@@ -744,7 +751,7 @@ mod tests {
 
     fn start(ours: Ours, dir: &Path, linger: Duration) -> std::thread::JoinHandle<io::Result<Ended>> {
         let dir = dir.to_path_buf();
-        std::thread::spawn(move || serve_in(ours, &dir, false, linger, || jobs_in(&dir, Recorded::default(), Arc::default())))
+        std::thread::spawn(move || serve_in(ours, &dir, false, linger, || jobs_in(&dir, Recorded::default(), Arc::default())).map(|(ended, _)| ended))
     }
 
     /// A line to the Helper in `dir` as a window of `ours`, once it is up.
@@ -916,7 +923,27 @@ mod tests {
         let d = crate::tests::Dir::new("second");
         let _lock = Lock::take(&d.0).unwrap().unwrap();
         let ended = serve_in(OURS, &d.0, false, LIMIT, || unreachable!("no jobs for a Helper that does not start"));
-        assert_eq!(ended.unwrap(), Ended::AnotherRuns);
+        assert_eq!(ended.unwrap().0, Ended::AnotherRuns);
+    }
+
+    /// A window's request the old Helper still answers as it leaves, and one the next Helper
+    /// takes: both jobs are kept. Counted, not timed.
+    #[test]
+    fn two_helpers_in_turn_lose_nothing() {
+        let d = crate::tests::Dir::new("in-turn");
+        let jobs = || jobs_in(&d.0, Recorded::default(), Arc::default());
+        let old = jobs();
+        // What its connections and Peers still hold once it has left.
+        let left = serve_in(OURS, &d.0, false, Duration::ZERO, || old.clone()).unwrap();
+        // The next Helper, if it may start while the old one's process is still there.
+        let early = Lock::take(&d.0).unwrap().map(|l| (l, jobs()));
+        let work = |n: &str| crate::jobs::Work::Fetch { source: n.into() };
+        old.add(work("late"));
+        drop((left, old));
+        let (_lock, next) = early.unwrap_or_else(|| (Lock::take(&d.0).unwrap().unwrap(), jobs()));
+        next.add(work("next"));
+        let kept = crate::jobs::State::load(&d.0.join("state.json")).0.jobs.len();
+        assert_eq!(2 - kept, 0, "{} of 2 jobs lost", 2 - kept);
     }
 
     #[test]
