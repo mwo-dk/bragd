@@ -18,6 +18,8 @@
   /** @type {any[] | null} */
   let found = $state(null);
   let looking = $state(false);
+  /** Why Look around could not look, shown beside its button. */
+  let lookError = $state("");
   let addr = $state("");
   let code = $state("");
   let busy = $state(false);
@@ -49,10 +51,10 @@
   const show = () => ((error = ""), api.pairShow().then(got, fail));
   const hide = () => api.pairHide().then(got, fail);
   const look = () => (
-    (looking = true),
+    ([looking, found, lookError] = [true, null, ""]),
     api.peersLook().then(
       (f) => ((found = f), (looking = false)),
-      (e) => ((looking = false), fail(e)),
+      (e) => ((lookError = String(e)), (looking = false)),
     )
   );
   const pair = () => {
@@ -114,6 +116,7 @@
 
       <h3>{t("peers.pair_title")}</h3>
       <button onclick={look} disabled={looking}>{looking ? t("peers.looking") : t("peers.look")}</button>
+      {#if lookError}<p class="err" role="alert">{lookError}</p>{/if}
       {#if found && !found.length}<p class="hint">{t("peers.none_found")}</p>{/if}
       {#each found ?? [] as f (f.key)}
         <div class="line found">

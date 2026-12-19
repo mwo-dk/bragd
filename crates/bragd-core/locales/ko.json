@@ -1544,6 +1544,7 @@
  "peers.error.off": "먼저 피어를 켜세요.",
  "peers.error.listen": "헬퍼가 피어를 위해 수신 대기할 수 없습니다: {why}",
  "peers.error.no_network": "수신 대기할 홈 네트워크 주소를 찾지 못했습니다. 인터페이스를 고르세요.",
+ "peers.error.refused": "macOS가 검색을 막았습니다. Bragd가 로컬 네트워크에 접근하도록 허용되지 않았거나, 이 Mac이 네트워크에 연결되어 있지 않습니다. 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Bragd를 허용한 다음 다시 찾아보세요.",
  "peers.sync.never": "아직 동기화하지 않았습니다.",
  "peers.sync.at": "국면 저장소를 {when}에 동기화했습니다. {got}개 행을 받았고, 모두 {rows}개입니다.",
  "peers.sync.failed": "{when} 동기화에 실패했습니다: {why}",

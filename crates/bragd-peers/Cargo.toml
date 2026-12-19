@@ -26,6 +26,8 @@ getrandom = "0.4"
 if-addrs = "0.16"
 # Finding Peers on the home network.
 mdns-sd = { version = "0.23.0", default-features = false }
+# Picks the interface of the one message that tells whether macOS lets Bragd on the network.
+socket2 = "0.6"
 
 [target.'cfg(unix)'.dependencies]
 # The machine's name.

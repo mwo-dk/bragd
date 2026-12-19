@@ -1561,6 +1561,7 @@
  "peers.error.off": "Activá primero Pares.",
  "peers.error.listen": "El ayudante no pudo escuchar por Pares: {why}",
  "peers.error.no_network": "No se encontró una dirección de la red de casa donde escuchar. Elegí una interfaz.",
+ "peers.error.refused": "macOS impidió la búsqueda: o Bragd no tiene permiso para usar la red local, o esta Mac no tiene red. Permití el acceso de Bragd en Configuración del Sistema → Privacidad y seguridad → Red local y volvé a buscar.",
  "peers.sync.never": "Todavía no se sincronizó.",
  "peers.sync.at": "Almacén de posiciones sincronizado {when}: llegaron {got} filas, {rows} en total.",
  "peers.sync.failed": "La sincronización falló {when}: {why}",

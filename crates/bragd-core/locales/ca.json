@@ -1564,6 +1564,7 @@
  "peers.error.off": "Activa primer Parells.",
  "peers.error.listen": "L'ajudant no ha pogut escoltar per a Parells: {why}",
  "peers.error.no_network": "No s'ha trobat cap adreça de la xarxa de casa on escoltar. Tria una interfície.",
+ "peers.error.refused": "macOS ha aturat la cerca: o bé el Bragd no té accés a la xarxa local, o bé aquest Mac no té xarxa. Permet l'accés del Bragd a Configuració del Sistema → Privacitat i seguretat → Xarxa local i torna a cercar.",
  "peers.sync.never": "Encara no s'ha sincronitzat.",
  "peers.sync.at": "Magatzem de posicions sincronitzat {when}: han arribat {got} files, {rows} en total.",
  "peers.sync.failed": "La sincronització ha fallat {when}: {why}",

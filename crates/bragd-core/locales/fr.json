@@ -1564,6 +1564,7 @@
  "peers.error.off": "Activez d’abord les pairs.",
  "peers.error.listen": "L’assistant n’a pas pu écouter pour les pairs : {why}",
  "peers.error.no_network": "Aucune adresse du réseau domestique trouvée pour écouter. Choisissez une interface.",
+ "peers.error.refused": "macOS a bloqué la recherche : soit Bragd n’a pas accès au réseau local, soit ce Mac n’a pas de réseau. Autorisez Bragd dans Réglages Système → Confidentialité et sécurité → Réseau local, puis relancez la recherche.",
  "peers.sync.never": "Pas encore synchronisé.",
  "peers.sync.at": "Magasin de positions synchronisé {when} : {got} lignes reçues, {rows} au total.",
  "peers.sync.failed": "Échec de la synchronisation {when} : {why}",

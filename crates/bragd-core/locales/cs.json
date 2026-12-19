@@ -1564,6 +1564,7 @@
  "peers.error.off": "Nejprve zapněte Partnery.",
  "peers.error.listen": "Pomocník nemohl pro Partnery naslouchat: {why}",
  "peers.error.no_network": "Nenalezena žádná adresa domácí sítě, na které by se naslouchalo. Vyberte rozhraní.",
+ "peers.error.refused": "macOS zastavil hledání: buď Bragd nemá přístup k místní síti, nebo tento Mac není připojen k žádné síti. Povolte Bragdu přístup v Nastavení systému → Soukromí a zabezpečení → Místní síť a hledejte znovu.",
  "peers.sync.never": "Zatím nesynchronizováno.",
  "peers.sync.at": "Úložiště pozic synchronizováno {when}: přišlo {got} řádků, celkem {rows}.",
  "peers.sync.failed": "Synchronizace selhala {when}: {why}",

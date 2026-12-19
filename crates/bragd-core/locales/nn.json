@@ -1554,6 +1554,7 @@
  "peers.error.off": "Slå på Likemenn først.",
  "peers.error.listen": "Hjelparen kunne ikkje lyttast for Likemenn: {why}",
  "peers.error.no_network": "Fann ingen adresse på heimenettverket å lytte på. Vel eit grensesnitt.",
+ "peers.error.refused": "macOS stoppa søket: anten har Bragd ikkje tilgang til det lokale nettverket, eller så har denne Mac-en ikkje noko nettverk. Gje Bragd tilgang under Systeminnstillinger → Personvern og sikkerhet → Lokalt nettverk, og sjå etter igjen.",
  "peers.sync.never": "Ikkje synkronisert enno.",
  "peers.sync.at": "Stillingslageret synkronisert {when}: {got} rader kom, {rows} til saman.",
  "peers.sync.failed": "Synkroniseringa feila {when}: {why}",

@@ -1554,6 +1554,7 @@
  "peers.error.off": "Ota ensin Vertaiset käyttöön.",
  "peers.error.listen": "Apuri ei voinut kuunnella vertaisia: {why}",
  "peers.error.no_network": "Kotiverkon osoitetta ei löytynyt kuunneltavaksi. Valitse liitäntä.",
+ "peers.error.refused": "macOS esti haun: joko Bragd ei saa käyttää lähiverkkoa tai tällä Macilla ei ole verkkoyhteyttä. Salli Bragd kohdassa Järjestelmäasetukset → Tietosuoja ja suojaus → Lähiverkko ja etsi sitten uudelleen.",
  "peers.sync.never": "Ei vielä synkronoitu.",
  "peers.sync.at": "Asemavarasto synkronoitiin {when}: {got} riviä tuli, yhteensä {rows}.",
  "peers.sync.failed": "Synkronointi epäonnistui {when}: {why}",

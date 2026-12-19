@@ -1564,6 +1564,7 @@
  "peers.error.off": "Vispirms ieslēdziet Līdzniekus.",
  "peers.error.listen": "Palīgs nevarēja klausīties līdziniekus: {why}",
  "peers.error.no_network": "Nav atrasta mājas tīkla adrese klausīšanai. Izvēlieties saskarni.",
+ "peers.error.refused": "macOS apturēja meklēšanu: vai nu Bragd nav atļauts izmantot lokālo tīklu, vai arī šim Mac nav tīkla. Atļaujiet Bragd piekļuvi sadaļā System Settings → Privacy & Security → Local Network un meklējiet vēlreiz.",
  "peers.sync.never": "Vēl nav sinhronizēts.",
  "peers.sync.at": "Pozīciju krātuve sinhronizēta {when}: ienāca {got} ieraksti, kopā {rows}.",
  "peers.sync.failed": "Sinhronizācija neizdevās {when}: {why}",

@@ -1554,6 +1554,7 @@
  "peers.error.off": "Schalten Sie zuerst Partnergeräte ein.",
  "peers.error.listen": "Der Helfer konnte für Partnergeräte nicht lauschen: {why}",
  "peers.error.no_network": "Keine Adresse im Heimnetz zum Lauschen gefunden. Wählen Sie eine Schnittstelle.",
+ "peers.error.refused": "macOS hat die Suche verhindert: Entweder darf Bragd nicht auf das lokale Netzwerk zugreifen, oder dieser Mac hat kein Netzwerk. Erlauben Sie Bragd den Zugriff unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk und suchen Sie dann erneut.",
  "peers.sync.never": "Noch nicht synchronisiert.",
  "peers.sync.at": "Positionsspeicher synchronisiert {when}: {got} Zeilen kamen, insgesamt {rows}.",
  "peers.sync.failed": "Synchronisierung fehlgeschlagen {when}: {why}",

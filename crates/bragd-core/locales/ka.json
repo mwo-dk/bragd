@@ -1554,6 +1554,7 @@
  "peers.error.off": "ჯერ ჩართეთ თანატოლები.",
  "peers.error.listen": "დამხმარემ ვერ უსმინა თანატოლებს: {why}",
  "peers.error.no_network": "სახლის ქსელის მისამართი ვერ ვიპოვეთ. აირჩიეთ ინტერფეისი.",
+ "peers.error.refused": "macOS-მა ძებნა შეაჩერა: ან Bragd-ს არ აქვს ლოკალურ ქსელზე წვდომის ნებართვა, ან ეს Mac ქსელთან არ არის დაკავშირებული. მიეცით Bragd-ს ნებართვა აქ: System Settings → Privacy & Security → Local Network, და ხელახლა მოძებნეთ.",
  "peers.sync.never": "ჯერ არ არის სინქრონიზებული.",
  "peers.sync.at": "პოზიციების საცავი სინქრონიზდა {when}: მოვიდა {got} ჩანაწერი, სულ {rows}.",
  "peers.sync.failed": "სინქრონიზაცია ვერ შესრულდა {when}: {why}",

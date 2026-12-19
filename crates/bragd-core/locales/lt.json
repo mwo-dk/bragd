@@ -1564,6 +1564,7 @@
  "peers.error.off": "Pirmiausia įjunkite Lygiavertes.",
  "peers.error.listen": "Pagalbininkas negalėjo klausytis lygiavertėms: {why}",
  "peers.error.no_network": "Nerasta namų tinklo adreso klausymui. Pasirinkite sąsają.",
+ "peers.error.refused": "macOS sustabdė paiešką: arba Bragd neturi leidimo naudotis vietiniu tinklu, arba šis „Mac“ neprijungtas prie tinklo. Leiskite Bragd prieigą skiltyje System Settings → Privacy & Security → Local Network ir ieškokite dar kartą.",
  "peers.sync.never": "Dar nesinchronizuota.",
  "peers.sync.at": "Pozicijų saugykla sinchronizuota {when}: atėjo {got} įrašų, iš viso {rows}.",
  "peers.sync.failed": "Sinchronizacija nepavyko {when}: {why}",

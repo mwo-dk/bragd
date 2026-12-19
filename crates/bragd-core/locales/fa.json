@@ -1554,6 +1554,7 @@
  "peers.error.off": "اول همتاها را روشن کنید.",
  "peers.error.listen": "یاریگر نتوانست برای همتاها گوش دهد: {why}",
  "peers.error.no_network": "نشانی شبکه خانگی برای گوش دادن پیدا نشد. یک واسط انتخاب کنید.",
+ "peers.error.refused": "macOS جلوی جست‌وجو را گرفت: یا Bragd اجازه دسترسی به شبکه محلی را ندارد، یا این Mac به شبکه‌ای وصل نیست. در System Settings → Privacy & Security → Local Network به Bragd اجازه دهید و دوباره جست‌وجو کنید.",
  "peers.sync.never": "هنوز همگام‌سازی نشده است.",
  "peers.sync.at": "انبار موقعیت‌ها {when} همگام شد: {got} ردیف آمد، در کل {rows}.",
  "peers.sync.failed": "همگام‌سازی {when} ناموفق بود: {why}",

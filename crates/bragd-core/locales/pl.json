@@ -1574,6 +1574,7 @@
  "peers.error.off": "Najpierw włącz Sparowane.",
  "peers.error.listen": "Pomocnik nie mógł nasłuchiwać dla Sparowanych: {why}",
  "peers.error.no_network": "Nie znaleziono adresu sieci domowej do nasłuchu. Wybierz interfejs.",
+ "peers.error.refused": "macOS zatrzymał wyszukiwanie: albo Bragd nie ma dostępu do sieci lokalnej, albo ten Mac nie ma połączenia z siecią. Zezwól Bragdowi na dostęp w Ustawienia systemowe → Prywatność i ochrona → Sieć lokalna, a potem wyszukaj ponownie.",
  "peers.sync.never": "Jeszcze nie zsynchronizowano.",
  "peers.sync.at": "Magazyn pozycji zsynchronizowany {when}: przyszło {got} wierszy, łącznie {rows}.",
  "peers.sync.failed": "Synchronizacja nie powiodła się {when}: {why}",

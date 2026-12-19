@@ -108,12 +108,13 @@ jobs:
           npm run build
 
       - run: cargo test --workspace --locked
-      # As root, which macOS does not ask for its Local Network permission; nobody can give it here.
+      # The run above is refused the local network, and checks that Look around says so. As root,
+      # which macOS does not ask for its Local Network permission, the other Helper is found.
       - name: Look around on macOS
         if: runner.os == 'macOS'
         env:
           CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER: sudo
-        run: cargo test --locked -p bragd-peers --test find -- --include-ignored
+        run: cargo test --locked -p bragd-peers --test find
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The BSDs build with their packaged Rust (tools/msrv-check.py); pull requests do not run them.
       - name: Rust of the BSDs' packages

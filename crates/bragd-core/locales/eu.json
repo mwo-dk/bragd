@@ -1554,6 +1554,7 @@
  "peers.error.off": "Piztu Parekoak lehenik.",
  "peers.error.listen": "Laguntzaileak ezin izan du Parekoen zain egon: {why}",
  "peers.error.no_network": "Ez da etxeko sareko helbiderik aurkitu entzuteko. Aukeratu interfaze bat.",
+ "peers.error.refused": "macOS-ek bilaketa gelditu du: edo Bragdek ez du sare lokalerako baimenik, edo Mac honek ez du sarerik. Eman baimena Bragdi hemen: System Settings → Privacy & Security → Local Network, eta bilatu berriro.",
  "peers.sync.never": "Oraindik ez da sinkronizatu.",
  "peers.sync.at": "Posizio-biltegia sinkronizatu da {when}: {got} errenkada etorri dira, guztira {rows}.",
  "peers.sync.failed": "Sinkronizazioak huts egin du {when}: {why}",

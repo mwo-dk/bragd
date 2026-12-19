@@ -228,7 +228,7 @@ pub fn unpair(id: &str) -> Result<View, String> {
 /// a Peer's address moves only once it has answered there with its pinned key.
 pub fn look() -> Result<Vec<Found>, String> {
     let n = node(&mut live())?;
-    let found = find::look(LOOK, &n.id())?;
+    let found = answer(find::look(LOOK, &n.id())?, find::refused)?;
     for f in &found {
         if n.peers().iter().any(|p| p.key == f.key && p.addr != f.addr) {
             let _ = n.moved(&f.key, &f.addr);
@@ -237,7 +237,27 @@ pub fn look() -> Result<Vec<Found>, String> {
     Ok(found)
 }
 
+/// What Look around says: the Helpers found, or with none, that macOS refused the search. Asked
+/// after the search, so a user who allows Bragd while it runs is not told otherwise.
+fn answer(found: Vec<Found>, refused: impl FnOnce() -> bool) -> Result<Vec<Found>, String> {
+    if found.is_empty() && refused() { Err(t!("peers.error.refused")) } else { Ok(found) }
+}
+
 /// Whether the Helper stays when no window is open: it does while Peers are on.
 pub fn keeps_helper() -> bool {
     live().listening.is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn look_around_says_when_macos_refused_the_search_instead_of_showing_nothing() {
+        let said = answer(vec![], || true).unwrap_err();
+        assert!(said.contains("System Settings → Privacy & Security → Local Network"), "{said}");
+        assert_eq!(answer(vec![], || false), Ok(vec![]));
+        let found = vec![Found { name: "laptop".into(), key: "5e".into(), addr: "192.168.1.20:47247".into() }];
+        assert_eq!(answer(found.clone(), || true), Ok(found));
+    }
 }
