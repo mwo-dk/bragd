@@ -2,7 +2,7 @@
 //! its options, its scores and its time limit. Pikafish speaks UCI, not UCCI, so it is started
 //! as UCI; UCCI is there for the engines that still speak it.
 
-use super::{About, Best, Dialect, Event, Info, Limit, Position, Protocol, Score, Start, Step, after};
+use super::{About, Best, Event, Info, Limit, Position, Protocol, Score, Start, Step, after};
 use crate::options::{parse_option, parse_ucci_option};
 
 /// The Variant's name for Fairy-Stockfish's `UCI_Variant`, for the Variant keys it plays.
@@ -22,6 +22,7 @@ pub fn fairy_variant(key: &str) -> Option<&'static str> {
 }
 
 /// UCI, USI or UCCI.
+#[derive(Clone, Debug)]
 pub struct Uci {
     protocol: Protocol,
     /// UCCI: times in milliseconds (`usemillisec` is on), else in seconds.
@@ -42,16 +43,16 @@ impl Uci {
     }
 }
 
-impl Dialect for Uci {
-    fn protocol(&self) -> Protocol {
+impl Uci {
+    pub fn protocol(&self) -> Protocol {
         self.protocol
     }
 
-    fn hello(&self) -> String {
+    pub fn hello(&self) -> String {
         format!("{}\n", self.word())
     }
 
-    fn greeted(&mut self, line: &str, about: &mut About) -> Step {
+    pub fn greeted(&mut self, line: &str, about: &mut About) -> Step {
         let w: Vec<&str> = line.split_whitespace().collect();
         match w.first().copied() {
             Some("id") if w.get(1) == Some(&"name") => about.name = w[2..].join(" "),
@@ -72,14 +73,14 @@ impl Dialect for Uci {
         Step::More
     }
 
-    fn set_option(&self, name: &str, value: &str) -> String {
+    pub fn set_option(&self, name: &str, value: &str) -> String {
         match self.protocol {
             Protocol::Ucci => format!("setoption {name} {value}\n"),
             _ => format!("setoption name {name} value {value}\n"),
         }
     }
 
-    fn position(&mut self, about: &About, p: &Position) -> String {
+    pub fn position(&mut self, about: &About, p: &Position) -> String {
         let mut out = String::new();
         if let Some(o) = about.option("UCI_Variant")
             && let Some(v) = fairy_variant(&p.variant)
@@ -110,7 +111,7 @@ impl Dialect for Uci {
         out
     }
 
-    fn go(&mut self, about: &About, limit: Limit, lines: u32) -> String {
+    pub fn go(&mut self, about: &About, limit: Limit, lines: u32) -> String {
         let mut out = String::new();
         if let Some(o) = ["MultiPV", "USI_MultiPV"].iter().find_map(|n| about.option(n)) {
             out.push_str(&self.set_option(&o.name, &lines.max(1).to_string()));
@@ -144,7 +145,7 @@ impl Dialect for Uci {
         out
     }
 
-    fn read(&mut self, line: &str) -> Vec<Event> {
+    pub fn read(&mut self, line: &str) -> Vec<Event> {
         let w: Vec<&str> = line.split_whitespace().collect();
         match w.first().copied() {
             Some("info") if !w.contains(&"lowerbound") && !w.contains(&"upperbound") && w.contains(&"pv") => {
@@ -173,16 +174,16 @@ impl Dialect for Uci {
         }
     }
 
-    fn stop(&self) -> String {
+    pub fn stop(&self) -> String {
         "stop\n".into()
     }
 
     // USI says `usinewgame` with every position; UCCI has no such word.
-    fn new_game(&self) -> String {
+    pub fn new_game(&self) -> String {
         if self.protocol == Protocol::Uci { "ucinewgame\n".into() } else { String::new() }
     }
 
-    fn quit(&self) -> String {
+    pub fn quit(&self) -> String {
         "quit\n".into()
     }
 }
@@ -190,9 +191,10 @@ impl Dialect for Uci {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::Dialect;
 
     /// Feeds the engine's side of a transcript to the dialect: the handshake, then the rest.
-    fn greet(d: &mut dyn Dialect, lines: &str) -> (About, Step) {
+    fn greet(d: &mut Dialect, lines: &str) -> (About, Step) {
         let mut about = About::default();
         let mut last = Step::More;
         for l in lines.lines() {
@@ -201,7 +203,7 @@ mod tests {
         (about, last)
     }
 
-    fn events(d: &mut dyn Dialect, lines: &str) -> Vec<Event> {
+    fn events(d: &mut Dialect, lines: &str) -> Vec<Event> {
         lines.lines().flat_map(|l| d.read(l)).collect()
     }
 
@@ -210,7 +212,7 @@ mod tests {
         let mut d = Protocol::Uci.dialect();
         assert_eq!(d.hello(), "uci\n");
         let (about, ready) = greet(
-            &mut *d,
+            &mut d,
             "Fairy-Stockfish 14.0.1 LB by Fabian Fichter\nid name Fairy-Stockfish 14.0.1 LB\nid author the Stockfish developers\noption name Threads type spin default 1 min 1 max 512\noption name MultiPV type spin default 1 min 1 max 500\noption name UCI_Chess960 type check default false\noption name UCI_Variant type combo default chess var chess var xiangqi var shogi\nuciok",
         );
         assert_eq!(ready, Step::Ready(String::new()));
@@ -223,7 +225,7 @@ mod tests {
         );
         assert_eq!(d.go(&about, Limit::Time(500), 2), "setoption name MultiPV value 2\ngo movetime 500\n");
         let got = events(
-            &mut *d,
+            &mut d,
             "readyok\ninfo depth 5 score cp 40 lowerbound pv a7a6\ninfo depth 9 seldepth 12 multipv 1 score cp 30 nodes 99 pv b0c2 b9c7\ninfo depth 9 multipv 2 score mate -4 pv c3c4\nbestmove b0c2 ponder b9c7",
         );
         assert_eq!(
@@ -234,7 +236,7 @@ mod tests {
                 Event::Best(Best { mv: Some("b0c2".into()), ponder: Some("b9c7".into()) }),
             ]
         );
-        assert_eq!(events(&mut *d, "bestmove (none)"), [Event::Best(Best::default())]);
+        assert_eq!(events(&mut d, "bestmove (none)"), [Event::Best(Best::default())]);
         let mut c = Position::new("chess960", &[]);
         c.start = Start::Setup("bqnb1rkr/pp3ppp/3ppn2/2p5/5P2/P2P4/NPP1P1PP/BQ1BNRKR w HFhf - 2 9".into());
         assert!(d.position(&about, &c).ends_with("setoption name UCI_Chess960 value true\nisready\nposition fen bqnb1rkr/pp3ppp/3ppn2/2p5/5P2/P2P4/NPP1P1PP/BQ1BNRKR w HFhf - 2 9\n"));
@@ -243,7 +245,7 @@ mod tests {
     #[test]
     fn a_plain_uci_engine_gets_no_variant_options() {
         let mut d = Protocol::Uci.dialect();
-        let (about, _) = greet(&mut *d, "id name Pikafish 2025-06-23\noption name Hash type spin default 16 min 1 max 33554432\nuciok");
+        let (about, _) = greet(&mut d, "id name Pikafish 2025-06-23\noption name Hash type spin default 16 min 1 max 33554432\nuciok");
         assert_eq!(d.position(&about, &Position::new("xiangqi", &["h2e2"])), "isready\nposition startpos moves h2e2\n");
         assert_eq!(d.go(&about, Limit::Depth(12), 3), "go depth 12\n");
         let clock = |first| Limit::Clock { own: 50_000, other: 60_000, inc: 1_000, to_go: Some(7), first };
@@ -254,7 +256,7 @@ mod tests {
     fn a_usi_session_with_yaneuraou() {
         let mut d = Protocol::Usi.dialect();
         assert_eq!(d.hello(), "usi\n");
-        let (about, ready) = greet(&mut *d, "id name YaneuraOu NNUE 8.30 64AVX2\nid author by yaneurao\noption name USI_Hash type spin default 256 min 1 max 33554432\noption name MultiPV type spin default 1 min 1 max 800\nusiok");
+        let (about, ready) = greet(&mut d, "id name YaneuraOu NNUE 8.30 64AVX2\nid author by yaneurao\noption name USI_Hash type spin default 256 min 1 max 33554432\noption name MultiPV type spin default 1 min 1 max 800\nusiok");
         assert_eq!((about.name.as_str(), ready), ("YaneuraOu NNUE 8.30 64AVX2", Step::Ready(String::new())));
         assert_eq!(d.position(&about, &Position::new("shogi", &["7g7f"])), "isready\nusinewgame\nposition startpos moves 7g7f\n");
         assert_eq!(d.go(&about, Limit::Time(1000), 1), "setoption name MultiPV value 1\ngo btime 0 wtime 0 byoyomi 1000\n");
@@ -263,10 +265,10 @@ mod tests {
         let mut s = Position::new("shogi", &[]);
         s.start = Start::Setup("lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2".into());
         assert!(d.position(&about, &s).ends_with("position sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w - 2\n"));
-        let got = events(&mut *d, "info depth 14 seldepth 18 score cp -52 nodes 123456 nps 900000 time 137 pv 3c3d 2g2f 4c4d\nbestmove 3c3d ponder 2g2f");
+        let got = events(&mut d, "info depth 14 seldepth 18 score cp -52 nodes 123456 nps 900000 time 137 pv 3c3d 2g2f 4c4d\nbestmove 3c3d ponder 2g2f");
         assert_eq!(got.len(), 2);
         assert!(matches!(&got[0], Event::Info(i) if i.score == Some(Score::Cp(-52)) && i.pv[0] == "3c3d"));
-        assert_eq!(events(&mut *d, "bestmove resign"), [Event::Best(Best::default())]);
+        assert_eq!(events(&mut d, "bestmove resign"), [Event::Best(Best::default())]);
     }
 
     #[test]
@@ -274,7 +276,7 @@ mod tests {
         let mut d = Protocol::Ucci.dialect();
         assert_eq!(d.hello(), "ucci\n");
         let (about, ready) = greet(
-            &mut *d,
+            &mut d,
             "id name ElephantEye 3.31\nid copyright 2004-2016 www.xqbase.com\noption usemillisec type check default false\noption hashsize type spin min 0 max 1024 default 0\noption idle type combo var none var small var medium var large default none\nucciok",
         );
         assert_eq!(ready, Step::Ready("setoption usemillisec true\n".into()));
@@ -285,13 +287,13 @@ mod tests {
         assert_eq!(d.go(&about, Limit::Time(1500), 1), "go time 1500\n");
         let clock = Limit::Clock { own: 90_500, other: 80_000, inc: 2_000, to_go: None, first: false };
         assert_eq!(d.go(&about, clock, 1), "go time 90500 increment 2000 opptime 80000\n");
-        let got = events(&mut *d, "info depth 8 score 21 pv h9g7 h0g2\nnobestmove");
+        let got = events(&mut d, "info depth 8 score 21 pv h9g7 h0g2\nnobestmove");
         assert!(matches!(&got[0], Event::Info(i) if i.score == Some(Score::Cp(21)) && i.depth == Some(8)));
         assert_eq!(got[1], Event::Best(Best::default()));
         assert_eq!(d.quit(), "quit\n");
         // Without milliseconds: whole seconds, rounded up.
         let mut s = Protocol::Ucci.dialect();
-        let (about, ready) = greet(&mut *s, "id name Old\nucciok");
+        let (about, ready) = greet(&mut s, "id name Old\nucciok");
         assert_eq!(ready, Step::Ready(String::new()));
         assert_eq!(s.go(&about, Limit::Time(1500), 1), "go time 2\n");
         let clock = Limit::Clock { own: 90_500, other: 80_000, inc: 0, to_go: Some(12), first: true };
@@ -305,12 +307,12 @@ mod tests {
     fn a_ucci_session_as_elephanteye_wrote_it() {
         let mut d = Protocol::Ucci.dialect();
         let (about, ready) = greet(
-            &mut *d,
+            &mut d,
             "id name ElephantEye\nid version 3.31\nid copyright 2004-2016 www.xqbase.com\noption usemillisec type check default true\noption bookfiles type string default /BOOK.DAT\noption hashsize type spin min 16 max 1024 default 16\noption idle type combo var none var small var medium var large default none\noption newgame type button\nucciok",
         );
         assert_eq!((about.name.as_str(), ready), ("ElephantEye", Step::Ready("setoption usemillisec true\n".into())));
         assert_eq!(about.option("hashsize").unwrap().min, Some(16));
-        let got = events(&mut *d, "info time 635 nodes 1573904\ninfo depth 9 score -3 pv h9g7 g3g4 i9h9\nbestmove b9c7 ponder h0i2\nbye");
+        let got = events(&mut d, "info time 635 nodes 1573904\ninfo depth 9 score -3 pv h9g7 g3g4 i9h9\nbestmove b9c7 ponder h0i2\nbye");
         assert_eq!(
             got,
             [

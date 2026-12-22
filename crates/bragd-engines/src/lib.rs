@@ -17,7 +17,8 @@ pub mod matches;
 pub mod netwatch;
 pub mod network;
 pub mod options;
-pub mod protocol;
+// The protocols engines speak, shared with other programs (docs/adr/0009).
+pub use bragd_analysis::protocol;
 pub mod review;
 pub mod seam;
 pub mod session;

@@ -12,6 +12,7 @@
 //! | One game | [`Game`] | [`Game::apply`] an [`Event`], then [`Game::view`] borrows the [`View`], whose buffers are reused |
 //! | A file's games | [`Games`] | [`Games::more`] reads on through the file; [`Games::count`] is "at least" until it is done; [`Games::rows`] by range; [`Games::game`] by number; [`Games::keep`] keeps the rows in the host's files; [`Games::stream`] reads a source that only streams |
 //! | Opening tree and position search | [`Games::tree`], [`Games::reaching`] | From a position index the host built with `bragd_gamefiles::chess::positions`, handed over by [`Games::set_index`]; none before |
+//! | Playing on from a FEN, saving a line or a review | [`play`] | [`play::moves`], [`play::play`] (an engine's UCI move as SAN and the position after), [`play::line_pgn`], [`play::annotated_pgn`] |
 //! | Counting the work | [`Work`] | Plain `u64` counters, read through [`Game::work`] and [`Games::work`] |
 //!
 //! Every byte comes through the host's own source (`Read + Seek`, or `Read` for a stream) and
@@ -22,6 +23,7 @@
 mod game;
 mod games;
 mod pieces;
+pub mod play;
 
 pub use game::Game;
 // The trees `Game::tree` and `Game::go_tree` lend, as their readers make them.

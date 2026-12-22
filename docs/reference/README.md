@@ -18,6 +18,7 @@ The facts to look up: every `config.toml` key, every item in Settings, the comma
 | [Round-robin, knockout and Scheveningen](round-robin-and-knockout.md) | Berger tables, knockout brackets with seeds and byes, and team-against-team matches |
 | [Monrad and Nordic Swiss](monrad.md) | The Danish Chess Union's Monrad system and its Dansk Schweizer, and how they were tested |
 | [Drop-in tournament](drop-in.md) | Club evenings where whoever turns up is paired, and the season's standings |
+| [Shared crates](shared-crates.md) | The crates published for other programs, what Coxswain uses each for, and how one is released |
 
 ---
 [← Previous: pychess.org](../online/pychess.md) · [Next: config.toml →](config-toml.md)
