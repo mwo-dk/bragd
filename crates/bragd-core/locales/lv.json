@@ -2245,6 +2245,8 @@
  "learn.checkers.capture.why": "Figūra ņem, pārlecot pāri blakus stāvošai pretinieka figūrai uz tukšu lauku aiz tās. Ņemšana ir obligāta: kad var lēkt, jālec.",
  "learn.draughts.take-the-most.goal": "Melnais var ņemt divos veidos. Izdariet ņemšanu, ko atļauj noteikumi.",
  "learn.draughts.take-the-most.why": "Starptautiskajās dambretēs jums jāņem visvairāk figūru, ko varat, tāpēc garā ņemšana ir vienīgais likumīgais gājiens. Figūras drīkst ņemt arī atpakaļ.",
+ "learn.draughts.crowning.goal": "Jūsu figūra uz 10 ir par vienu soli no tālākās rindas. Pārvietojiet to tur.",
+ "learn.draughts.crowning.why": "Figūra, kas beidz gājienu tālākajā rindā, tiek kronēta: tā kļūst par dāmu.",
  "learn.draughts-brazilian.flying-king.goal": "Ņemiet ar savu dāmu un nolaidieties uz 19.",
  "learn.draughts-brazilian.flying-king.why": "Dāma lido jebkurā attālumā pa diagonāli, un pēc ņemšanas tā drīkst apstāties uz jebkura tukša lauka aiz notvertās figūras.",
  "learn.hnefatafl.move.goal": "Uzbrucēji sāk. Pārvietojiet uzbrucēju no d1 uz d3.",

@@ -2232,6 +2232,8 @@
  "learn.checkers.capture.why": "Ein brikke tek ved å hoppe over ein fiendeleg brikke ved sida og lande på det tomme feltet bak. Å ta er påbode: når du kan hoppe, må du.",
  "learn.draughts.take-the-most.goal": "Svart kan ta på to måtar. Spel det taket som reglane tillet.",
  "learn.draughts.take-the-most.why": "I internasjonal dam må du ta flest mogleg brikker, så det lange taket er det einaste lovlege trekket. Brikker kan òg ta bakover.",
+ "learn.draughts.crowning.goal": "Brikka di på 10 er eitt steg frå den fjerne raden. Flytt ho dit.",
+ "learn.draughts.crowning.why": "Ei brikke som avsluttar trekket sitt på den fjerne raden, blir krona til konge.",
  "learn.draughts-brazilian.flying-king.goal": "Ta med kongen din og land på 19.",
  "learn.draughts-brazilian.flying-king.why": "Ein konge flyg kva avstand som helst langs ei diagonal, og etter eit tak kan han stoppe på kva tomt felt som helst bak brikka han tok.",
  "learn.hnefatafl.move.goal": "Angriparane flyttar først. Flytt angriparen på d1 til d3.",

@@ -2232,6 +2232,8 @@
  "learn.checkers.capture.why": "Ein Stein schlägt, indem er über eine benachbarte gegnerische Figur auf das leere Feld dahinter springt. Das Schlagen ist Pflicht: Wenn Sie springen können, müssen Sie springen.",
  "learn.draughts.take-the-most.goal": "Schwarz kann auf zwei Arten schlagen. Spielen Sie den Schlag, den die Regeln erlauben.",
  "learn.draughts.take-the-most.why": "Im internationalen Damespiel müssen Sie so viele Steine schlagen, wie Sie können, daher ist der lange Schlag der einzig legale Zug. Steine dürfen auch rückwärts schlagen.",
+ "learn.draughts.crowning.goal": "Ihr Stein auf 10 ist einen Schritt von der letzten Reihe entfernt. Ziehen Sie ihn dorthin.",
+ "learn.draughts.crowning.why": "Ein Stein, der seinen Zug auf der letzten Reihe beendet, wird zur Dame gekrönt.",
  "learn.draughts-brazilian.flying-king.goal": "Schlagen Sie mit Ihrer Dame und landen Sie auf 19.",
  "learn.draughts-brazilian.flying-king.why": "Eine Dame fliegt beliebig weit auf einer Diagonale, und nach einem Schlag darf sie auf jedem leeren Feld hinter der geschlagenen Figur stehen bleiben.",
  "learn.hnefatafl.move.goal": "Die Angreifer ziehen zuerst. Ziehen Sie den Angreifer von d1 nach d3.",

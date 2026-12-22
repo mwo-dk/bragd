@@ -2245,6 +2245,8 @@
  "learn.checkers.capture.why": "Šaškė ima peršokdama šalia esančią priešo figūrą ir atsidurdama tuščiame langelyje už jos. Imti privaloma: kai galite peršokti, turite peršokti.",
  "learn.draughts.take-the-most.goal": "Juodieji gali imti dviem būdais. Atlikite imtį, kurią leidžia taisyklės.",
  "learn.draughts.take-the-most.why": "Tarptautinėse dambose privalote imti kuo daugiau figūrų, todėl ilgoji imtis yra vienintelis teisėtas ėjimas. Šaškės gali imti ir atgal.",
+ "learn.draughts.crowning.goal": "Jūsų šaškė 10 langelyje yra per vieną žingsnį nuo tolimiausios eilės. Perkelkite ją ten.",
+ "learn.draughts.crowning.why": "Šaškė, kuri savo ėjimą baigia tolimiausioje eilėje, karūnuojama: tampa dama.",
  "learn.draughts-brazilian.flying-king.goal": "Imkite dama ir nusileiskite ant 19.",
  "learn.draughts-brazilian.flying-king.why": "Dama skrenda įstriža bet kokiu atstumu, o po imties gali sustoti bet kuriame tuščiame langelyje už paimtos figūros.",
  "learn.hnefatafl.move.goal": "Puolikai pirmi. Perkelkite puoliką iš d1 į d3.",

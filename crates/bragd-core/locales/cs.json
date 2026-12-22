@@ -2245,6 +2245,8 @@
  "learn.checkers.capture.why": "Kámen bere přeskokem přes sousední nepřátelskou figuru na prázdné pole za ní. Brát je povinné: když můžete přeskočit, musíte.",
  "learn.draughts.take-the-most.goal": "Černý může brát dvěma způsoby. Zahrajte braní, které pravidla dovolují.",
  "learn.draughts.take-the-most.why": "V mezinárodní dámě musíte vzít co nejvíce figur, takže dlouhé braní je jediný legální tah. Kameny mohou brát i dozadu.",
+ "learn.draughts.crowning.goal": "Váš kámen na 10 je o krok od nejvzdálenější řady. Přesuňte jej tam.",
+ "learn.draughts.crowning.why": "Kámen, který ukončí tah na nejvzdálenější řadě, je korunován na dámu.",
  "learn.draughts-brazilian.flying-king.goal": "Vezměte dámou a přistaňte na 19.",
  "learn.draughts-brazilian.flying-king.why": "Dáma letí libovolnou vzdálenost po diagonále a po braní může zastavit na kterémkoli prázdném poli za sebranou figurou.",
  "learn.hnefatafl.move.goal": "Útočníci hrají první. Přesuňte útočníka z d1 na d3.",

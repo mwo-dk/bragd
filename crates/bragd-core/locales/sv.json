@@ -2232,6 +2232,8 @@
  "learn.checkers.capture.why": "En bricka slår genom att hoppa över en fiendebricka bredvid den och landa på den tomma rutan bakom. Slag är obligatoriskt: när du kan hoppa måste du.",
  "learn.draughts.take-the-most.goal": "Svart kan slå på två sätt. Spela det slag som reglerna tillåter.",
  "learn.draughts.take-the-most.why": "I internationell dam måste du ta så många pjäser du kan, så det långa slaget är det enda lagliga draget. Brickor får också slå bakåt.",
+ "learn.draughts.crowning.goal": "Din bricka på 10 är ett steg från den bortersta raden. Flytta den dit.",
+ "learn.draughts.crowning.why": "En bricka som avslutar sitt drag på den bortersta raden kröns till kung.",
  "learn.draughts-brazilian.flying-king.goal": "Slå med din dam och landa på 19.",
  "learn.draughts-brazilian.flying-king.why": "En dam flyger hur långt som helst längs en diagonal, och efter ett slag får den stanna på vilken tom ruta som helst bakom pjäsen den tog.",
  "learn.hnefatafl.move.goal": "Angriparna börjar. Flytta angriparen på d1 till d3.",

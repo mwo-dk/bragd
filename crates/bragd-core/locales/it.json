@@ -2245,6 +2245,8 @@
  "learn.checkers.capture.why": "Una pedina cattura saltando un pezzo nemico accanto a sé, fino alla casella vuota oltre. La cattura è obbligatoria: quando puoi saltare, devi farlo.",
  "learn.draughts.take-the-most.goal": "Il Nero può catturare in due modi. Fai la cattura che le regole consentono.",
  "learn.draughts.take-the-most.why": "Nelle dame internazionali devi prendere il maggior numero di pezzi possibile, quindi la cattura lunga è l'unica mossa legale. Anche le pedine possono catturare all'indietro.",
+ "learn.draughts.crowning.goal": "La tua pedina sulla 10 è a un passo dalla fila di fondo. Spostala fin lì.",
+ "learn.draughts.crowning.why": "Una pedina che termina la mossa sulla fila di fondo viene incoronata: diventa re.",
  "learn.draughts-brazilian.flying-king.goal": "Cattura con il tuo re e atterra sulla 19.",
  "learn.draughts-brazilian.flying-king.why": "Un re vola di qualsiasi distanza lungo una diagonale, e dopo una cattura può fermarsi su qualsiasi casella vuota oltre il pezzo catturato.",
  "learn.hnefatafl.move.goal": "Gli attaccanti muovono per primi. Muovi l'attaccante da d1 a d3.",

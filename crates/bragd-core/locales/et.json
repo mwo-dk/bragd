@@ -2232,6 +2232,8 @@
  "learn.checkers.capture.why": "Mees võtab hüpates üle kõrvalolevast vaenlase figuurist tühjale ruudule selle taga. Võtmine on kohustuslik: kui saad hüpata, pead hüppama.",
  "learn.draughts.take-the-most.goal": "Must võib võtta kahel viisil. Tee võtmine, mida reeglid lubavad.",
  "learn.draughts.take-the-most.why": "Rahvusvahelises kabes pead võtma nii palju tükke kui võimalik, nii et pikk võtmine on ainus lubatud käik. Mehed võivad võtta ka tagasi.",
+ "learn.draughts.crowning.goal": "Sinu mees ruudul 10 on ühe sammu kaugusel kaugeimast reast. Vii ta sinna.",
+ "learn.draughts.crowning.why": "Mees, kes lõpetab käigu kaugeimal real, kroonitakse kuningaks.",
  "learn.draughts-brazilian.flying-king.goal": "Võta oma kuningaga ja maandu ruudule 19.",
  "learn.draughts-brazilian.flying-king.why": "Kuningas lendab mööda diagonaali mis tahes kaugusele ja pärast võtmist võib ta peatuda mis tahes tühjal ruudul võetud tüki taga.",
  "learn.hnefatafl.move.goal": "Rünnajad mängivad esimesena. Vii rünnaja ruudult d1 ruudule d3.",

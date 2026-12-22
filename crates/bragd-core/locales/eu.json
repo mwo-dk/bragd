@@ -2232,6 +2232,8 @@
  "learn.checkers.capture.why": "Gizonak hartzen du ondoan dagoen etsaiaren pieza gainetik saltoka, atzean dagoen khanpo hutsera. Hartzea derrigorrezkoa da: salto egin dezakezunean, salto egin behar duzu.",
  "learn.draughts.take-the-most.goal": "Beltzak bi modutan har dezake. Jokatu arauek onartzen duten harrapaketa.",
  "learn.draughts.take-the-most.why": "Nazioarteko damaketan ahalik eta pieza gehien hartu behar dituzu, beraz hartze luzea da jokaldi legal bakarra. Gizonek atzerantz ere har dezakete.",
+ "learn.draughts.crowning.goal": "Zure gizona 10ean, urrutieneko errenkadatik pauso bat dago. Eraman ezazu han.",
+ "learn.draughts.crowning.why": "Azken errenkadan jokaldia amaitzen duen gizona errege bihurtzen da.",
  "learn.draughts-brazilian.flying-king.goal": "Hartu zure erregearekin eta lurreratu 19ra.",
  "learn.draughts-brazilian.flying-king.why": "Erregeak edozein distantziara hegan egiten du diagonalean, eta harrapaketa ondoren edozein khanpo hutsetan gelditu daiteke, harrapatu duen piezaren atzean.",
  "learn.hnefatafl.move.goal": "Erasotzaileek lehenengo jokatzen dute. Eraman erasotzailea d1etik d3ra.",

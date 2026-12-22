@@ -2219,6 +2219,8 @@
  "learn.checkers.capture.why": "棋子透過跳過旁邊的敵子，落到其後的空格來吃子。吃子是強制的：能跳就必須跳。",
  "learn.draughts.take-the-most.goal": "黑方有兩種吃法。走出規則允許的那種吃子。",
  "learn.draughts.take-the-most.why": "在國際跳棋中，你必須吃掉能吃的最多棋子，因此長吃是唯一合法的走法。棋子也可以向後吃子。",
+ "learn.draughts.crowning.goal": "你在 10 的棋子離最遠的一行只差一步。把它走到那裡。",
+ "learn.draughts.crowning.why": "走子後停在最遠一行的棋子會升為王。",
  "learn.draughts-brazilian.flying-king.goal": "用王吃子，並落在 19。",
  "learn.draughts-brazilian.flying-king.why": "王可以沿斜線飛行任意距離，吃子後可以停在被吃棋子之後的任何空格上。",
  "learn.hnefatafl.move.goal": "攻方先走。把 d1 上的攻方走到 d3。",

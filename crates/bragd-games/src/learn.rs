@@ -267,6 +267,13 @@ pub const STEPS: &[Step] = &[
         goal: Goal::Moves(&["21x34:38:39:27"]),
     },
     Step {
+        variant: "draughts",
+        key: "draughts.crowning",
+        diagram: "",
+        line: &["35-30", "20-24", "40-35", "15-20", "31-26", "10-15", "33-28", "19-23", "28x10:23:14", "5x14:10", "30x10:24:14", "16-21"],
+        goal: Goal::Moves(&["10-5"]),
+    },
+    Step {
         variant: "draughts-brazilian",
         key: "draughts-brazilian.flying-king",
         diagram: "",
@@ -406,6 +413,14 @@ mod tests {
         let Ok(Verdict::Right { state }) = attempt(s, &board("h4", "c4")) else { panic!() };
         assert!(state.board.pieces.iter().all(|p| p.square != "c3"));
         assert_eq!(attempt(s, &board("h4", "g3")), Ok(Verdict::Illegal));
+    }
+
+    #[test]
+    fn a_man_on_the_far_row_is_crowned() {
+        let s = &find("draughts.crowning").unwrap();
+        let Ok(Verdict::Right { state }) = attempt(s, &board("10", "5")) else { panic!() };
+        assert!(state.board.pieces.iter().any(|p| p.square == "5" && p.sprite == "draughts-wK"));
+        assert!(!s.state().unwrap().board.pieces.iter().any(|p| p.sprite.ends_with('K')));
     }
 
     #[test]

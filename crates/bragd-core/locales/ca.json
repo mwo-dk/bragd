@@ -2245,6 +2245,8 @@
  "learn.checkers.capture.why": "Una fitxa captura saltant per sobre d'una peça enemiga que té al costat, cap a la casella buida que hi ha més enllà. La captura és obligatòria: quan pots saltar, has de saltar.",
  "learn.draughts.take-the-most.goal": "Les negres poden capturar de dues maneres. Juga la captura que permeten les regles.",
  "learn.draughts.take-the-most.why": "Al draughts internacional has de capturar el màxim de peces que puguis, així que la captura llarga és l'única jugada legal. Les fitxes també poden capturar cap enrere.",
+ "learn.draughts.crowning.goal": "La teva fitxa de la 10 és a un pas de la fila del fons. Mou-la fins allà.",
+ "learn.draughts.crowning.why": "Una fitxa que acaba la jugada a la fila del fons es corona com a dama.",
  "learn.draughts-brazilian.flying-king.goal": "Captura amb la teva dama i aterra a la 19.",
  "learn.draughts-brazilian.flying-king.why": "Una dama vola qualsevol distància per una diagonal, i després d'una captura pot parar-se en qualsevol casella buida més enllà de la peça que ha pres.",
  "learn.hnefatafl.move.goal": "Els atacants juguen primer. Mou l'atacant de d1 a d3.",
