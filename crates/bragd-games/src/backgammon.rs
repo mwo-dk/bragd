@@ -256,7 +256,8 @@ fn state(game: &Game, part: &[Play]) -> State {
         None => (Awaiting::Nothing, Vec::new(), Vec::new()),
         Some(Needed::Roll { side }) => {
             let mut moves = Vec::new();
-            if cube.may_double(side) && !game.is_opening() {
+            // A double of the mover's own, or a beaver straight after a take.
+            if (cube.may_double(side) && !game.is_opening()) || game.may_beaver().is_some() {
                 moves.push(LegalMove::plain("double".to_string()));
             }
             // The opening roll is one die each, thrown again on a tie: never a double.
@@ -273,12 +274,10 @@ fn state(game: &Game, part: &[Play]) -> State {
                 .collect(),
             Vec::new(),
         ),
+        // A beaver or a raccoon is taken, never dropped.
         Some(Needed::Answer { .. }) => (
             Awaiting::Move,
-            vec![
-                LegalMove::plain("take".to_string()),
-                LegalMove::plain("drop".to_string()),
-            ],
+            ["take", "drop"][..if cube.is_beaver() { 1 } else { 2 }].iter().map(|w| LegalMove::plain(w.to_string())).collect(),
             Vec::new(),
         ),
     };

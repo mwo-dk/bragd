@@ -955,6 +955,10 @@ mod tests {
         assert_eq!(sgf("Hypergammon4").error, Some(Error::Unsupported("Hypergammon4".into())));
         let g = parse("(;GM[6]RU[Nackgammon];W[31hefe])").games.remove(0);
         assert_eq!((g.start, g.error), (Position::nackgammon_with(Side::White), None));
+        // A money game of hypergammon with a beaver, as the docs' picture shows it.
+        let g = parse(include_str!("backgammon-test/hypergammon.sgf")).games.remove(0);
+        assert_eq!((g.error, g.actions.len(), g.start.checkers(Side::Black)), (None, 10, 3));
+        assert_eq!((g.actions[8].cube.value(), g.actions[8].cube.owner()), (4, Some(Side::Black)));
     }
 
     /// SGF's `DI` sets the dice of the next move, or, at the game's end, dice thrown and not

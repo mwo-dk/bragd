@@ -231,7 +231,8 @@ mod tests {
     fn an_imported_file_replays_to_its_end() {
         use crate::library::{Library, tests::Dir};
         let d = Dir::new("records");
-        for (name, variant) in [("senet-test/full.senet", "senet"), ("ur-test/masters.ur", "ur-masters")] {
+        // A backgammon turn is several stored words, one entry; the hypergammon game has a beaver.
+        for (name, variant, entries) in [("senet-test/full.senet", "senet", None), ("ur-test/masters.ur", "ur-masters", None), ("backgammon-test/hypergammon.sgf", "backgammon", Some(16)), ("tafl-test/copenhagen-escape.otg", "hnefatafl", None)] {
             let mut lib = Library::open(&d.0.join(format!("{variant}.bragd"))).unwrap();
             let file = d.0.join(Path::new(name).file_name().unwrap());
             std::fs::write(&file, test_file(name)).unwrap();
@@ -239,9 +240,11 @@ mod tests {
             assert_eq!((got.read, got.added), (1, 1), "{name}");
             let s = lib.stored(1).unwrap();
             let keys = lib.keys(1, usize::MAX).unwrap();
-            assert_eq!((s.family.as_str(), s.variant.as_str()), (variant.split('-').next().unwrap(), variant));
+            let family = bragd_games::variant(variant).unwrap().family().key();
+            assert_eq!((s.family.as_str(), s.variant.as_str()), (family, variant));
             let p = crate::replay::steps(&s, &keys).unwrap();
-            assert_eq!((p.variant.as_str(), p.steps.len(), p.entries.len()), (variant, s.moves.len() + 1, s.moves.len()), "{name}");
+            let entries = entries.unwrap_or(s.moves.len());
+            assert_eq!((p.variant.as_str(), p.steps.len(), p.entries.len()), (variant, entries + 1, entries), "{name}");
             if variant == "senet" {
                 // A throw has its turn's number, the move made with it none: `1. 1:`, `4-5`.
                 let labels: Vec<&str> = p.steps[1..5].iter().map(|s| s.1.as_str()).collect();
@@ -255,7 +258,7 @@ mod tests {
     #[test]
     fn backgammon_matches_and_tafl_records_play_to_their_end() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src");
-        for (name, games) in [("backgammon-test/club.mat", 3), ("backgammon-test/club.sgf", 2), ("tafl-test/brandubh.otg", 1), ("tafl-test/copenhagen-escape.otg", 1)] {
+        for (name, games) in [("backgammon-test/club.mat", 3), ("backgammon-test/club.sgf", 2), ("backgammon-test/hypergammon.sgf", 1), ("tafl-test/brandubh.otg", 1), ("tafl-test/copenhagen-escape.otg", 1)] {
             let t = Table::open(&src.join(name)).unwrap();
             while !t.progress().done {
                 std::thread::yield_now();

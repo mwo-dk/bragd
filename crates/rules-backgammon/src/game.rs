@@ -252,6 +252,14 @@ impl Game {
         self.beavers
     }
 
+    /// Who may beaver now, straight after taking a double, if anybody: the
+    /// `double` that [`Game::play_entry`] would read as theirs.
+    pub fn may_beaver(&self) -> Option<Side> {
+        let fresh = self.beavers && !self.is_over() && self.entries.last() == Some(&Entry::Take);
+        let cube = self.cube;
+        self.taker.filter(|_| fresh && cube.in_play() && !cube.is_offered() && cube.value() < crate::MAX_CUBE)
+    }
+
     pub fn position(&self) -> &Position {
         &self.position
     }
@@ -461,7 +469,7 @@ impl Game {
             // The doubler is whoever is to move, and the answer comes from the
             // other player. Both are derivable, which is why neither is stored.
             // Straight after a take, with beavers allowed, the taker's beaver.
-            Entry::Double => match self.taker.filter(|_| self.beavers && self.entries.last() == Some(&Entry::Take)) {
+            Entry::Double => match self.may_beaver() {
                 Some(taker) => self.beaver(taker),
                 None => {
                     let side = self.position.to_move();
@@ -559,7 +567,7 @@ impl Game {
         if self.is_over() {
             return Err(PlayError::GameOver);
         }
-        if !self.beavers || self.entries.last() != Some(&Entry::Take) || self.taker != Some(side) {
+        if self.may_beaver() != Some(side) {
             return Err(PlayError::NotYourTurn);
         }
         self.cube.beaver_by(side)?;
@@ -1293,6 +1301,9 @@ mod tests {
         let mut late = opened(true);
         assert_eq!(wire(&mut late, "double, take, 5-2"), Ok(()));
         assert_eq!(late.beaver(Side::Black), Err(PlayError::NotYourTurn));
+        let mut taken = opened(true);
+        wire(&mut taken, "double, take").expect("Black takes");
+        assert_eq!((taken.may_beaver(), opened(true).may_beaver(), plain.may_beaver()), (Some(Side::Black), None, None));
     }
 
     /// Nackgammon and hypergammon start from their own arrays, whose first roll is

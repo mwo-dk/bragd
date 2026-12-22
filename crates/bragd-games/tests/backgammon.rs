@@ -288,6 +288,11 @@ fn a_set_up_game_and_a_beaver_replay_from_their_pictures() {
     let opening = ["3-1", "8/5 6/5", "4-2", "8/4 6/4", "double", "take", "double", "take"];
     let beavers = replay("backgammon", Some("white beavers"), &opening).unwrap();
     assert!(beavers.position.contains("cube:4b"), "{}", beavers.position);
+    // The beaver is offered where it may be played, and is taken, not dropped.
+    let taken = replay("backgammon", Some("white beavers"), &opening[..6]).unwrap();
+    assert!(offered(&taken, "double") && !offered(&replay("backgammon", Some("white"), &opening[..6]).unwrap(), "double"));
+    let beaver = replay("backgammon", Some("white beavers"), &opening[..7]).unwrap();
+    assert!(offered(&beaver, "take") && !offered(&beaver, "drop"));
     assert!(replay("backgammon", Some("white"), &opening).is_err(), "a beaver only where allowed");
     assert!(replay("backgammon", Some("W1,- bar:0/0 off:0/0 cube:1- w"), &[] as &[&str]).is_err());
 }

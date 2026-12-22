@@ -68,6 +68,9 @@ Variants other than nackgammon and hypergammon, such as acey-deucey. A file that
 
 A money-play option. A player who is doubled may take and at once double again, keeping the cube: a beaver. The first player must take it, or may answer the same way: a raccoon. The move list shows each as a *take* and a *double* by the same player. A match does not allow them, so a beaver in a match game stops its replay there.
 
+![A money game of hypergammon from an SGF file in replay, in a narrow window: three checkers a side, the cube on 4 on Black's side after a beaver, and the move list with double, take, double, take](../screenshots/records-hypergammon-390.png)
+*A hypergammon money game after Black's beaver, at 390 px wide.*
+
 #### Which tafl records does Bragd not play?
 
 Bragd plays a record under the ruleset of its board's size that is nearest to its rules tag, with the tag's own choices in place: the escape (corners or edges), how the king is captured and whether he is armed, what the throne is hostile to and who may pass it, the shieldwall, the exit fort, encirclement, and who moves first. OpenTafl's own brandubh, with its weak king, is one of these. The *Rules* header shows the record's rules tag.
