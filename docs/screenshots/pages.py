@@ -637,6 +637,40 @@ def databases():
         picker.unlink(missing_ok=True)
 
 
+# Game records read by their Family's own rules (`records`): the picture, the Family, the test
+# file, and how many steps into its replay the picture is taken.
+RECORDS = [("records-senet", "senet", "senet-test/full.senet", 40), ("records-ur", "ur", "ur-test/masters.ur", 30),
+           ("records-backgammon", "backgammon", "backgammon-test/club.mat", 7), ("records-tafl", "tafl", "tafl-test/brandubh.otg", 5)]
+
+
+def records():
+    """records-<family>-390.png and -1100.png: a test file of each Family read by its own rules
+    open under Databases, its first Game in replay some steps in, on the Family's board."""
+    home = Path(_env()["DEMO_HOME"])
+    src = HERE.parent.parent / "crates/bragd-gamefiles/src"
+    for name, family, file, steps in RECORDS:
+        to = home / "Games" / Path(file).name
+        to.write_bytes((src / file).read_bytes())
+        picker = stand_in_picker(f"/home/demo/Games/{to.name}")
+        config('[look]\nfile_picker = "coxswain"\n')
+        try:
+            def replay(d):
+                unfold(d)
+                nav(d, family, "Databases")
+                click(d, "Open a file…", "main")
+                d.wait(1.5)
+                js(d, "document.querySelector('main .body .row').click()")
+                d.wait(1.5)
+                js(d, f"document.querySelectorAll('main .moves button')[{steps}].click()")
+                d.wait(1)
+                js(d, "document.querySelector('main .replay')?.scrollIntoView()")
+            widths(name, replay)
+        finally:
+            config("")
+            picker.unlink(missing_ok=True)
+            to.unlink(missing_ok=True)
+
+
 def jobs():
     """jobs-390.png and -1100.png: the Jobs page with a background analysis of the Go club Slice
     running, slowly (`fake-engine.slow`), with Cancel."""
@@ -1484,7 +1518,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "families": families, "sources": sources, "databases": databases, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":

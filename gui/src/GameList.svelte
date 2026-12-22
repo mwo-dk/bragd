@@ -5,7 +5,7 @@
   import { untrack } from "svelte";
   import { t, num } from "./i18n.svelte.js";
 
-  /** @type {{ fetch: (from: number, count: number) => Promise<{total: number, rows: any[], sides?: string[]}>, version: any, sort?: string, desc?: boolean, onsort?: (col: string) => void, onopen: (row: any) => void, onplayer?: (name: string) => void, selected?: number | null }} */
+  /** @type {{ fetch: (from: number, count: number) => Promise<{total: number, rows: any[], sides?: string[], ecoHead?: string}>, version: any, sort?: string, desc?: boolean, onsort?: (col: string) => void, onopen: (row: any) => void, onplayer?: (name: string) => void, selected?: number | null }} */
   let { fetch, version, sort = "", desc = false, onsort, onopen, onplayer, selected = null } = $props();
 
   const ROW = 28;
@@ -13,7 +13,9 @@
   let total = $state(0);
   /** The two Sides' names, as Rust gives them with the rows. */
   let sides = $state(["", ""]);
-  const head = (/** @type {string} */ c) => (c === "white" && sides[0]) || (c === "black" && sides[1]) || t(`db.col.${c}`);
+  /** The `eco` column's heading where it holds something else (a match length, a Variant). */
+  let ecoHead = $state("");
+  const head = (/** @type {string} */ c) => (c === "white" && sides[0]) || (c === "black" && sides[1]) || (c === "eco" && ecoHead) || t(`db.col.${c}`);
   /** @type {any[]} */
   let rows = $state([]);
   let first = $state(0);
@@ -27,6 +29,7 @@
       const r = await fetch(from, count);
       total = r.total;
       sides = r.sides ?? sides;
+      ecoHead = r.ecoHead ?? "";
       rows = r.rows;
       first = from;
       error = "";

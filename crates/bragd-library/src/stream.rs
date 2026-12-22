@@ -40,10 +40,11 @@ pub fn is_text(name: &str) -> bool {
 }
 
 /// Whether a file named `name` holds games a Library imports: PGN or PDN, packed or not
-/// (`is_text`), or an unpacked SGF, KIF or CSA file. The one list every importer asks.
+/// (`is_text`), or an unpacked SGF, KIF, CSA, Senet, Ur, backgammon match (`.mat`) or tafl
+/// (`.otg`) file. The one list every importer asks.
 pub fn importable(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    is_text(name) || (unpacked_name(name) == name && [".sgf", ".kif", ".kifu", ".csa"].iter().any(|e| n.ends_with(e)))
+    is_text(name) || (unpacked_name(name) == name && [".sgf", ".kif", ".kifu", ".csa", ".senet", ".ur", ".mat", ".otg"].iter().any(|e| n.ends_with(e)))
 }
 
 pub fn is_zip(path: &Path) -> bool {
@@ -373,10 +374,10 @@ pub(crate) mod tests {
 
     #[test]
     fn one_list_of_importable_names() {
-        for yes in ["twic1600.pgn", "a.pgn.zst", "A.PDN.GZ", "x.SGF", "g.kif", "g.KIFU", "g.csa", "m.pdn.bz2"] {
+        for yes in ["twic1600.pgn", "a.pgn.zst", "A.PDN.GZ", "x.SGF", "g.kif", "g.KIFU", "g.csa", "m.pdn.bz2", "club.senet", "a.UR", "m.mat", "g.otg"] {
             assert!(importable(yes), "{yes}");
         }
-        for no in ["readme.txt", "a.zip", "a.sgf.gz", "a.kifu.zst", "a.bz2", "a.si4", "pgn"] {
+        for no in ["readme.txt", "a.zip", "a.sgf.gz", "a.kifu.zst", "a.bz2", "a.si4", "pgn", "a.tour", "a.ur.gz"] {
             assert!(!importable(no), "{no}");
         }
     }

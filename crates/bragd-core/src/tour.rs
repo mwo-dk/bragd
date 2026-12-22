@@ -56,6 +56,10 @@ pub const CARDS: &[Card] = &[
     card("1.0.0", "online_tournaments"),
     card("1.0.0", "side_boards"),
     card("1.0.0", "walkthroughs"),
+    card("1.0.0", "senet_files"),
+    card("1.0.0", "ur_files"),
+    card("1.0.0", "backgammon_files"),
+    card("1.0.0", "tafl_files"),
 ];
 
 /// Whether the card shows to the user of `cfg`: its feature shows to them (`features::shown`).

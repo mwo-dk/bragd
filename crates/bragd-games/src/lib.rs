@@ -473,6 +473,11 @@ pub fn bot_move<S: AsRef<str>>(key: &str, initial: Option<&str>, entries: &[S]) 
     }
 }
 
+/// A tafl position as the tafl Variants' `initial` takes it: rows top first, joined by `/`.
+pub fn tafl_picture(position: &rules_tafl::Position) -> String {
+    tafl::picture(position)
+}
+
 /// The rule set of an Ur Variant, for the solved tables; None for any other Variant.
 pub fn ur_rules(key: &str) -> Option<&'static rules_ur::Rules> {
     Variant::from_key(key).filter(|v| v.family() == Family::Ur).map(ur::rules)

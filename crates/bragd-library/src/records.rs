@@ -1,0 +1,307 @@
+//! Game records of the Families whose files are read by their own rules crates, not as PGN:
+//! Senet (`.senet`), the Royal Game of Ur (`.ur`), backgammon matches (`.mat`, and SGF with
+//! `GM[6]`) and tafl (OpenTafl's `.otg`). Each game read is turned into
+//! `bragd_games`' entries (`Stored::moves`), so a Library keeps it as Bragd keeps a Game it
+//! played, and a replay plays it again from its start.
+
+use std::io::{self, Read as _};
+
+use bragd_gamefiles::chess::Format;
+
+use crate::chess::Table;
+use crate::library::NewGame;
+
+/// Whether games of `format` are read here (`new_game`), not as PGN.
+pub fn reads(format: Format) -> bool {
+    matches!(format, Format::Senet | Format::Ur | Format::Backgammon | Format::Tafl)
+}
+
+/// Game `i` (from 0) of `t`, a table of a format read here (`reads`). A backgammon game is read
+/// with its match: the match's header holds its length and tags, and the scores before it say
+/// whether it is the Crawford game.
+pub fn read_at(t: &Table, i: u32) -> io::Result<Read> {
+    if t.format == Format::Backgammon {
+        // As much of the file as the table listed games from (`scan`).
+        let mut bytes = vec![];
+        crate::chess::games::open_regular(&t.path)?.take(bragd_gamefiles::chess::scan::MAX_GAME as u64).read_to_end(&mut bytes)?;
+        let m = bragd_gamefiles::backgammon::parse(&bragd_gamefiles::chess::scan::text(&bytes));
+        let g = m.games.get(i as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
+        return Ok(backgammon(&m, g));
+    }
+    read(t.format, &t.text(i)?).ok_or_else(|| io::ErrorKind::InvalidData.into())
+}
+
+/// A game read: as it goes into a Library, and why its record stops where it does.
+pub struct Read {
+    pub game: NewGame,
+    pub stop: Option<Stop>,
+}
+
+/// Why a record was not read to its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// The word the record has where its rules refuse it, or where it is not a turn at all.
+    Word(String),
+    /// The rules the record asks for, which Bragd does not play.
+    Unsupported(String),
+    /// The tag whose value cannot be used.
+    Tag(String),
+}
+
+/// The header a backgammon Game keeps its match in: its length in points (0: money play), the
+/// score before it (`2-4`, White's first) and `1` for the Crawford game.
+pub const MATCH_LENGTH: &str = "MatchLength";
+pub const SCORE: &str = "Score";
+pub const CRAWFORD: &str = "CrawfordGame";
+
+fn throws_stop(e: Option<bragd_gamefiles::senet::Error>) -> Option<Stop> {
+    use bragd_gamefiles::senet::Error;
+    match e? {
+        Error::Unreadable { word, .. } | Error::Refused { word, .. } => Some(Stop::Word(word)),
+        Error::Tag(t) => Some(Stop::Tag(t)),
+        Error::Result | Error::TooLong => None,
+    }
+}
+
+/// The game `text` (one game of a file of `format`, as `chess::scan` found it) as it goes into a
+/// Library; `None` for a format read as PGN. A game read only in part keeps the turns before
+/// the one that could not be read.
+pub fn new_game(format: Format, text: &str) -> Option<NewGame> {
+    read(format, text).map(|r| r.game)
+}
+
+/// `new_game`, with why the record stops where it does.
+pub fn read(format: Format, text: &str) -> Option<Read> {
+    let (variant, start, entries, tags, result, stop) = match format {
+        Format::Senet => {
+            let g = bragd_gamefiles::senet::parse(text);
+            let start = (g.start != rules_senet::Position::starting()).then(|| g.start.to_picture());
+            let entries = g.turns.iter().flat_map(|t| std::iter::once(t.throw.to_wire()).chain(t.chosen.map(|m| m.to_wire()))).collect();
+            ("senet", start, entries, g.tags, g.result, throws_stop(g.error))
+        }
+        Format::Ur => {
+            let g = bragd_gamefiles::ur::parse(text);
+            let rules = g.start.rules();
+            let variant = ["ur", "ur-masters", "ur-blitz", "ur-aseb"].into_iter().find(|k| bragd_games::ur_rules(k).is_some_and(|r| r.name == rules.name))?;
+            let start = g.start.to_picture();
+            let entries = g.turns.iter().flat_map(|t| std::iter::once(t.throw.to_wire()).chain(t.chosen.map(|m| m.to_wire(rules)))).collect();
+            (variant, Some(start), entries, g.tags, g.result, throws_stop(g.error))
+        }
+        Format::Backgammon => {
+            let m = bragd_gamefiles::backgammon::parse(text);
+            return m.games.first().map(|g| backgammon(&m, g));
+        }
+        Format::Tafl => return Some(tafl(text)),
+        _ => return None,
+    };
+    Some(played(variant, start, entries, tags, &result, stop))
+}
+
+/// Game `g` of match `m`, its match's tags and its score in its headers (`MATCH_LENGTH`).
+fn backgammon(m: &bragd_gamefiles::backgammon::Match, g: &bragd_gamefiles::backgammon::Game) -> Read {
+    use bragd_gamefiles::backgammon::{Error, Kind};
+    use rules_backgammon::{Concession, Position, Side};
+    let first = g.start.to_move();
+    let entries = g
+        .actions
+        .iter()
+        .flat_map(|a| match &a.kind {
+            Kind::Move { roll, turn } => std::iter::once(roll.to_string()).chain(turn.as_ref().map(|t| t.to_string())).collect(),
+            Kind::Double => vec!["double".into()],
+            Kind::Take => vec!["take".into()],
+            Kind::Drop => vec!["drop".into()],
+            Kind::Resign(c) => vec![match c {
+                Concession::Single => "resign",
+                Concession::Gammon => "resign_gammon",
+                Concession::Backgammon => "resign_backgammon",
+            }
+            .into()],
+        })
+        .collect();
+    let mut tags = m.tags.clone();
+    tags.extend([("White".into(), g.players[0].clone()), ("Black".into(), g.players[1].clone())]);
+    tags.push((MATCH_LENGTH.into(), m.length.to_string()));
+    tags.push((SCORE.into(), format!("{}-{}", g.score[0], g.score[1])));
+    if g.crawford {
+        tags.push((CRAWFORD.into(), "1".into()));
+    }
+    let mut stop = match &g.error {
+        Some(Error::Unreadable { word, .. } | Error::Refused { word, .. }) => Some(Stop::Word(word.clone())),
+        Some(Error::Unsupported(what)) => Some(Stop::Unsupported(what.clone())),
+        _ => None,
+    };
+    // `bragd_games` starts a Game from the opening array only.
+    let entries = if g.start == Position::starting_with(first) {
+        entries
+    } else {
+        stop = Some(Stop::Unsupported("a set-up position".into()));
+        vec![]
+    };
+    let start = (first == Side::Black).then(|| "black".to_string());
+    played("backgammon", start, entries, tags, g.result(), stop)
+}
+
+/// A tafl game record, under the ruleset its rules tag describes; with none, its tags alone,
+/// and why.
+fn tafl(text: &str) -> Read {
+    use bragd_gamefiles::tafl::Error;
+    let g = bragd_gamefiles::tafl::parse(text);
+    let tags = g
+        .tags
+        .iter()
+        .filter(|(k, _)| !k.eq_ignore_ascii_case("result"))
+        .map(|(k, v)| {
+            let name = match k.to_ascii_lowercase().as_str() {
+                "attackers" => "White".to_string(),
+                "defenders" => "Black".to_string(),
+                _ => k.chars().take(1).flat_map(char::to_uppercase).chain(k.chars().skip(1)).collect(),
+            };
+            (name, v.clone())
+        })
+        .collect();
+    let stop = match &g.error {
+        Some(Error::NoRules) => Some(Stop::Tag("rules".into())),
+        Some(Error::Unsupported(what)) => Some(Stop::Unsupported(what.clone())),
+        Some(Error::Unreadable { word, .. } | Error::Refused { word, .. } | Error::Captures { word, .. }) => Some(Stop::Word(word.clone())),
+        _ => None,
+    };
+    let Some(rules) = g.rules else {
+        // A Variant `bragd_games` does not have: kept with its tags, replayed with no board.
+        return Read { game: NewGame::played("tafl", "tafl", None, vec![], &[], tags, g.result()), stop };
+    };
+    let start = g.start.filter(|p| *p != rules.starting_position());
+    if let Some(p) = start.filter(|p| p.to_move() == rules_tafl::Side::Defenders) {
+        // `bragd_games` has the attackers move first from any position: the record's position
+        // is shown, and none of its moves.
+        let picture = bragd_games::tafl_picture(&p);
+        return Read { game: NewGame::played("tafl", rules.key, Some(picture.clone()), vec![], &[picture], tags, g.result()), stop: Some(Stop::Unsupported("the defenders moving first".into())) };
+    }
+    let entries = g.plies.iter().map(|p| p.mv.to_wire()).collect();
+    played(rules.key, start.map(|p| bragd_games::tafl_picture(&p)), entries, tags, g.result(), stop)
+}
+
+/// A Game of `variant` from `start` (`None`: its usual one) through `entries`, as far as
+/// `bragd_games` plays them, with each position's key; `stop`, else the first entry it refused.
+fn played(variant: &str, start: Option<String>, entries: Vec<String>, mut headers: Vec<(String, String)>, result: &str, stop: Option<Stop>) -> Read {
+    let family = bragd_games::variant(variant).map_or("", |v| v.family().key());
+    let mut positions = vec![];
+    for n in 0..=entries.len() {
+        let Ok(st) = bragd_games::replay(variant, start.as_deref(), &entries[..n]) else { break };
+        positions.push(st.position);
+    }
+    let moves = entries[..positions.len().saturating_sub(1)].to_vec();
+    headers.push(("Result".into(), result.into()));
+    let stop = stop.or_else(|| entries.get(moves.len()).map(|w| Stop::Word(w.clone())));
+    Read { game: NewGame::played(family, variant, start, moves, &positions, headers, result), stop }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn test_file(name: &str) -> String {
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src").join(name)).unwrap()
+    }
+
+    /// Every turn of the test files becomes entries `bragd_games` plays to the file's end.
+    #[test]
+    fn senet_and_ur_files_play_to_their_end() {
+        for (name, format, variant) in [("senet-test/full.senet", Format::Senet, "senet"), ("ur-test/finkel.ur", Format::Ur, "ur"), ("ur-test/masters.ur", Format::Ur, "ur-masters"), ("ur-test/aseb.ur", Format::Ur, "ur-aseb")] {
+            let text = test_file(name);
+            let g = new_game(format, &text).unwrap();
+            let turns = match format {
+                Format::Senet => bragd_gamefiles::senet::parse(&text).turns.iter().map(|t| 1 + usize::from(t.chosen.is_some())).sum::<usize>(),
+                _ => bragd_gamefiles::ur::parse(&text).turns.iter().map(|t| 1 + usize::from(t.chosen.is_some())).sum(),
+            };
+            assert!(turns > 10, "{name}");
+            assert_eq!((g.family.as_str(), g.variant.as_str(), g.moves.len(), g.keys.len()), (format_family(format), variant, turns, turns), "{name}");
+            assert!(bragd_games::replay(variant, g.start.as_deref(), &g.moves).is_ok(), "{name}");
+            assert!(g.headers.iter().any(|(k, v)| k == "White" && (v == "Anna" || v == "Carl")), "{name}");
+        }
+        assert!(new_game(Format::Pgn, "1. e4 *").is_none());
+        // A turn its rules refuse, and a tag that cannot be used, say so.
+        let r = read(Format::Senet, "[Game \"Senet\"]\n\n1. 1: 4-5 2. 2: 1-30 *").unwrap();
+        assert_eq!((r.game.moves.len(), r.stop), (2, Some(Stop::Word("1-30".into()))));
+        let r = read(Format::Ur, "[Variant \"nine\"]\n\n1. 2: 0-2 *").unwrap();
+        assert_eq!((r.game.moves.len(), r.stop), (0, Some(Stop::Tag("Variant".into()))));
+    }
+
+    /// A file imported into a Library is replayed there to its last turn, on its board.
+    #[test]
+    fn an_imported_file_replays_to_its_end() {
+        use crate::library::{Library, tests::Dir};
+        let d = Dir::new("records");
+        for (name, variant) in [("senet-test/full.senet", "senet"), ("ur-test/masters.ur", "ur-masters")] {
+            let mut lib = Library::open(&d.0.join(format!("{variant}.bragd"))).unwrap();
+            let file = d.0.join(Path::new(name).file_name().unwrap());
+            std::fs::write(&file, test_file(name)).unwrap();
+            let got = lib.import(&file, "club", &|| false, &mut |_| {}).unwrap();
+            assert_eq!((got.read, got.added), (1, 1), "{name}");
+            let s = lib.stored(1).unwrap();
+            let keys = lib.keys(1, usize::MAX).unwrap();
+            assert_eq!((s.family.as_str(), s.variant.as_str()), (variant.split('-').next().unwrap(), variant));
+            let p = crate::replay::steps(&s, &keys).unwrap();
+            assert_eq!((p.variant.as_str(), p.steps.len(), p.entries.len()), (variant, s.moves.len() + 1, s.moves.len()), "{name}");
+            if variant == "senet" {
+                // A throw has its turn's number, the move made with it none: `1. 1:`, `4-5`.
+                let labels: Vec<&str> = p.steps[1..5].iter().map(|s| s.1.as_str()).collect();
+                assert_eq!(labels, ["1. 1:", "4-5", "2. 2:", "5-7"]);
+            }
+        }
+    }
+
+    /// Every game of the backgammon and tafl test files, read through its table, plays to its
+    /// end in `bragd_games`, with its match's score; what cannot be played says why.
+    #[test]
+    fn backgammon_matches_and_tafl_records_play_to_their_end() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src");
+        for (name, games) in [("backgammon-test/club.mat", 3), ("backgammon-test/club.sgf", 2), ("tafl-test/brandubh.otg", 1), ("tafl-test/copenhagen-escape.otg", 1)] {
+            let t = Table::open(&src.join(name)).unwrap();
+            while !t.progress().done {
+                std::thread::yield_now();
+            }
+            assert_eq!(t.progress().games, games, "{name}");
+            let text = std::fs::read_to_string(src.join(name)).unwrap();
+            for i in 0..games as u32 {
+                let r = read_at(&t, i).unwrap();
+                let g = &r.game;
+                let replayed = bragd_games::replay(&g.variant, g.start.as_deref(), &g.moves);
+                assert!(replayed.is_ok() && g.keys.len() == g.moves.len(), "{name} {i}: {:?}", replayed.err());
+                let header = |k: &str| g.headers.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+                if t.format == Format::Backgammon {
+                    let m = bragd_gamefiles::backgammon::parse(&text);
+                    let want = &m.games[i as usize];
+                    assert_eq!((g.family.as_str(), header("White"), header(MATCH_LENGTH)), ("backgammon", Some(want.players[0].as_str()), Some(&*m.length.to_string())), "{name} {i}");
+                    assert_eq!((header(SCORE), header(CRAWFORD).is_some()), (Some(&*format!("{}-{}", want.score[0], want.score[1])), want.crawford), "{name} {i}");
+                    if r.stop.is_none() {
+                        let entries: usize = want.actions.iter().map(|a| if matches!(a.kind, bragd_gamefiles::backgammon::Kind::Move { turn: Some(_), .. }) { 2 } else { 1 }).sum();
+                        assert_eq!(g.moves.len(), entries, "{name} {i}");
+                    }
+                } else {
+                    let want = bragd_gamefiles::tafl::parse(&text);
+                    let first = want.start.map_or(rules_tafl::Side::Attackers, |p| p.to_move());
+                    let (plies, stop) = if first == rules_tafl::Side::Attackers { (want.plies.len(), None) } else { (0, Some(Stop::Unsupported("the defenders moving first".into()))) };
+                    assert_eq!((g.family.as_str(), g.variant.as_str(), g.moves.len(), r.stop), ("tafl", want.rules.unwrap().key, plies, stop), "{name}");
+                    assert_eq!(header("White"), want.tag("attackers"));
+                }
+            }
+        }
+        // The Crawford game of club.mat, and the SGF game that starts from a set-up position.
+        let t = Table::open(&src.join("backgammon-test/club.mat")).unwrap();
+        while !t.progress().done {
+            std::thread::yield_now();
+        }
+        assert!(read_at(&t, 1).unwrap().game.headers.iter().any(|(k, _)| k == CRAWFORD));
+        let sgf = std::fs::read_to_string(src.join("backgammon-test/club.sgf")).unwrap();
+        let second = &sgf[sgf.find("\n(;FF").unwrap() + 1..];
+        assert_eq!(read(Format::Backgammon, second).unwrap().stop, Some(Stop::Unsupported("a set-up position".into())));
+        // Rules no ruleset plays: the record's tags, and what it asks for.
+        let r = read(Format::Tafl, "[attackers:Anna]\n[rules:dim:7 ks:w start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *").unwrap();
+        assert!(matches!(r.stop, Some(Stop::Unsupported(_))) && r.game.moves.is_empty(), "{:?}", r.stop);
+    }
+
+    fn format_family(f: Format) -> &'static str {
+        if f == Format::Senet { "senet" } else { "ur" }
+    }
+}

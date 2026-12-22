@@ -185,8 +185,11 @@ pub fn kind(path: &Path) -> Format {
     if super::bases::is_scid(path) {
         return Format::Pgn;
     }
-    if let Some(f @ (Format::Pdn | Format::Kif | Format::Csa)) = super::format(path) {
+    if let Some(f @ (Format::Pdn | Format::Kif | Format::Csa | Format::Senet | Format::Ur | Format::Backgammon | Format::Tafl)) = super::format(path) {
         return f;
+    }
+    if super::is_backgammon_sgf(path) {
+        return Format::Backgammon;
     }
     if super::bases::is_cbh(path) {
         return Format::Pgn;
