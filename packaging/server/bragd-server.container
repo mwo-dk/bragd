@@ -1,0 +1,24 @@
+# Quadlet: the Bragd game service, behind the host's Caddy (Caddyfile.bragd).
+[Unit]
+Description=Bragd game service
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Container]
+Image=localhost/bragd-server:dev
+ContainerName=bragd-server
+Network=bragd.network
+EnvironmentFile=/etc/bragd/server.env
+# Loopback only: Caddy is the one door. 8080 and 8091 are taken on the host.
+PublishPort=127.0.0.1:8090:8080
+PodmanArgs=--init --memory=512m
+
+[Service]
+# Until owner-steps.sh has replaced the placeholders, the unit is skipped, not restarted forever.
+ExecCondition=/bin/sh -c '! grep -q FILL_ME /etc/bragd/server.env'
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

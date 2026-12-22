@@ -1,0 +1,1 @@
+| **Play with Friends is there from the start.** A fresh Bragd uses the Bragd server at `https://bragd.mwo.dk`, so Play with Friends, Chat and Calls show without setting an address. Empty the address in Settings → Online to hide them and send nothing. | [Play with Friends](online/play-with-friends.md#how-to-reach-it) |

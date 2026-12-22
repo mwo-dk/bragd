@@ -16,7 +16,7 @@ pub struct Feature {
     /// The Families it concerns; none: every user. Its tour card and Tip show only to someone
     /// with one of them on.
     pub families: &'static [&'static str],
-    /// It needs a Bragd server address: until one is set, F1, its tour card and its Tip leave
+    /// It needs a Bragd server address: while it is empty, F1, its tour card and its Tip leave
     /// it out, as the page it is on is hidden.
     pub server: bool,
 }
@@ -241,12 +241,12 @@ mod tests {
         }
     }
 
-    /// Without a Bragd server address, Play with Friends, Chat and Calls are not offered in F1,
-    /// on a tour card, in What's new or as a Tip: their page is hidden. With one, they are.
+    /// With the address emptied, Play with Friends, Chat and Calls are not offered in F1,
+    /// on a tour card, in What's new or as a Tip: their page is hidden. With the default, they are.
     #[test]
     fn friends_show_only_once_a_bragd_server_is_set() {
-        let none = crate::config::Config::default();
-        let set = crate::config::Config::parse("[online]\nserver = \"https://bragd.example\"\n").unwrap();
+        let none = crate::config::Config::parse("[online]\nserver = \"\"\n").unwrap();
+        let set = crate::config::Config::default();
         let ids = |cfg| list(cfg, "").iter().map(|e| e.id).collect::<Vec<_>>();
         let cards = |cfg| crate::tour::by_version(cfg).into_iter().flat_map(|(_, v)| v).map(|c| c.id).collect::<Vec<_>>();
         for id in ["friends", "chat", "calls"] {

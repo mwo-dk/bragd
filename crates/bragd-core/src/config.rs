@@ -284,14 +284,17 @@ pub struct PeersConfig {
 /// The variable that sets the Bragd server's address ahead of Settings, for tests and staging.
 pub const BRAGD_SERVER_VAR: &str = "BRAGD_FRIENDS_URL";
 
+/// The Bragd server's address in a fresh config: its game service on the Hetzner host.
+pub const DEFAULT_BRAGD_SERVER: &str = "https://bragd.mwo.dk";
+
 /// Playing online (`bragd-online`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OnlineConfig {
     /// A Lichess Game's chat is read and written in Bragd. Off by default.
     pub chat: bool,
-    /// The Bragd server's address (its game service). Empty, the default, until the Bragd
-    /// server is up: *Play with Friends* stays hidden and nothing is asked of it.
+    /// The Bragd server's address (its game service), [`DEFAULT_BRAGD_SERVER`] by default.
+    /// Empty: *Play with Friends* stays hidden and nothing is asked of it.
     pub server: String,
     /// What a Bragd player's request to Chat does: `ask` shows it, `off` refuses it unseen.
     pub bragd_chat: String,
@@ -304,7 +307,7 @@ pub struct OnlineConfig {
 
 impl Default for OnlineConfig {
     fn default() -> Self {
-        OnlineConfig { chat: false, server: String::new(), bragd_chat: "ask".into(), bragd_filter: true, bragd_voice: "ask".into(), bragd_camera: "ask".into() }
+        OnlineConfig { chat: false, server: DEFAULT_BRAGD_SERVER.into(), bragd_chat: "ask".into(), bragd_filter: true, bragd_voice: "ask".into(), bragd_camera: "ask".into() }
     }
 }
 

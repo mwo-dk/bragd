@@ -1,7 +1,7 @@
 [Unit]
 Description=Back up the Bragd server's Postgres to the Storage Box
-# The Storage Box mount. Set the same path in the drop-in from the README (the default is /mnt/storagebox).
-RequiresMountsFor=/mnt/storagebox
+# The Storage Box's bragd folder (mnt-bragd.mount).
+RequiresMountsFor=/mnt/bragd
 After=network-online.target
 Wants=network-online.target
 # A failed run raises the alarm (backup.sh --failed), not only a line in the journal.
@@ -9,6 +9,10 @@ OnFailure=bragd-backup-failed.service
 
 [Service]
 Type=oneshot
-# BRAGD_SERVER_DATABASE_URL and BRAGD_BACKUP_DIR; the file holds the password, so it is never in the repository.
-EnvironmentFile=/etc/bragd-backup.env
+# BRAGD_SERVER_DATABASE_URL from the game service's file, BRAGD_BACKUP_DIR and BRAGD_BACKUP_ALERT from
+# backup.env. Both are root's alone and never in the repository.
+EnvironmentFile=/etc/bragd/server.env
+EnvironmentFile=/etc/bragd/backup.env
+# Until owner-steps.sh has set the database's address, there is nothing to back up.
+ExecCondition=/bin/sh -c '! grep -q FILL_ME /etc/bragd/server.env'
 ExecStart=/opt/bragd/backup.sh

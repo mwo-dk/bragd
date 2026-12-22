@@ -1,0 +1,3 @@
+# Quadlet: the Bragd server's own podman network, shared with no other service on the host.
+[Network]
+NetworkName=bragd

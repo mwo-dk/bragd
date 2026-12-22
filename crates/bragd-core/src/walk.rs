@@ -163,10 +163,10 @@ mod tests {
 
     #[test]
     fn a_walkthrough_shows_only_where_its_feature_does() {
-        let cfg = Config::default();
-        let ids: Vec<&str> = list(&cfg, &AppState::default()).iter().map(|v| v.id).collect();
-        // Play with Friends needs a Bragd server address, which a fresh config has not.
-        assert!(!ids.contains(&"friends"));
-        assert!(ids.contains(&"tournament") && ids.contains(&"engine"));
+        let ids = |cfg: &Config| list(cfg, &AppState::default()).iter().map(|v| v.id).collect::<Vec<_>>();
+        // Play with Friends needs a Bragd server address: a fresh config has one, an emptied one not.
+        let emptied = Config::parse("[online]\nserver = \"\"\n").unwrap();
+        assert!(ids(&Config::default()).contains(&"friends") && !ids(&emptied).contains(&"friends"));
+        assert!(ids(&emptied).contains(&"tournament") && ids(&emptied).contains(&"engine"));
     }
 }

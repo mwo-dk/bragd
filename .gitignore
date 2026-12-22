@@ -8,3 +8,5 @@ node_modules
 /.claude/worktrees
 __pycache__
 /gui/src-tauri/binaries
+# The Supabase CLI's link to the project (npx supabase link)
+/supabase/.temp

@@ -554,8 +554,8 @@ mod tests {
     /// address is always listed.
     #[test]
     fn friends_settings_wait_for_a_bragd_server() {
-        let none = Config::default();
-        let set = Config::parse("[online]\nserver = \"https://bragd.example\"\n").unwrap();
+        let none = Config::parse("[online]\nserver = \"\"\n").unwrap();
+        let set = Config::default();
         assert!(find("bragd_server").unwrap().listed_for(&none));
         for name in ["bragd_chat", "bragd_filter", "bragd_voice", "bragd_camera"] {
             let o = find(name).unwrap();
