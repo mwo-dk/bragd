@@ -18,6 +18,9 @@ use crate::api::{MAX_BODY, Service};
 /// How long one connection may take, from its first byte to the end of the answer.
 pub const DEADLINE: Duration = Duration::from_secs(20);
 
+/// How often the Tournaments under way are moved on.
+pub const TICK: Duration = Duration::from_secs(5);
+
 /// Serves `service` on `addr` with `threads` workers, until the program ends.
 pub fn serve(service: Service, addr: &str, threads: usize) -> Result<(), String> {
     let (runtime, listener) = bind(addr)?;
@@ -48,6 +51,18 @@ fn bind(addr: &str) -> Result<(tokio::runtime::Runtime, std::net::TcpListener), 
 async fn run(listener: std::net::TcpListener, service: Arc<Service>, threads: usize, deadline: Duration) {
     let listener = tokio::net::TcpListener::from_std(listener).expect("a listener inside the runtime");
     let gate = Arc::new(Semaphore::new(threads.max(1)));
+    // The Tournaments move on even while nobody looks: forfeits, flags and Rounds that are due.
+    let ticking = service.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(TICK);
+        loop {
+            every.tick().await;
+            let s = ticking.clone();
+            if let Ok(Err(e)) = tokio::task::spawn_blocking(move || s.tick()).await {
+                eprintln!("tournaments: {e:?}");
+            }
+        }
+    });
     loop {
         // Out of file descriptors, say: wait a moment rather than spin.
         let Ok((stream, _)) = listener.accept().await else {

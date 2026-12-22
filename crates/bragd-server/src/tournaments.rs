@@ -1,0 +1,822 @@
+//! Online Tournaments: a Club's Tournament that the game service runs. The director hands it
+//! over from their Club file; the service pairs each Round with Bragd's pairing systems (through
+//! `bragd_clubs::tournament`, as over the board), starts each board's Game once both players are
+//! there, and records the results as the Games end.
+//!
+//! Time is the database's: how long a Round or a proposal has waited is read from `now()`, and
+//! the service moves a Tournament on whenever someone looks at it and on its own every few
+//! seconds ([`Service::tick`]). So a test moves a Tournament's times back to make time pass.
+//!
+//! Who may do what:
+//! - the director: start, pause, approve a proposal, change a pairing, correct a result, link
+//!   Club members to their accounts, make the public watch link;
+//! - a linked member of the Club, or a guest with the invite code: join, after accepting the
+//!   rules; say they are there; withdraw;
+//! - members of the Club and the players: watch every board, and talk in the spectators' Chat
+//!   while their own Game is not on.
+
+use bragd_clubs::export::FORMAT;
+use bragd_clubs::tournament::{Outcome, Player, Status, Tournament};
+use postgres::Transaction;
+use serde_json::{Value, json};
+
+use crate::api::{Error, Game, Res, Service, clock, text};
+use crate::db;
+use crate::jwt::Caller;
+
+/// Who the log names for what the server did on its own.
+const SERVER: &str = "Bragd server";
+
+/// The largest roster a director hands over.
+const ROSTER: usize = 2000;
+
+impl From<bragd_clubs::club::Error> for Error {
+    fn from(e: bragd_clubs::club::Error) -> Error {
+        match e {
+            // The text key of why, which Bragd shows in the user's language.
+            bragd_clubs::club::Error::Invalid(key) => Error(409, key),
+            bragd_clubs::club::Error::NoMember => Error(400, "bad_request"),
+            e => {
+                eprintln!("tournament: {e:?}");
+                Error(500, "server")
+            }
+        }
+    }
+}
+
+/// A Tournament as the service acts on it, locked until the transaction ends.
+struct Row {
+    id: uuid::Uuid,
+    club: uuid::Uuid,
+    director: Option<uuid::Uuid>,
+    state: Tournament,
+    roster: Value,
+    clock_ms: i32,
+    increment_ms: i32,
+    rated: bool,
+    in_loop: bool,
+    loop_s: i32,
+    absent_s: i32,
+    status: String,
+    /// Seconds since the last Round was paired, and since the next one was proposed.
+    since_round: Option<i64>,
+    since_proposed: Option<i64>,
+    invite: String,
+    watch: Option<String>,
+}
+
+fn parse(mut v: Value) -> Result<Tournament, Error> {
+    FORMAT.upgrade(&mut v).map_err(|_| Error(409, "format"))?;
+    serde_json::from_value(v).map_err(|_| Error(400, "bad_request"))
+}
+
+fn stamped(t: &Tournament) -> Value {
+    let mut v = serde_json::to_value(t).unwrap_or_default();
+    FORMAT.stamp(&mut v);
+    v
+}
+
+fn uuid_of(s: &str) -> Result<uuid::Uuid, Error> {
+    uuid::Uuid::parse_str(s).map_err(|_| Error(404, "no_tournament"))
+}
+
+impl Row {
+    fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Row, Error> {
+        let r = tx
+            .query_opt(
+                "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
+                 extract(epoch from now() - round_started)::bigint, extract(epoch from now() - proposed_at)::bigint, invite, watch \
+                 from public.tournaments where id = $1 for update",
+                &[&id],
+            )?
+            .ok_or(Error(404, "no_tournament"))?;
+        Ok(Row {
+            id,
+            club: r.get(0),
+            director: r.get(1),
+            state: parse(r.get(2))?,
+            roster: r.get(3),
+            clock_ms: r.get(4),
+            increment_ms: r.get(5),
+            rated: r.get(6),
+            in_loop: r.get(7),
+            loop_s: r.get(8),
+            absent_s: r.get(9),
+            status: r.get(10),
+            since_round: r.get(11),
+            since_proposed: r.get(12),
+            invite: r.get(13),
+            watch: r.get(14),
+        })
+    }
+
+    fn save(&self, tx: &mut Transaction) -> Result<(), Error> {
+        tx.execute(
+            "update public.tournaments set state = $2, status = $3, updated_at = now() where id = $1",
+            &[&self.id, &stamped(&self.state), &self.status],
+        )?;
+        Ok(())
+    }
+
+    /// The account in each seat, `None` for a player whose account is gone, and the Round each
+    /// said they are there for.
+    fn seats(&self, tx: &mut Transaction) -> Result<Vec<Option<(uuid::Uuid, i32)>>, Error> {
+        let mut out = vec![None; self.state.players.len()];
+        for r in tx.query("select seat, player, ready from public.tournament_players where tournament_id = $1", &[&self.id])? {
+            if let Some(s) = out.get_mut(r.get::<_, i32>(0) as usize) {
+                *s = Some((r.get(1), r.get(2)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The Round a player saying they are there now is there for: the one under way, or else
+    /// the next.
+    fn here_for(&self) -> i32 {
+        let n = self.state.played.len();
+        if self.state.played.last().is_some_and(|r| !r.complete()) { n as i32 } else { n as i32 + 1 }
+    }
+
+    /// Moves the Tournament on as far as it goes now: results of the Games that ended, Games
+    /// whose players are both there started, absent players' forfeits, and the next Round paired
+    /// or proposed. With `now`, the director has approved what was proposed.
+    fn advance(&mut self, tx: &mut Transaction, now: bool) -> Result<(), Error> {
+        if !matches!(self.status.as_str(), "running" | "paused") {
+            return self.save(tx);
+        }
+        self.settle(tx, now)?;
+        if self.status == "running" && self.state.played.last().is_none_or(|r| r.complete()) {
+            if self.state.over() {
+                self.status = "over".into();
+            } else if self.state.propose().is_ok() {
+                if !self.in_loop || now || self.since_proposed.is_some_and(|s| s >= i64::from(self.loop_s)) {
+                    self.pair(tx)?;
+                } else if self.since_proposed.is_none() {
+                    tx.execute("update public.tournaments set proposed_at = now() where id = $1", &[&self.id])?;
+                    self.since_proposed = Some(0);
+                }
+            }
+        }
+        self.save(tx)
+    }
+
+    /// The results of the last Round's boards whose Games ended, and what is due for the others.
+    fn settle(&mut self, tx: &mut Transaction, now: bool) -> Result<(), Error> {
+        let Some(last) = self.state.played.len().checked_sub(1) else { return Ok(()) };
+        let round = last as i32 + 1;
+        let seats = self.seats(tx)?;
+        let games = tx.query(
+            "select board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial from public.games where tournament_id = $1 and round = $2",
+            &[&self.id, &round],
+        )?;
+        let wait = i64::from(self.absent_s) + if self.in_loop && !now { i64::from(self.loop_s) } else { 0 };
+        let absent_due = self.status == "running" && self.since_round.is_some_and(|s| s >= wait);
+        for b in 0..self.state.played[last].games.len() {
+            let g = self.state.played[last].games[b];
+            if g.result.is_some() {
+                continue;
+            }
+            let row = games.iter().find(|r| r.get::<_, i32>(0) == b as i32);
+            let outcome = match row {
+                // A player deleted their account, and the Game with it.
+                None => match (seats[g.white].is_some(), seats[g.black].is_some()) {
+                    (true, false) => Outcome::WhiteForfeit,
+                    (false, true) => Outcome::BlackForfeit,
+                    _ => Outcome::DoubleForfeit,
+                },
+                Some(r) => {
+                    let id: uuid::Uuid = r.get(1);
+                    match r.get::<_, &str>(2) {
+                        "over" => outcome(r.get(3), r.get(4), || {
+                            let entries: Vec<String> =
+                                tx.query("select entry from public.moves where game_id = $1 order by ply", &[&id]).ok()?.iter().map(|m| m.get(0)).collect();
+                            bragd_games::replay(r.get::<_, &str>(5), r.get::<_, Option<&str>>(6), &entries).ok()?.outcome?.winner.map(|w| w.index)
+                        }),
+                        // A player who left lets their clock run out.
+                        "playing" => {
+                            let game = Game::load(tx, id)?;
+                            let Some(side) = game.flagged() else { continue };
+                            game.end(tx, Some(1 - side), "time")?;
+                            if side == 0 { Outcome::Black } else { Outcome::White }
+                        }
+                        "waiting" => {
+                            let there = |p: usize| seats[p].is_some_and(|(_, ready)| ready >= round);
+                            if there(g.white) && there(g.black) {
+                                Game::load(tx, id)?.start(tx)?;
+                                continue;
+                            }
+                            if !absent_due {
+                                continue;
+                            }
+                            let o = match (there(g.white), there(g.black)) {
+                                (true, false) => Outcome::WhiteForfeit,
+                                (false, true) => Outcome::BlackForfeit,
+                                _ => Outcome::DoubleForfeit,
+                            };
+                            forfeit(tx, id, o, "absent")?;
+                            // Left out of later Rounds until they say they are there again.
+                            for (p, gone) in [(g.white, o != Outcome::WhiteForfeit), (g.black, o != Outcome::BlackForfeit)] {
+                                if gone {
+                                    self.state.set_status(SERVER, p, Status::Away)?;
+                                }
+                            }
+                            o
+                        }
+                        _ => continue,
+                    }
+                }
+            };
+            self.state.set_result(SERVER, last, b, Some(outcome), "")?;
+        }
+        Ok(())
+    }
+
+    /// Pairs the next Round and makes its boards' Games, each waiting for its two players.
+    fn pair(&mut self, tx: &mut Transaction) -> Result<(), Error> {
+        self.state.pair_next()?;
+        self.make_games(tx)?;
+        tx.execute("update public.tournaments set round_started = now(), proposed_at = null where id = $1", &[&self.id])?;
+        self.since_round = Some(0);
+        self.since_proposed = None;
+        Ok(())
+    }
+
+    fn make_games(&mut self, tx: &mut Transaction) -> Result<(), Error> {
+        let seats = self.seats(tx)?;
+        let last = self.state.played.len() - 1;
+        let round = last as i32 + 1;
+        let variant = self.state.variant.clone();
+        for b in 0..self.state.played[last].games.len() {
+            let g = self.state.played[last].games[b];
+            match (seats[g.white], seats[g.black]) {
+                (Some((w, _)), Some((k, _))) => {
+                    tx.execute(
+                        "insert into public.games (first, second, challenger, variant, clock_ms, increment_ms, rated, status, tournament_id, round, board) \
+                         values ($1, $2, $1, $3, $4, $5, $6, 'waiting', $7, $8, $9)",
+                        &[&w, &k, &variant, &self.clock_ms, &self.increment_ms, &self.rated, &self.id, &round, &(b as i32)],
+                    )?;
+                }
+                // A seat whose account is gone loses the board at once.
+                (w, k) => {
+                    let o = match (w.is_some(), k.is_some()) {
+                        (true, false) => Outcome::WhiteForfeit,
+                        (false, true) => Outcome::BlackForfeit,
+                        _ => Outcome::DoubleForfeit,
+                    };
+                    self.state.set_result(SERVER, last, b, Some(o), "")?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The last Round's board where seat `p` plays and has no result yet, and its Game.
+    fn pending_board(&self, tx: &mut Transaction, p: usize) -> Result<Option<(usize, Option<BoardGame>)>, Error> {
+        let Some(last) = self.state.played.len().checked_sub(1) else { return Ok(None) };
+        let Some(b) = self.state.played[last].games.iter().position(|g| g.result.is_none() && (g.white == p || g.black == p)) else { return Ok(None) };
+        let game = tx
+            .query_opt("select id, status from public.games where tournament_id = $1 and round = $2 and board = $3", &[&self.id, &(last as i32 + 1), &(b as i32)])?
+            .map(|r| (r.get(0), r.get(1)));
+        Ok(Some((b, game)))
+    }
+
+    /// The name of the account `who`, as the log names them.
+    fn name(tx: &mut Transaction, who: uuid::Uuid) -> Result<String, Error> {
+        Ok(tx.query_opt("select name from public.profiles where id = $1", &[&who])?.map_or_else(|| SERVER.to_string(), |r| r.get(0)))
+    }
+}
+
+/// A board's Game and its status.
+type BoardGame = (uuid::Uuid, String);
+
+/// A board's result from its Game's: a forfeit when nobody played it, otherwise who won.
+/// `winner` reads the rules' winner from the moves, for a Family's own score such as go's.
+fn outcome(result: &str, reason: &str, winner: impl FnOnce() -> Option<u8>) -> Outcome {
+    let forfeit = matches!(reason, "absent" | "withdrawn");
+    match (result, forfeit) {
+        ("0-0", _) => Outcome::DoubleForfeit,
+        ("1-0", true) => Outcome::WhiteForfeit,
+        ("0-1", true) => Outcome::BlackForfeit,
+        ("1-0", false) => Outcome::White,
+        ("0-1", false) => Outcome::Black,
+        ("½-½", _) => Outcome::Draw,
+        _ => match winner() {
+            Some(0) => Outcome::White,
+            Some(_) => Outcome::Black,
+            None => Outcome::Draw,
+        },
+    }
+}
+
+/// Ends a Game nobody played, or that the director decided, with `o`; never rated.
+fn forfeit(tx: &mut Transaction, game: uuid::Uuid, o: Outcome, reason: &str) -> Result<(), Error> {
+    let result = match o {
+        Outcome::White | Outcome::WhiteForfeit => "1-0",
+        Outcome::Black | Outcome::BlackForfeit => "0-1",
+        Outcome::Draw => "½-½",
+        Outcome::DoubleForfeit => "0-0",
+    };
+    tx.execute(
+        "update public.games set status = 'over', result = $2, reason = $3, draw_offer = null, clock_side = null, updated_at = now() where id = $1",
+        &[&game, &result, &reason],
+    )?;
+    Ok(())
+}
+
+/// What the caller is to a Tournament.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Seen {
+    director: bool,
+    seat: Option<usize>,
+    /// A member of its Club on the Bragd server.
+    member: bool,
+    /// Through the public watch link only.
+    public: bool,
+}
+
+impl Seen {
+    fn of(tx: &mut Transaction, t: &Row, who: uuid::Uuid) -> Result<Seen, Error> {
+        let seat = tx
+            .query_opt("select seat from public.tournament_players where tournament_id = $1 and player = $2", &[&t.id, &who])?
+            .map(|r| r.get::<_, i32>(0) as usize);
+        let member = tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&t.club, &who])?.is_some();
+        let seen = Seen { director: t.director == Some(who), seat, member, public: false };
+        if !(seen.director || seen.member || seen.seat.is_some()) {
+            return Err(Error(404, "no_tournament"));
+        }
+        Ok(seen)
+    }
+}
+
+pub(crate) fn route(svc: &Service, caller: &Caller, method: &str, rest: &[&str], body: &Value) -> Res {
+    svc.pool.as_user(caller, |tx| {
+        // Every Tournament table is the service's own: the caller's role reads none of them.
+        db::referee(tx)?;
+        let me = caller.id;
+        match (method, rest) {
+            ("GET", []) => list(tx, me),
+            ("POST", []) => create(tx, me, body),
+            ("GET", ["invite", code]) => {
+                let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where invite = $1", &[code])?.ok_or(Error(404, "no_tournament"))?.get(0);
+                let t = Row::load(tx, id)?;
+                Ok(json!({ "id": id.to_string(), "name": t.state.name, "rules": rules(&t) }))
+            }
+            ("GET", [id]) => {
+                let mut t = Row::load(tx, uuid_of(id)?)?;
+                let seen = Seen::of(tx, &t, me)?;
+                t.advance(tx, false)?;
+                view(tx, &t, seen, Some(me))
+            }
+            ("POST", [id, "join"]) => {
+                let mut t = Row::load(tx, uuid_of(id)?)?;
+                join(tx, &mut t, me, body)?;
+                t.advance(tx, false)?;
+                let seen = Seen::of(tx, &t, me)?;
+                view(tx, &t, seen, Some(me))
+            }
+            ("POST", [id, what]) => {
+                let mut t = Row::load(tx, uuid_of(id)?)?;
+                let seen = Seen::of(tx, &t, me)?;
+                t.advance(tx, false)?;
+                let approved = act(tx, &mut t, seen, me, what, body)?;
+                t.advance(tx, approved)?;
+                view(tx, &t, seen, Some(me))
+            }
+            _ => Err(Error(404, "not_found")),
+        }
+    })
+}
+
+/// `GET /v1/watch/<code>`: the Tournament whose public watch link it is, read only.
+pub(crate) fn watch(svc: &Service, code: &str) -> Res {
+    svc.pool.as_service(|tx| {
+        let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where watch = $1", &[&code])?.ok_or(Error(404, "no_tournament"))?.get(0);
+        let mut t = Row::load(tx, id)?;
+        t.advance(tx, false)?;
+        view(tx, &t, Seen { director: false, seat: None, member: false, public: true }, None)
+    })
+}
+
+impl Service {
+    /// Moves on every Tournament under way: the forfeits and the next Rounds that are due, and
+    /// the flags of players who left. The service calls it every few seconds.
+    pub fn tick(&self) -> Result<usize, Error> {
+        let ids: Vec<uuid::Uuid> =
+            self.pool.as_service(|tx| Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running'", &[])?.iter().map(|r| r.get(0)).collect()))?;
+        for &id in &ids {
+            self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false))?;
+        }
+        Ok(ids.len())
+    }
+}
+
+/// The Tournaments of the caller's Clubs on the server, and those they play in.
+fn list(tx: &mut Transaction, me: uuid::Uuid) -> Res {
+    let rows = tx.query(
+        "select t.id, t.state ->> 'name', t.status, c.name, t.state ->> 'variant', \
+         exists (select 1 from public.tournament_players p where p.tournament_id = t.id and p.player = $1), coalesce(t.director = $1, false) \
+         from public.tournaments t join public.clubs c on c.id = t.club_id \
+         where t.director = $1 or exists (select 1 from public.club_members m where m.club_id = t.club_id and m.member = $1) \
+         or exists (select 1 from public.tournament_players p where p.tournament_id = t.id and p.player = $1) \
+         order by t.status = 'over', t.created_at desc limit 50",
+        &[&me],
+    )?;
+    let list: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            json!({ "id": r.get::<_, uuid::Uuid>(0).to_string(), "name": r.get::<_, Option<String>>(1), "status": r.get::<_, String>(2),
+                "club": r.get::<_, String>(3), "variant": r.get::<_, Option<String>>(4), "joined": r.get::<_, bool>(5), "director": r.get::<_, bool>(6) })
+        })
+        .collect();
+    Ok(json!({ "tournaments": list }))
+}
+
+/// Minutes in a body field, within `range`, or `default` when it is missing.
+fn minutes(body: &Value, field: &str, default: i64, range: std::ops::RangeInclusive<i64>) -> Result<i32, Error> {
+    let m = body.get(field).map_or(Some(default), Value::as_i64).ok_or(Error(400, "bad_request"))?;
+    if !range.contains(&m) {
+        return Err(Error(400, "bad_request"));
+    }
+    Ok(m as i32)
+}
+
+/// `POST /v1/tournaments`: the director hands a Tournament of their Club file to the server, for
+/// the members of the server's Club `club`. Only what the Tournament is (its name, system, Rounds,
+/// tiebreaks, Variant) is taken: the players join themselves.
+fn create(tx: &mut Transaction, me: uuid::Uuid, body: &Value) -> Res {
+    let club = uuid::Uuid::parse_str(text(body, "club")?).map_err(|_| Error(404, "no_club"))?;
+    tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&club, &me])?.ok_or(Error(404, "no_club"))?;
+    let given = parse(body["tournament"].clone())?;
+    let mut t = Tournament::new(&given.name, given.system, given.rounds, &given.date)?;
+    t.set_game(&given.variant, given.handicap, given.match_to)?;
+    // The referee plays single Games: no handicap stones, and a backgammon match of one game.
+    if t.handicap.is_some() || t.match_to.is_some_and(|n| n != 1) {
+        return Err(Error(409, "not_online"));
+    }
+    t.place = given.place.chars().filter(|c| !c.is_control()).take(100).collect();
+    t.tiebreaks = given.tiebreaks;
+    t.white_first = given.white_first;
+    t.arbiter = Row::name(tx, me)?;
+    let roster: Vec<Value> = body["roster"]
+        .as_array()
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let name = m["name"].as_str().filter(|n| bragd_clubs::tournament::name_ok(n)).ok_or(Error(400, "bad_request"))?;
+            let member = m["member"].as_i64().ok_or(Error(400, "bad_request"))?;
+            let rating = m["rating"].as_u64().unwrap_or(0).min(4000);
+            Ok(json!({ "member": member, "name": name.trim(), "rating": rating }))
+        })
+        .collect::<Result<_, Error>>()?;
+    if roster.len() > ROSTER {
+        return Err(Error(400, "bad_request"));
+    }
+    let clock = minutes(body, "minutes", -1, 1..=180)? * 60_000;
+    let increment = minutes(body, "increment", 0, 0..=180)? * 1000;
+    let loop_s = minutes(body, "loop_minutes", 5, 1..=1440)? * 60;
+    let absent_s = minutes(body, "absent_minutes", 5, 1..=60)? * 60;
+    let invite = crate::friends::code();
+    let id: uuid::Uuid = tx
+        .query_one(
+            "insert into public.tournaments (club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, invite) \
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id",
+            &[
+                &club,
+                &me,
+                &stamped(&t),
+                &json!(roster),
+                &clock,
+                &increment,
+                &body["rated"].as_bool().unwrap_or(false),
+                &body["in_loop"].as_bool().unwrap_or(false),
+                &loop_s,
+                &absent_s,
+                &invite,
+            ],
+        )?
+        .get(0);
+    Ok(json!({ "id": id.to_string(), "invite": invite }))
+}
+
+/// What a player accepts on joining: the time control, rated or not, the Director in the loop,
+/// and the absence rules.
+fn rules(t: &Row) -> Value {
+    json!({
+        "variant": t.state.variant, "system": t.state.system, "rounds": t.state.rounds,
+        "minutes": t.clock_ms / 60_000, "increment": t.increment_ms / 1000, "rated": t.rated,
+        "in_loop": t.in_loop, "loop_minutes": t.loop_s / 60, "absent_minutes": t.absent_s / 60,
+    })
+}
+
+/// `join`: a Club member linked to their account, or a guest with the invite code, joins after
+/// accepting the rules, and is there for the next Round.
+fn join(tx: &mut Transaction, t: &mut Row, me: uuid::Uuid, body: &Value) -> Result<(), Error> {
+    if body["accept"].as_bool() != Some(true) {
+        return Err(Error(400, "rules"));
+    }
+    if t.status == "over" {
+        return Err(Error(409, "not_now"));
+    }
+    if tx.query_opt("select 1 from public.tournament_players where tournament_id = $1 and player = $2", &[&t.id, &me])?.is_some() {
+        return Err(Error(409, "joined"));
+    }
+    let linked: Option<i64> = tx.query_opt("select member from public.club_links where club_id = $1 and player = $2", &[&t.club, &me])?.map(|r| r.get(0));
+    let in_club = tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&t.club, &me])?.is_some();
+    let member = linked.filter(|_| in_club);
+    let invited = body["invite"].as_str().is_some_and(|c| c == t.invite);
+    if member.is_none() && !invited {
+        return Err(Error(403, if in_club { "not_linked" } else { "refused" }));
+    }
+    let listed = member.and_then(|m| t.roster.as_array()?.iter().find(|r| r["member"].as_i64() == Some(m)).cloned());
+    let name = match &listed {
+        Some(r) => r["name"].as_str().unwrap_or_default().to_string(),
+        None => Row::name(tx, me)?,
+    };
+    let rating = listed.as_ref().and_then(|r| r["rating"].as_u64()).unwrap_or(0) as u32;
+    let seat = t.state.register(Player { name, rating, member, ..Player::default() })?;
+    // Checked in, and paired from the next Round; there for a Round once they say so then.
+    t.state.set_status(SERVER, seat, Status::Here)?;
+    tx.execute("insert into public.tournament_players (tournament_id, seat, player, member) values ($1, $2, $3, $4)", &[&t.id, &(seat as i32), &me, &member])?;
+    Ok(())
+}
+
+/// A Status by its name in the Club file.
+fn status(s: &str) -> Result<Status, Error> {
+    serde_json::from_value(json!(s)).map_err(|_| Error(400, "bad_request"))
+}
+
+/// An action on the Tournament. Whether the director approved what the server proposed.
+fn act(tx: &mut Transaction, t: &mut Row, seen: Seen, me: uuid::Uuid, what: &str, body: &Value) -> Result<bool, Error> {
+    let director = || if seen.director { Ok(()) } else { Err(Error(403, "not_director")) };
+    let why = || text(body, "why").map_err(|_| Error(400, "why"));
+    match what {
+        // The player is there: checked in again after an absence, and there for the Round.
+        "ready" => {
+            let p = seen.seat.ok_or(Error(403, "not_joined"))?;
+            match t.state.players[p].status {
+                Status::Withdrawn => return Err(Error(409, "withdrawn")),
+                Status::Away => t.state.set_status(SERVER, p, Status::Here)?,
+                _ => {}
+            }
+            tx.execute("update public.tournament_players set ready = $3 where tournament_id = $1 and seat = $2", &[&t.id, &(p as i32), &t.here_for()])?;
+        }
+        // Withdrawing: the Games played count; a Game under way is resigned, one not begun lost.
+        "withdraw" => {
+            let p = seen.seat.ok_or(Error(403, "not_joined"))?;
+            let who = t.state.players[p].name.clone();
+            withdraw(tx, t, p, &who)?;
+        }
+        "say" => {
+            let line = text(body, "text")?;
+            if seen.seat.is_some_and(|p| playing(tx, t, p).unwrap_or(true)) {
+                return Err(Error(409, "playing"));
+            }
+            tx.execute("insert into public.tournament_chat (tournament_id, sender, text) values ($1, $2, $3)", &[&t.id, &me, &line])?;
+        }
+        "start" => {
+            director()?;
+            if t.status != "open" {
+                return Err(Error(409, "not_now"));
+            }
+            t.status = "running".into();
+            t.state.propose()?;
+            // Round 1 is paired at once: the director just said so.
+            return Ok(true);
+        }
+        "pause" => {
+            director()?;
+            if t.status != "running" {
+                return Err(Error(409, "not_now"));
+            }
+            t.status = "paused".into();
+        }
+        "resume" => {
+            director()?;
+            if t.status != "paused" {
+                return Err(Error(409, "not_now"));
+            }
+            t.status = "running".into();
+            // The players of the Games not begun get their full waiting time again.
+            tx.execute("update public.tournaments set round_started = now() where id = $1 and round_started is not null", &[&t.id])?;
+            t.since_round = t.since_round.map(|_| 0);
+        }
+        // What the server proposed goes ahead now: the next Round's pairing, and the forfeits.
+        "approve" => {
+            director()?;
+            return Ok(true);
+        }
+        // A new pairing of the last Round, before any of its Games began.
+        "pairing" => {
+            director()?;
+            let why = why()?;
+            let pairs: Vec<(usize, usize)> = serde_json::from_value(body["pairs"].clone()).map_err(|_| Error(400, "bad_request"))?;
+            let bye: Option<usize> = serde_json::from_value(body["bye"].clone()).map_err(|_| Error(400, "bad_request"))?;
+            let round = t.state.played.len() as i32;
+            let begun = tx.query_one("select count(*) from public.games where tournament_id = $1 and round = $2 and status <> 'waiting'", &[&t.id, &round])?.get::<_, i64>(0);
+            if begun > 0 {
+                return Err(Error(409, "begun"));
+            }
+            let who = Row::name(tx, me)?;
+            t.state.set_pairing(&who, &pairs, bye, why)?;
+            tx.execute("delete from public.games where tournament_id = $1 and round = $2", &[&t.id, &round])?;
+            t.make_games(tx)?;
+            tx.execute("update public.tournaments set round_started = now() where id = $1", &[&t.id])?;
+            t.since_round = Some(0);
+        }
+        // The director decides a board: a Game still on ends with it.
+        "result" => {
+            director()?;
+            let why = why()?;
+            let (round, board) = (body["round"].as_u64().unwrap_or(u64::MAX) as usize, body["board"].as_u64().unwrap_or(u64::MAX) as usize);
+            let result: Option<Outcome> = serde_json::from_value(body["result"].clone()).map_err(|_| Error(400, "bad_request"))?;
+            let who = Row::name(tx, me)?;
+            t.state.set_result(&who, round, board, result, why)?;
+            if let Some(o) = result
+                && let Some(game) = tx
+                    .query_opt(
+                        "select id from public.games where tournament_id = $1 and round = $2 and board = $3 and status in ('waiting', 'playing')",
+                        &[&t.id, &(round as i32 + 1), &(board as i32)],
+                    )?
+                    .map(|r| r.get(0))
+            {
+                forfeit(tx, game, o, "director")?;
+            }
+        }
+        "playoff" => {
+            director()?;
+            let winner: Option<usize> = serde_json::from_value(body["winner"].clone()).map_err(|_| Error(400, "bad_request"))?;
+            let who = Row::name(tx, me)?;
+            let (round, board) = (body["round"].as_u64().unwrap_or(u64::MAX) as usize, body["board"].as_u64().unwrap_or(u64::MAX) as usize);
+            t.state.set_playoff(&who, round, board, winner, body["why"].as_str().unwrap_or(""))?;
+        }
+        // The director checks a player in or out, or withdraws them.
+        "status" => {
+            director()?;
+            let p = body["seat"].as_u64().map(|p| p as usize).filter(|&p| p < t.state.players.len()).ok_or(Error(400, "bad_request"))?;
+            let s = status(text(body, "status")?)?;
+            let who = Row::name(tx, me)?;
+            if s == Status::Withdrawn {
+                withdraw(tx, t, p, &who)?;
+            } else {
+                t.state.set_status(&who, p, s)?;
+            }
+        }
+        // Links a Club member to the account of a member of the server's Club, once for the Club.
+        "link" => {
+            director()?;
+            let member = body["member"].as_i64().ok_or(Error(400, "bad_request"))?;
+            if !t.roster.as_array().is_some_and(|r| r.iter().any(|m| m["member"].as_i64() == Some(member))) {
+                return Err(Error(404, "no_member"));
+            }
+            let name = text(body, "name")?;
+            let player: uuid::Uuid = tx
+                .query_opt(
+                    "select p.id from public.profiles p join public.club_members m on m.member = p.id and m.club_id = $1 where p.name = $2",
+                    &[&t.club, &name],
+                )?
+                .ok_or(Error(404, "no_user"))?
+                .get(0);
+            tx.execute(
+                "insert into public.club_links (club_id, member, player) values ($1, $2, $3) on conflict (club_id, member) do update set player = excluded.player",
+                &[&t.club, &member, &player],
+            )?;
+        }
+        "unlink" => {
+            director()?;
+            let member = body["member"].as_i64().ok_or(Error(400, "bad_request"))?;
+            tx.execute("delete from public.club_links where club_id = $1 and member = $2", &[&t.club, &member])?;
+        }
+        // The public watch link, made or taken away. Never there unless the director makes it.
+        "watch" => {
+            director()?;
+            let code = body["on"].as_bool().unwrap_or(false).then(crate::friends::code);
+            tx.execute("update public.tournaments set watch = $2 where id = $1", &[&t.id, &code])?;
+            t.watch = code;
+        }
+        _ => return Err(Error(404, "not_found")),
+    }
+    Ok(false)
+}
+
+/// Withdraws seat `p`: later Rounds pair without them. Their Game under way is resigned, and a
+/// Game not begun is lost; the Games played count.
+fn withdraw(tx: &mut Transaction, t: &mut Row, p: usize, who: &str) -> Result<(), Error> {
+    if let Some((b, Some((game, status)))) = t.pending_board(tx, p)? {
+        let white = t.state.played.last().map(|r| r.games[b].white == p).unwrap_or(false);
+        match status.as_str() {
+            "playing" => {
+                Game::load(tx, game)?.end(tx, Some(if white { 1 } else { 0 }), "resign")?;
+            }
+            "waiting" => forfeit(tx, game, if white { Outcome::BlackForfeit } else { Outcome::WhiteForfeit }, "withdrawn")?,
+            _ => {}
+        }
+    }
+    t.state.set_status(who, p, Status::Withdrawn)?;
+    Ok(())
+}
+
+/// Whether seat `p` has a Game on in the last Round: waiting for them or under way.
+fn playing(tx: &mut Transaction, t: &Row, p: usize) -> Result<bool, Error> {
+    Ok(t.pending_board(tx, p)?.is_some_and(|(_, g)| g.is_some_and(|(_, s)| s == "waiting" || s == "playing")))
+}
+
+/// The Tournament as the caller sees it: its Club file record (for standings, crosstable and
+/// exports, as over the board), the last Round's Games live, what is proposed, and the
+/// spectators' Chat unless the caller's own Game is on.
+fn view(tx: &mut Transaction, t: &Row, seen: Seen, me: Option<uuid::Uuid>) -> Res {
+    let round = t.state.played.len() as i32;
+    let boards: Vec<Value> = tx
+        .query(
+            "select g.board, g.id, g.status, coalesce(g.result, ''), coalesce(g.reason, ''), g.initial, g.clock_ms, g.increment_ms, g.left_first, g.left_second, g.clock_side, \
+             coalesce((extract(epoch from now() - g.turn_started) * 1000)::bigint, 0), \
+             coalesce((select array_agg(m.entry order by m.ply) from public.moves m where m.game_id = g.id), '{}') \
+             from public.games g where g.tournament_id = $1 and g.round = $2 order by g.board",
+            &[&t.id, &round],
+        )?
+        .iter()
+        .map(|r| {
+            json!({
+                "board": r.get::<_, i32>(0), "game": r.get::<_, uuid::Uuid>(1).to_string(), "status": r.get::<_, String>(2),
+                "result": r.get::<_, String>(3), "reason": r.get::<_, String>(4), "initial": r.get::<_, Option<String>>(5),
+                "clock": clock(r.get(2), r.get(6), r.get(7), [r.get(8), r.get(9)], r.get(10), r.get(11)),
+                "moves": r.get::<_, Vec<String>>(12),
+            })
+        })
+        .collect();
+    let mine = match seen.seat {
+        Some(p) => playing(tx, t, p)?,
+        None => false,
+    };
+    let chat = if seen.public || mine {
+        Value::Null
+    } else {
+        let me = me.unwrap_or_default();
+        json!(tx
+            .query(
+                "select p.name, coalesce(c.sender = $2, false), c.text from (select * from public.tournament_chat where tournament_id = $1 order by id desc limit 100) c \
+                 left join public.profiles p on p.id = c.sender order by c.id",
+                &[&t.id, &me],
+            )?
+            .iter()
+            .map(|r| json!({ "name": r.get::<_, Option<String>>(0), "mine": r.get::<_, bool>(1), "text": r.get::<_, String>(2) }))
+            .collect::<Vec<_>>())
+    };
+    let ready = match seen.seat {
+        Some(p) => tx
+            .query_opt("select ready from public.tournament_players where tournament_id = $1 and seat = $2", &[&t.id, &(p as i32)])?
+            .is_some_and(|r| r.get::<_, i32>(0) >= t.here_for()),
+        None => false,
+    };
+    // What waits for the director, and how long until the server goes ahead without them.
+    let pairing_due = (t.in_loop && t.status == "running").then_some(t.since_proposed).flatten().map(|s| (i64::from(t.loop_s) - s).max(0));
+    let forfeit_due = (t.in_loop && t.status == "running" && boards.iter().any(|b| b["status"] == "waiting"))
+        .then_some(t.since_round)
+        .flatten()
+        .filter(|&s| s >= i64::from(t.absent_s))
+        .map(|s| (i64::from(t.absent_s + t.loop_s) - s).max(0));
+    let mut out = json!({
+        "id": t.id.to_string(), "status": t.status, "tournament": stamped(&t.state), "rules": rules(t),
+        "boards": boards, "chat": chat, "seat": seen.seat, "ready": ready, "playing": mine,
+        "director": seen.director, "member": seen.member,
+        "pairing_due": pairing_due, "forfeit_due": forfeit_due,
+        "blocked": t.state.can_pair().err().map(|e| match e { bragd_clubs::club::Error::Invalid(k) => k, _ => "server" }),
+    });
+    if seen.director {
+        let links: Vec<Value> = tx
+            .query("select l.member, p.name from public.club_links l join public.profiles p on p.id = l.player where l.club_id = $1 order by l.member", &[&t.club])?
+            .iter()
+            .map(|r| json!({ "member": r.get::<_, i64>(0), "name": r.get::<_, String>(1) }))
+            .collect();
+        let accounts: Vec<String> = tx
+            .query("select p.name from public.club_members m join public.profiles p on p.id = m.member where m.club_id = $1 order by p.name", &[&t.club])?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        out["invite"] = json!(t.invite);
+        out["watch"] = json!(t.watch);
+        out["roster"] = t.roster.clone();
+        out["links"] = json!(links);
+        out["accounts"] = json!(accounts);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_boards_result_follows_its_game() {
+        let never = || panic!("the result says who won");
+        assert_eq!(outcome("1-0", "resign", never), Outcome::White);
+        assert_eq!(outcome("0-1", "time", never), Outcome::Black);
+        assert_eq!(outcome("½-½", "agreement", never), Outcome::Draw);
+        assert_eq!(outcome("1-0", "absent", never), Outcome::WhiteForfeit);
+        assert_eq!(outcome("0-1", "withdrawn", never), Outcome::BlackForfeit);
+        assert_eq!(outcome("0-0", "absent", never), Outcome::DoubleForfeit);
+        // A Family's own score: the rules say who won.
+        assert_eq!(outcome("B+3.5", "score", || Some(1)), Outcome::Black);
+        assert_eq!(outcome("2-0", "gammon", || Some(0)), Outcome::White);
+    }
+}

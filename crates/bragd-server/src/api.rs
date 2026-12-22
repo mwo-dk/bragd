@@ -120,6 +120,10 @@ impl Service {
             let p = &self.public;
             return Ok(json!({ "supabase_url": p.supabase_url, "supabase_key": p.supabase_key, "oauth": p.oauth }));
         }
+        // A Tournament's public watch link: read only, for anyone who has it.
+        if let ("GET", Some(code)) = (method, path.strip_prefix("/v1/watch/")) {
+            return crate::tournaments::watch(self, code);
+        }
         let token = authorization.and_then(|a| a.strip_prefix("Bearer ")).ok_or(Error(401, "signed_out"))?;
         let caller = self.verifier.check(token).map_err(|_| Error(401, "signed_out"))?;
         if !self.limits.allow(caller.id, std::time::Instant::now()) {
@@ -143,6 +147,7 @@ impl Service {
                 let id = uuid::Uuid::parse_str(id).map_err(|_| Error(404, "no_seek"))?;
                 self.take(&caller, id)
             }
+            (_, ["v1", "tournaments", rest @ ..]) => crate::tournaments::route(self, &caller, method, rest, &body),
             ("POST", ["v1", "games", id, what]) => {
                 let id = uuid::Uuid::parse_str(id).map_err(|_| Error(404, "no_game"))?;
                 self.game_action(&caller, id, what, &body)
@@ -178,10 +183,11 @@ impl Service {
                  (select coalesce(json_agg(json_build_object('mine', coalesce(c.sender = auth.uid(), false), 'text', c.text) order by c.id), '[]'::json) \
                   from (select * from public.chat where game_id = g.id order by id desc limit 100) c), \
                  g.initial, g.clock_ms, g.increment_ms, g.rated, g.left_first, g.left_second, g.clock_side, \
-                 coalesce((extract(epoch from now() - g.turn_started) * 1000)::bigint, 0) \
+                 coalesce((extract(epoch from now() - g.turn_started) * 1000)::bigint, 0), \
+                 g.tournament_id, g.round \
                  from public.games g left join public.profiles f on f.id = g.first left join public.profiles s on s.id = g.second \
                  where (g.first is null or f.id is not null) and (g.second is null or s.id is not null) \
-                 and (g.status in ('offered', 'playing') or g.updated_at > now() - interval '1 day') \
+                 and g.status <> 'waiting' and (g.status in ('offered', 'playing') or g.updated_at > now() - interval '1 day') \
                  order by g.status = 'playing' desc, g.updated_at desc limit 50",
                 &[],
             )?;
@@ -203,6 +209,8 @@ impl Service {
                         "initial": r.get::<_, Option<String>>(19),
                         "rated": r.get::<_, bool>(22),
                         "clock": clock(r.get(6), r.get(20), r.get(21), [r.get(23), r.get(24)], r.get(25), r.get(26)),
+                        // A Tournament's Game: which, and its Round. Its players have no Chat.
+                        "tournament": r.get::<_, Option<uuid::Uuid>>(27).map(|t| json!({ "id": t.to_string(), "round": r.get::<_, Option<i32>>(28) })),
                     })
                 })
                 .collect();
@@ -227,6 +235,19 @@ impl Service {
                 })
                 .collect();
             let mut out = crate::friends::state(tx)?;
+            // The Tournaments' names, which only the service reads: last, out of the caller's role.
+            let mut games = games;
+            let ids: Vec<uuid::Uuid> = games.iter().filter_map(|g| g["tournament"]["id"].as_str().and_then(|t| uuid::Uuid::parse_str(t).ok())).collect();
+            if !ids.is_empty() {
+                db::referee(tx)?;
+                let names: std::collections::HashMap<String, String> =
+                    tx.query("select id, state ->> 'name' from public.tournaments where id = any($1)", &[&ids])?.iter().map(|r| (r.get::<_, uuid::Uuid>(0).to_string(), r.get(1))).collect();
+                for g in &mut games {
+                    if let Some(name) = g["tournament"]["id"].as_str().and_then(|t| names.get(t)) {
+                        g["tournament"]["name"] = json!(name);
+                    }
+                }
+            }
             out["ratings"] = json!(ratings);
             out["seeks"] = json!(seeks);
             out["me"] = json!(me);
@@ -379,10 +400,10 @@ impl Service {
 }
 
 /// A Game as the referee acts on it.
-struct Game {
+pub(crate) struct Game {
     id: uuid::Uuid,
-    first: uuid::Uuid,
-    second: uuid::Uuid,
+    pub(crate) first: uuid::Uuid,
+    pub(crate) second: uuid::Uuid,
     challenger: uuid::Uuid,
     variant: String,
     status: String,
@@ -398,14 +419,16 @@ struct Game {
     left: [Option<i32>; 2],
     clock_side: Option<i16>,
     elapsed: i64,
+    /// The Tournament it is a board of.
+    tournament: Option<uuid::Uuid>,
 }
 
 impl Game {
     /// The Game `id`, locked until the transaction ends. The caller has stepped out of their role.
-    fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Game, Error> {
+    pub(crate) fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Game, Error> {
         let row = tx.query_one(
             "select first, second, challenger, variant, status, draw_offer, initial, clock_ms, increment_ms, rated, left_first, left_second, clock_side, \
-             coalesce((extract(epoch from now() - turn_started) * 1000)::bigint, 0) from public.games where id = $1 for update",
+             coalesce((extract(epoch from now() - turn_started) * 1000)::bigint, 0), tournament_id from public.games where id = $1 for update",
             &[&id],
         )?;
         // A Game left by a deleted player has ended: nothing more is done in it.
@@ -425,11 +448,12 @@ impl Game {
             left: [row.get(10), row.get(11)],
             clock_side: row.get(12),
             elapsed: row.get(13),
+            tournament: row.get(14),
         })
     }
 
     /// The Game starts: the referee's first throws, and both clocks, the first mover's running.
-    fn start(&self, tx: &mut Transaction) -> Res {
+    pub(crate) fn start(&self, tx: &mut Transaction) -> Res {
         self.set(tx, "playing", None, None)?;
         let now = self.throws(tx, false)?;
         if self.clock_ms.is_some() {
@@ -443,7 +467,7 @@ impl Game {
     }
 
     /// The Side whose time ran out, if one did.
-    fn flagged(&self) -> Option<u8> {
+    pub(crate) fn flagged(&self) -> Option<u8> {
         let side = self.clock_side? as usize;
         (i64::from(self.left[side]?) - self.elapsed <= 0).then_some(side as u8)
     }
@@ -456,6 +480,10 @@ impl Game {
             return self.end(tx, Some(1 - side), "time");
         }
         let challenged = me != self.challenger;
+        // The two players of a Tournament's Game have no Chat while it is on.
+        if self.tournament.is_some() && matches!(what, "chat" | "keep" | "say") {
+            return Err(Error(409, "no_chat"));
+        }
         match (what, self.status.as_str()) {
             ("accept", "offered") if challenged => {
                 // A challenge written past the game service, in a Variant the referee has no rules for.
@@ -525,7 +553,7 @@ impl Game {
         }
     }
 
-    fn set(&self, tx: &mut Transaction, status: &str, result: Option<&str>, reason: Option<&str>) -> Res {
+    pub(crate) fn set(&self, tx: &mut Transaction, status: &str, result: Option<&str>, reason: Option<&str>) -> Res {
         tx.execute(
             "update public.games set status = $2, result = $3, reason = $4, draw_offer = null, updated_at = now() where id = $1",
             &[&self.id, &status, &result, &reason],
@@ -534,7 +562,7 @@ impl Game {
     }
 
     /// Ends the Game won by the Side `winner`, drawn when `None`, and rates it if it is rated.
-    fn end(&self, tx: &mut Transaction, winner: Option<u8>, reason: &str) -> Res {
+    pub(crate) fn end(&self, tx: &mut Transaction, winner: Option<u8>, reason: &str) -> Res {
         let result = match winner {
             None => "½-½",
             Some(0) => "1-0",
@@ -702,7 +730,7 @@ fn time_control(body: &Value) -> Result<(Option<i32>, i32), Error> {
 }
 
 /// A Game's clock as the app shows it: each Side's time now, and the Side whose clock runs.
-fn clock(status: String, clock_ms: Option<i32>, increment_ms: i32, left: [Option<i32>; 2], side: Option<i16>, elapsed: i64) -> Value {
+pub(crate) fn clock(status: String, clock_ms: Option<i32>, increment_ms: i32, left: [Option<i32>; 2], side: Option<i16>, elapsed: i64) -> Value {
     if clock_ms.is_none() {
         return Value::Null;
     }

@@ -27,6 +27,7 @@ Where each file lives is in [Files on disk](files.md).
 | `rating-lists.sqlite` | SQLite | `PRAGMA user_version` | 1 | `bragd_clubs::lists::FORMAT` |
 | `translations.sqlite` | SQLite | `PRAGMA user_version` | 1 | `bragd_model::store::FORMAT` |
 | `tournament.json`, in a Tournament bundle | JSON | the key `format` | 1 | `bragd_clubs::export::FORMAT` |
+| An online Tournament on the Bragd server (`public.tournaments.state`) | JSON in Postgres | the key `format` | 1 | `bragd_clubs::export::FORMAT`, the same as a bundle's; the tables themselves change only by a new file in `supabase/migrations/` |
 | The Helper's `state.json` | JSON | the key `format` | 1 | `bragd_helper::jobs::FORMAT` |
 | `peers.json` | JSON | a list is version 1; a later version is an object with `format` | 1 | `bragd_peers::node::FORMAT` |
 | An Ur solved table (`ur/<rule set>.urt`) | Binary: a header, then a 16-bit chance a position | the header's bytes 8–11 | 1 | `bragd_engines::ur_table::VERSION`; a table from another version is made again |
