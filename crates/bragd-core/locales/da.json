@@ -2233,6 +2233,8 @@
  "learn.checkers.capture.why": "En skive tager ved at hoppe over en modstanderbrik ved siden af og lande på det tomme felt bagved. Det er tvunget at tage: når du kan hoppe, skal du.",
  "learn.draughts.take-the-most.goal": "Sort kan tage på to måder. Spil det tag, reglerne tillader.",
  "learn.draughts.take-the-most.why": "I internationalt damspil skal du tage flest mulige brikker, så det lange tag er det eneste lovlige træk. Skiver må også tage baglæns.",
+ "learn.draughts.crowning.goal": "Din skive på 10 er ét skridt fra den yderste række. Flyt den derhen.",
+ "learn.draughts.crowning.why": "En skive, der slutter sit træk på den yderste række, bliver kronet til dame.",
  "learn.draughts-brazilian.flying-king.goal": "Tag med din dame og land på 19.",
  "learn.draughts-brazilian.flying-king.why": "En dame flyver en vilkårlig afstand ad en diagonal, og efter et tag må den stoppe på et hvilket som helst tomt felt bag den brik, den tog.",
  "learn.hnefatafl.move.goal": "Angriberne starter. Flyt angriberen fra d1 til d3.",

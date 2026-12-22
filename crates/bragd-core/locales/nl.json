@@ -2233,6 +2233,8 @@
  "learn.checkers.capture.why": "Een schijf slaat door over een vijandelijke schijf naast zich te springen, naar het lege veld erachter. Slaan is verplicht: als je kunt springen, moet je.",
  "learn.draughts.take-the-most.goal": "Zwart kan op twee manieren slaan. Speel de slag die de regels toestaan.",
  "learn.draughts.take-the-most.why": "In internationaal dammen moet je zoveel mogelijk schijven slaan, dus de lange slag is de enige legale zet. Schijven mogen ook achteruit slaan.",
+ "learn.draughts.crowning.goal": "Jouw schijf op 10 staat één stap van de verste rij. Zet hem daarheen.",
+ "learn.draughts.crowning.why": "Een schijf die zijn zet op de verste rij eindigt, wordt gekroond tot dam.",
  "learn.draughts-brazilian.flying-king.goal": "Sla met je dam en land op 19.",
  "learn.draughts-brazilian.flying-king.why": "Een dam vliegt zo ver als hij wil langs een diagonaal, en na een slag mag hij stoppen op elk leeg veld achter het geslagen stuk.",
  "learn.hnefatafl.move.goal": "De aanvallers beginnen. Zet de aanvaller op d1 naar d3.",

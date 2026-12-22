@@ -2246,6 +2246,8 @@
  "learn.checkers.capture.why": "Un pion prend en sautant par-dessus une pièce ennemie voisine, pour se poser sur la case vide qui suit. La prise est obligatoire : quand vous pouvez sauter, vous devez le faire.",
  "learn.draughts.take-the-most.goal": "Les noirs peuvent prendre de deux façons. Jouez la prise que les règles autorisent.",
  "learn.draughts.take-the-most.why": "Aux dames internationales, vous devez prendre le plus grand nombre de pièces possible, si bien que la prise la plus longue est le seul coup légal. Les pions peuvent aussi prendre en arrière.",
+ "learn.draughts.crowning.goal": "Votre pion en 10 est à un pas de la rangée du fond. Déplacez-le jusque-là.",
+ "learn.draughts.crowning.why": "Un pion qui termine son coup sur la rangée du fond est couronné : il devient dame.",
  "learn.draughts-brazilian.flying-king.goal": "Prenez avec votre dame et posez-vous en 19.",
  "learn.draughts-brazilian.flying-king.why": "Une dame vole sur n’importe quelle distance le long d’une diagonale, et après une prise elle peut s’arrêter sur toute case vide au-delà de la pièce prise.",
  "learn.hnefatafl.move.goal": "Les attaquants jouent en premier. Déplacez l’attaquant de d1 en d3.",

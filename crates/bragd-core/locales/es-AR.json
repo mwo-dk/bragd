@@ -2243,6 +2243,8 @@
  "learn.checkers.capture.why": "Una ficha captura saltando por encima de una pieza enemiga vecina, hasta la casilla vacía de atrás. La captura es obligatoria: cuando podés saltar, tenés que hacerlo.",
  "learn.draughts.take-the-most.goal": "Las negras pueden capturar de dos maneras. Jugá la captura que permiten las reglas.",
  "learn.draughts.take-the-most.why": "En las damas internacionales tenés que capturar la mayor cantidad de piezas posible, así que la captura larga es la única jugada legal. Las fichas también pueden capturar hacia atrás.",
+ "learn.draughts.crowning.goal": "Tu ficha en la 10 está a un paso de la última fila. Movela hasta allá.",
+ "learn.draughts.crowning.why": "Una ficha que termina su jugada en la última fila se corona: se convierte en dama.",
  "learn.draughts-brazilian.flying-king.goal": "Capturá con tu dama y aterrizá en 19.",
  "learn.draughts-brazilian.flying-king.why": "Una dama vuela a cualquier distancia por una diagonal, y después de una captura puede detenerse en cualquier casilla vacía detrás de la pieza que tomó.",
  "learn.hnefatafl.move.goal": "Los atacantes juegan primero. Mové el atacante de d1 a d3.",

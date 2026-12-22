@@ -57,7 +57,7 @@ Moving works as in Play: click a piece, then a cell. In Go, click a point. In sh
 | Shogi | Shogi | The pawn, the silver, the gold, the knight, promotion, drops |
 | Go | Go 9×9 | Placing a stone, capturing a stone, capturing on the edge |
 | Draughts | English checkers | A man's move, a compulsory capture |
-| | International draughts | Taking the most |
+| | International draughts | Taking the most, crowning a man |
 | | Brazilian draughts | The flying king |
 | Tafl | Hnefatafl (Copenhagen) | Moving, capturing, the king's escape to a corner |
 | Backgammon | Backgammon | Moving by the dice, hitting a blot, coming in from the bar, bearing off |

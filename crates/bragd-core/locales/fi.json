@@ -2233,6 +2233,8 @@
  "learn.checkers.capture.why": "Mies syö hyppäämällä vierellä olevan vihollisnappulan yli tyhjään ruutuun sen takana. Syöminen on pakollista: kun voit hypätä, sinun on hypättävä.",
  "learn.draughts.take-the-most.goal": "Musta voi syödä kahdella tavalla. Tee sääntöjen sallima syönti.",
  "learn.draughts.take-the-most.why": "Kansainvälisessä tammessa sinun on syötävä mahdollisimman monta nappulaa, joten pitkä syönti on ainoa laillinen siirto. Miehet saavat syödä myös taaksepäin.",
+ "learn.draughts.crowning.goal": "Miehesi ruudussa 10 on yhden askeleen päässä kaukaisimmasta rivistä. Siirrä se sinne.",
+ "learn.draughts.crowning.why": "Mies, joka päättää siirtonsa kaukaisimmalla rivillä, kruunataan kuninkaaksi.",
  "learn.draughts-brazilian.flying-king.goal": "Syö kuninkaallasi ja laskeudu ruutuun 19.",
  "learn.draughts-brazilian.flying-king.why": "Lentävä kuningas lentää minkä tahansa matkan lävistäjää pitkin, ja syönnin jälkeen se saa pysähtyä mihin tahansa tyhjään ruutuun syödyn nappulan taakse.",
  "learn.hnefatafl.move.goal": "Hyökkääjät aloittavat. Siirrä hyökkääjä ruudusta d1 ruutuun d3.",

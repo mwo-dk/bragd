@@ -2233,6 +2233,8 @@
  "learn.checkers.capture.why": "A man captures by jumping over an enemy piece next to it onto the empty square beyond. Capturing is compulsory: when you can jump, you must.",
  "learn.draughts.take-the-most.goal": "Black can take in two ways. Play the capture the rules allow.",
  "learn.draughts.take-the-most.why": "In International draughts you must take the most pieces you can, so the long capture is the only legal move. Men may capture backwards too.",
+ "learn.draughts.crowning.goal": "Your man on 10 is one step from the far row. Move it there.",
+ "learn.draughts.crowning.why": "A man that ends its move on the far row is crowned: it becomes a king.",
  "learn.draughts-brazilian.flying-king.goal": "Capture with your king and land on 19.",
  "learn.draughts-brazilian.flying-king.why": "A king flies any distance along a diagonal, and after a capture it may stop on any empty square beyond the piece it took.",
  "learn.hnefatafl.move.goal": "The attackers move first. Move the attacker on d1 to d3.",

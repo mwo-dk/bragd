@@ -2233,6 +2233,8 @@
  "learn.checkers.capture.why": "En brikke slår ved å hoppe over en fiendtlig brikke ved siden av seg og lande på det tomme feltet bak. Å slå er obligatorisk: når du kan hoppe, må du.",
  "learn.draughts.take-the-most.goal": "Svart kan slå på to måter. Spill slaget reglene tillater.",
  "learn.draughts.take-the-most.why": "I internasjonal dam må du ta flest brikker du kan, så det lange slaget er det eneste lovlige trekket. Steiner kan også slå bakover.",
+ "learn.draughts.crowning.goal": "Brikken din på 10 er ett steg fra den fjerne raden. Flytt den dit.",
+ "learn.draughts.crowning.why": "En brikke som avslutter trekket sitt på den fjerne raden blir kronet: den blir dame.",
  "learn.draughts-brazilian.flying-king.goal": "Slå med damen din og land på 19.",
  "learn.draughts-brazilian.flying-king.why": "En dame flyr så langt den vil langs en diagonal, og etter et slag kan den stoppe på et hvilket som helst tomt felt bak brikken den tok.",
  "learn.hnefatafl.move.goal": "Angriperne begynner. Flytt angriperen på d1 til d3.",

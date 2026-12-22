@@ -2259,6 +2259,8 @@
  "learn.checkers.capture.why": "Pionek bije, przeskakując przez sąsiedniego wrogiego pionka na puste pole za nim. Bicie jest obowiązkowe: gdy możesz przeskoczyć, musisz.",
  "learn.draughts.take-the-most.goal": "Czarne mogą bić na dwa sposoby. Zagraj bicie dozwolone przez zasady.",
  "learn.draughts.take-the-most.why": "W warcabach międzynarodowych musisz zbić jak najwięcej figur, więc długie bicie jest jedynym legalnym ruchem. Pionki też mogą bić do tyłu.",
+ "learn.draughts.crowning.goal": "Twój pionek na 10 jest o jeden krok od najdalszego rzędu. Przesuń go tam.",
+ "learn.draughts.crowning.why": "Pionek, który kończy ruch na najdalszym rzędzie, zostaje damką.",
  "learn.draughts-brazilian.flying-king.goal": "Zbij damką i stań na 19.",
  "learn.draughts-brazilian.flying-king.why": "Dama lata na dowolną odległość po przekątnej, a po biciu może stanąć na dowolnym pustym polu za zbitą figurą.",
  "learn.hnefatafl.move.goal": "Napastnicy zaczynają. Przesuń napastnika z d1 na d3.",

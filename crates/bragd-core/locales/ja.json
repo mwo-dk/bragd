@@ -2220,6 +2220,8 @@
  "learn.checkers.capture.why": "駒は、隣にいる敵の駒を飛び越えて、その先の空いたマスへ行くことで取ります。取ることは義務です。飛び越えられるときは、必ず飛び越えなければなりません。",
  "learn.draughts.take-the-most.goal": "黒は二通りで取れます。ルールで許される取り方を指してください。",
  "learn.draughts.take-the-most.why": "インターナショナル・ドラフツでは、取れる駒の数が最も多くなる取り方をしなければなりません。そのため、長い取り方だけが合法な手です。普通の駒も後ろ向きに取れます。",
+ "learn.draughts.crowning.goal": "10 の駒は、奥の列まであと1マスです。そこまで動かしてください。",
+ "learn.draughts.crowning.why": "奥の列で動きを終えた駒は、キングに成ります。",
  "learn.draughts-brazilian.flying-king.goal": "キングで取って、19 に着地してください。",
  "learn.draughts-brazilian.flying-king.why": "キングは斜めに任意の距離を飛べます。取った後は、取った駒より先にある空いたマスならどこでも止まれます。",
  "learn.hnefatafl.move.goal": "攻め手が先に指します。d1 の攻め手を d3 に動かしてください。",
