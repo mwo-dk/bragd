@@ -67,7 +67,7 @@ Every Family the Bragd server plays can run online, with the options set when th
 
 The stones go on the star points in the usual order: two opposite corners, the other corners, then the sides, with the centre stone on an odd count from 5.
 
-In a match, each game has the Tournament's full time on both clocks. The board shows the match score, White's first, while the match is on. A player who loses on time, resigns with **Resign** rather than a grade, withdraws or forfeits loses the whole match. A director's **Result…** decides the whole match too.
+In a match, each game has the Tournament's full time on both clocks. The board shows the match score, White's first, while the match is on. A player who loses on time, withdraws or forfeits loses the whole match. A director's **Result…** decides the whole match too.
 
 In a rated Tournament each game of a match changes the players' server ratings, as any rated Game.
 
