@@ -80,4 +80,4 @@ Yes. On the chess page the Games tab lists the Library's chess Games, on the go 
 The ids of Bragd's own Variants, the same as in *Settings → Game families* and `config.toml`: `chess`, `chess960`, `kingofthehill`, `draughts` (international), `checkers`, `draughts-brazilian`, `xiangqi`, `shogi`, `go-9`, `go-13` and `go-19`. A PGN `Variant` tag of `Standard` or `From Position` is `chess`. A Variant Bragd does not play keeps its own name in lower case, without spaces: `three-check`, `go-7`, `gametype-22`.
 
 ---
-[← Previous: Foreign databases](foreign-databases.md) · [Next: Duplicates →](duplicates.md)
+[← Previous: Senet and Ur files](game-records.md) · [Next: Duplicates →](duplicates.md)

@@ -101,6 +101,8 @@ pub fn sides(family: &str) -> [String; 2] {
     let keys = match family {
         "xiangqi" => ["red", "black"],
         "shogi" => ["sente", "gote"],
+        "senet" => ["evens", "odds"],
+        "ur" => ["light", "dark"],
         _ => ["white", "black"],
     };
     keys.map(|k| t!(&format!("side.{k}")))
@@ -161,6 +163,8 @@ pub fn family_of(format: Format) -> &'static str {
         Format::Xiangqi => "xiangqi",
         Format::Kif | Format::Csa => "shogi",
         Format::Sgf => "go",
+        Format::Senet => "senet",
+        Format::Ur => "ur",
         _ => "chess",
     }
 }
@@ -320,15 +324,36 @@ impl OpenFile {
     /// Game `i` (from 0) for replay.
     pub fn game(&self, i: u32) -> Result<Replay, String> {
         match &self.reader {
+            Reader::Table(t) if bragd_library::records::reads(t.format) => {
+                let text = t.text(i).map_err(|e| e.to_string())?;
+                let read = bragd_library::records::read(t.format, &text).ok_or_else(|| t!("db.no_game"))?;
+                let mut r = new_replay(read.game);
+                if r.error.is_empty() {
+                    use bragd_library::records::Stop;
+                    r.error = match read.stop {
+                        Some(Stop::Word(w)) => t!("db.unplayable", "move" => w),
+                        Some(Stop::Unsupported(what)) => t!("db.unsupported", "what" => what),
+                        Some(Stop::Tag(tag)) => t!("db.bad_tag", "tag" => tag),
+                        None => String::new(),
+                    };
+                }
+                Ok(r)
+            }
             Reader::Table(t) => Ok(replay(&t.game(i).map_err(|e| e.to_string())?, family_of(t.format))),
             Reader::Go(c) => {
                 c.info(i as usize).ok_or_else(|| t!("db.no_game"))?;
-                let g = NewGame::from_go(&c.game(i as usize).map_err(|e| e.to_string())?);
-                let s = Stored { family: g.family, variant: g.variant, start: g.start, moves: g.moves, result: g.result, headers: g.headers.into_iter().map(|(k, v)| (k, v.into())).collect(), notes: g.notes, id: 0 };
-                Ok(stored_replay(&s, &g.keys))
+                Ok(new_replay(NewGame::from_go(&c.game(i as usize).map_err(|e| e.to_string())?)))
             }
         }
     }
+}
+
+/// A Game read from a file, laid out for replay as it would be once in a Library: its moves
+/// as a Library keeps them, a word each.
+fn new_replay(g: NewGame) -> Replay {
+    let moves = g.moves.iter().flat_map(|m| m.split_whitespace().map(String::from)).collect();
+    let s = Stored { family: g.family, variant: g.variant, start: g.start, moves, result: g.result, headers: g.headers.into_iter().map(|(k, v)| (k, v.into())).collect(), notes: g.notes, id: 0 };
+    stored_replay(&s, &g.keys)
 }
 
 /// The Variant whose board draws a Game of `family` with `variant_tag`.
@@ -728,6 +753,26 @@ mod tests {
         let status = file.view(&cfg).status;
         let _ = std::fs::remove_dir_all(&d);
         assert!(status.contains("13") && status.ends_with(&t!("db.cut", "games" => 17)), "{status}");
+    }
+
+    /// A Senet or Ur file opened in place lists its Games under its own Family and steps
+    /// through each on its board to its last turn.
+    #[test]
+    fn senet_and_ur_files_open_in_place_on_their_boards() {
+        let cfg = Config::default();
+        for (name, family, variant) in [("senet-test/full.senet", "senet", "senet"), ("ur-test/masters.ur", "ur", "ur-masters")] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/bragd-gamefiles/src").join(name);
+            let file = OpenFile::open(&path, &cfg).unwrap();
+            while !file.view(&cfg).done {
+                std::thread::yield_now();
+            }
+            assert_eq!((file.view(&cfg).family.as_str(), file.view(&cfg).games), (family, 1), "{name}");
+            let r = file.game(0).unwrap();
+            assert_eq!((r.family.as_str(), r.variant.as_str(), r.error.as_str()), (family, variant, ""), "{name}");
+            assert!(r.steps.len() > 20 && r.steps.last().unwrap().upto == Some(r.entries.len()), "{name}");
+            assert!(bragd_games::replay(&r.variant, r.initial.as_deref(), &r.entries).is_ok(), "{name}");
+        }
+        assert_eq!(sides("ur"), [t!("side.light"), t!("side.dark")]);
     }
 
     #[test]

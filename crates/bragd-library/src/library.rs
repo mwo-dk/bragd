@@ -528,6 +528,10 @@ impl Reader {
                 if !t.has_all_of(i as u32) {
                     return Some(Err(io::ErrorKind::UnexpectedEof.into()));
                 }
+                // A Family read by its own rules: its turns as Bragd's entries.
+                if crate::records::reads(t.format) {
+                    return Some(t.text(i as u32).and_then(|text| crate::records::new_game(t.format, &text).ok_or_else(|| io::ErrorKind::InvalidData.into())));
+                }
                 Some(t.game(i as u32).map(|g| {
                     let mut new = from_parsed(t.format, &g);
                     // The table's reading of the headers fills what the tags leave out: an opening

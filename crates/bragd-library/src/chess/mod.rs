@@ -25,6 +25,10 @@ pub fn format(path: &Path) -> Option<Format> {
         Some(Format::Sgf)
     } else if crate::stream::unpacked_name(&n).ends_with(".pdn") {
         Some(Format::Pdn)
+    } else if n.ends_with(".senet") {
+        Some(Format::Senet)
+    } else if n.ends_with(".ur") {
+        Some(Format::Ur)
     } else {
         bragd_gamefiles::shogi::format(&n)
     }
@@ -66,5 +70,8 @@ mod tests {
         assert_eq!(format(Path::new("x.gz")), None);
         assert_eq!(format(Path::new("Mega.CBH")), Some(Format::Pgn));
         assert_eq!(format(Path::new("g.kifu")), Some(Format::Kif));
+        assert_eq!(format(Path::new("Club.SENET")), Some(Format::Senet));
+        assert_eq!(format(Path::new("a.ur")), Some(Format::Ur));
+        assert_eq!(format(Path::new("a.tour")), None);
     }
 }

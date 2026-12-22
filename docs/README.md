@@ -46,6 +46,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 |---|---|
 | [Knowledge](knowledge/README.md) | The area's pages, and how Foreign databases, Libraries and Sources fit together |
 | [Foreign databases](knowledge/foreign-databases.md) | Opening PGN, SCID, ChessBase, SGF, KIF, CSA and PDN files in place, the list, replay, Save as |
+| [Senet and Ur files](knowledge/game-records.md) | Senet and Ur Games in Bragd's own formats, opened in place and replayed on their boards |
 | [Libraries](knowledge/libraries.md) | Bragd's own store, importing, where it is kept |
 | [Duplicates](knowledge/duplicates.md) | How a Duplicate is found, merging, Source priority, Near-duplicates |
 | [Slices](knowledge/slices.md) | Named queries, live or kept as a copy, position search |

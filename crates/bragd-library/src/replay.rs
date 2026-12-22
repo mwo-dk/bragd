@@ -95,7 +95,7 @@ pub fn steps(s: &Stored, keys: &[u64]) -> Option<Played> {
     let mut steps = vec![];
     for (st, e) in &states {
         entries.extend(e.iter().cloned());
-        let label = if steps.is_empty() { String::new() } else { label(st, steps.len()) };
+        let label = if steps.is_empty() { String::new() } else { label(st, steps.len(), variant.family().race()) };
         steps.push((entries.len(), label));
     }
     Some(Played { variant: variant.key().to_string(), initial, entries, steps })
@@ -103,9 +103,17 @@ pub fn steps(s: &Stored, keys: &[u64]) -> Option<Played> {
 
 /// The last entry of `st`, step `step`, as its move list writes it, with its number: a reply has
 /// none there, so it takes the move's before it, as `3… Qg5`. A Family that numbers each entry
-/// is numbered by step, so go's set-up stones and passes do not count.
-fn label(st: &State, step: usize) -> String {
+/// is numbered by step, so go's set-up stones and passes do not count. A race Game's throw has
+/// its turn's number and its move none, each written as its move list writes it (`3. 4:`, `12-16`).
+fn label(st: &State, step: usize, race: bool) -> String {
     let Some(i) = st.history.len().checked_sub(1) else { return String::new() };
+    if race {
+        let text = st.written.get(i).unwrap_or(&st.history[i]);
+        return match st.numbers.get(i).map_or("", String::as_str) {
+            "" => text.clone(),
+            n => format!("{n}. {text}"),
+        };
+    }
     let number = match st.numbers.get(i).map_or("", String::as_str) {
         "" if i > 0 => st.numbers[i - 1].replace('.', "…"),
         n if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => format!("{step}."),

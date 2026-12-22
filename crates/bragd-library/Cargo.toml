@@ -22,6 +22,7 @@ bragd-gamefiles = { path = "../bragd-gamefiles" }
 rules-chess = { path = "../rules-chess" }
 rules-draughts = { path = "../rules-draughts" }
 rules-go = { path = "../rules-go" }
+rules-senet = { path = "../rules-senet" }
 rules-shogi = { path = "../rules-shogi" }
 rules-xiangqi = { path = "../rules-xiangqi" }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
