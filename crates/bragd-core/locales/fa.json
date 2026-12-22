@@ -12,6 +12,7 @@
  "config.no_folder": "پوشه‌ای برای config.toml پیدا نشد",
  "config.not_a_table": "`{key}` باید جدول باشد",
  "disk.item.cache": "حافظه‌های نهان",
+ "disk.item.games_tables": "جدول‌های بازی‌های پرونده‌های بیگانه",
  "disk.item.downloads": "دانلودهای {name}",
  "disk.item.helper": "پرونده‌های خود یاریگر",
  "disk.item.image": "ایمیج موتور {name}",

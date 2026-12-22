@@ -12,6 +12,7 @@
  "config.no_folder": "No folder for config.toml was found",
  "config.not_a_table": "`{key}` must be a table",
  "disk.item.cache": "Caches",
+ "disk.item.games_tables": "Games tables of Foreign databases",
  "disk.item.downloads": "Downloads of {name}",
  "disk.item.helper": "The Helper's own files",
  "disk.item.image": "Engine image {name}",

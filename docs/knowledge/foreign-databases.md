@@ -42,7 +42,7 @@ Only the file. These formats open:
 | KIF and CSA (shogi) | `.kif`, `.kifu`, `.csa` |
 | PDN (draughts) | `.pdn` |
 
-A large file is listed while it is read, with the count so far. A very large file is listed up to a cap, and a line says so. So does a file that cannot be read to its end, and a SCID 4 or ChessBase database cut short, with how many Games are missing. An import of such a file is [not complete](helper.md#why-does-a-job-say-not-complete). A packed file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked only as far as an import may unpack it ([Largest unpacking ratio](#why-does-a-packed-file-stop-saying-it-unpacks-too-far)), so a Lichess month opens whole. Only the rows in sight are asked of Rust, so scrolling stays quick.
+A large file is listed while it is read, with the count so far. The list is kept on disk, not in memory, so a database of any size opens, and opens again at once ([below](#why-does-a-large-database-open-at-once-the-second-time)). A file whose players, events and openings take more than 256 MB of names is listed up to there, and a line says so. So does a file that cannot be read to its end, and a SCID 4 or ChessBase database cut short, with how many Games are missing. An import of such a file is [not complete](helper.md#why-does-a-job-say-not-complete). A packed file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked only as far as an import may unpack it ([Largest unpacking ratio](#why-does-a-packed-file-stop-saying-it-unpacks-too-far)), so a Lichess month opens whole. Only the rows in sight are asked of Rust, so scrolling stays quick.
 
 Replay draws a board for chess (and Chess960, from the `Variant` header), shogi and go: a go file's Games are played again from the empty board, with their set-up stones. Draughts and xiangqi Games list their moves without a board for now, because their readers give no position per move; import them into a Library to step through them on a board. **Analyse** above the board opens the position in Analyse, with the moves that led to it.
 
@@ -92,6 +92,10 @@ It is forgiving, as files need. Missing move counters are filled in. An en passa
 #### Why does a packed file stop, saying it unpacks too far?
 
 Opening a packed file keeps the same rule as importing one ([Sources](sources.md#why-did-an-import-stop-saying-the-file-unpacks-too-far)). Once the file has unpacked to more than *Largest unpacking ratio* times its packed size, 50 unless you change it, reading stops and the Games read so far stay listed. The first 64 MB unpacked always pass. A real file stays far below: a Lichess month unpacks to about 7 times its size. If a file you trust stops, raise the ratio in *Settings → Knowledge* and open it again.
+
+#### Why does a large database open at once the second time?
+
+The first time a file is read whole, its list of Games (where each starts, its players, date, result and opening) is kept in Bragd's cache, at `<cache>/bragd/chess/tables`: 52 bytes a Game, about 520 MB for 10 million. Only the names stay in memory. The next time, the list is read from there and the file is not read again. A file changed since, by size or time, is read again. A list is removed after 30 days unopened, or when the lists take more than 4 GB together, the oldest first. Disk use shows them as *Games tables of Foreign databases*.
 
 #### Can I open EPD files or Polyglot books here?
 

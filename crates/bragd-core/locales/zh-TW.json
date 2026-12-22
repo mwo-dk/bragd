@@ -12,6 +12,7 @@
  "config.no_folder": "找不到 config.toml 所在的資料夾",
  "config.not_a_table": "`{key}` 必須是表格",
  "disk.item.cache": "快取",
+ "disk.item.games_tables": "外部資料庫的對局表",
  "disk.item.downloads": "{name} 的下載",
  "disk.item.helper": "輔助程式自身的檔案",
  "disk.item.image": "引擎映像 {name}",

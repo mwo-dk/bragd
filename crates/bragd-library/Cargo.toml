@@ -34,3 +34,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 parquet = { version = "60", default-features = false, features = ["snap"] }
 # A stored Game played again, so an Engine can be asked about its positions (`replay`).
 bragd-games = { path = "../bragd-games" }
+
+[dev-dependencies]
+# Tests get a home of their own, so a kept games table never lands in the developer's cache.
+bragd-core = { path = "../bragd-core", features = ["test-home"] }

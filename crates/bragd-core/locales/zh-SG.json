@@ -12,6 +12,7 @@
  "config.no_folder": "找不到 config.toml 所在的文件夹",
  "config.not_a_table": "`{key}` 必须是表",
  "disk.item.cache": "缓存",
+ "disk.item.games_tables": "外部数据库的对局表",
  "disk.item.downloads": "{name} 的下载",
  "disk.item.helper": "辅助程序自身的文件",
  "disk.item.image": "引擎镜像 {name}",

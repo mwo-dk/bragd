@@ -12,6 +12,7 @@
  "config.no_folder": "Kein Ordner für config.toml gefunden",
  "config.not_a_table": "`{key}` muss eine Tabelle sein",
  "disk.item.cache": "Zwischenspeicher",
+ "disk.item.games_tables": "Partientabellen fremder Datenbanken",
  "disk.item.downloads": "Downloads von {name}",
  "disk.item.helper": "Die eigenen Dateien des Helfers",
  "disk.item.image": "Engine-Image {name}",

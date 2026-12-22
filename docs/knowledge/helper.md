@@ -91,7 +91,7 @@ An import or a fetch ended, but not every Game of its file came in. The Games th
 |---|---|
 | Games that could not be read | These Games are listed in the file, but their moves are not in it, as when a SCID database's `.sg4` file or a ChessBase database's `.cbg` file is cut short |
 | The file is cut short | The file says it has more Games than are in it. Only a SCID 4 database and a ChessBase database say how many they have; ChessBase counts its texts with its Games |
-| Only the first Games are listed | The file has more Games than Bragd lists at once: 10 million, or 100,000 in an SGF file |
+| Only the first Games are listed | The file has more Games than Bragd lists at once: 100,000 in an SGF file, or players, events and openings whose names take more than 256 MB |
 | The file could not be read to its end | Reading failed part way: a packed file that is damaged or ends too soon, or one that unpacks too far, or a SCID database's names file that ends in the middle of a name, which leaves `?` for some players, events and sites. In a zip, the file inside is named |
 
 Get a whole copy of the file and import it again. Games already there are not stored twice. What a Source's fetch does about it is in [Sources](sources.md#what-happens-when-a-sources-file-is-damaged-or-cut-short).

@@ -12,6 +12,7 @@
  "config.no_folder": "config.toml-ის საქაღალდე ვერ მოიძებნა",
  "config.not_a_table": "`{key}` უნდა იყოს ცხრილი",
  "disk.item.cache": "ქეში",
+ "disk.item.games_tables": "უცხო მონაცემთა ბაზების თამაშების ცხრილები",
  "disk.item.downloads": "ჩამოტვირთვები: {name}",
  "disk.item.helper": "დამხმარის საკუთარი ფაილები",
  "disk.item.image": "ძრავის სურათი {name}",

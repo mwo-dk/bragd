@@ -12,6 +12,7 @@
  "config.no_folder": "No se encontró ninguna carpeta para config.toml",
  "config.not_a_table": "`{key}` tiene que ser una tabla",
  "disk.item.cache": "Cachés",
+ "disk.item.games_tables": "Tablas de partidas de bases externas",
  "disk.item.downloads": "Descargas de {name}",
  "disk.item.helper": "Los archivos propios del ayudante",
  "disk.item.image": "Imagen del motor {name}",

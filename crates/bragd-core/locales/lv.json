@@ -12,6 +12,7 @@
  "config.no_folder": "Nav atrasta config.toml mape",
  "config.not_a_table": "`{key}` jābūt tabulai",
  "disk.item.cache": "Kešatmiņas",
+ "disk.item.games_tables": "Svešu datubāzu partiju tabulas",
  "disk.item.downloads": "{name} lejupielādes",
  "disk.item.helper": "Palīga savi faili",
  "disk.item.image": "Dzinēja attēls {name}",

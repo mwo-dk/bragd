@@ -12,6 +12,7 @@
  "config.no_folder": "No s'ha trobat cap carpeta per a config.toml",
  "config.not_a_table": "`{key}` ha de ser una taula",
  "disk.item.cache": "Memòries cau",
+ "disk.item.games_tables": "Taules de partides de bases de dades externes",
  "disk.item.downloads": "Descàrregues de {name}",
  "disk.item.helper": "Els fitxers propis de l'ajudant",
  "disk.item.image": "Imatge del motor {name}",

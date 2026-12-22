@@ -12,6 +12,7 @@
  "config.no_folder": "Ingen mappe til config.toml blev fundet",
  "config.not_a_table": "`{key}` skal være en tabel",
  "disk.item.cache": "Cacher",
+ "disk.item.games_tables": "Partitabeller for fremmede databaser",
  "disk.item.downloads": "Downloads af {name}",
  "disk.item.helper": "Hjælperens egne filer",
  "disk.item.image": "Motorimage {name}",

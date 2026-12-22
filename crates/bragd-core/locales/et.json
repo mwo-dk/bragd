@@ -12,6 +12,7 @@
  "config.no_folder": "config.toml kausta ei leitud",
  "config.not_a_table": "`{key}` peab olema tabel",
  "disk.item.cache": "Vahemälu",
+ "disk.item.games_tables": "Võõrandmebaaside partiide tabelid",
  "disk.item.downloads": "{name} allalaadimised",
  "disk.item.helper": "Abilise enda failid",
  "disk.item.image": "Engine'i pilt {name}",
