@@ -2,7 +2,7 @@
 
 # Rating lists
 
-Bragd can download rating lists so you can find players by name or ID at check-in. Downloads are opt-in and Bragd shows the size before it fetches anything. Once you agree in the wizard, the Helper fetches the lists you chose every month (see [Clubs](../clubs/clubs.md)). This page records, for FIDE and for each national federation, where the list is, what format it has, what it contains, what terms apply and how often it changes. Every URL was fetched on 2026-11-01.
+Bragd can download rating lists so you can find players by name or ID at check-in. Downloads are opt-in and Bragd shows the size before it fetches anything. Once you agree in the wizard, the Helper fetches the lists you chose every month (see [Clubs](../clubs/clubs.md)). This page records, for FIDE and for each national federation, where the list is, what format it has, what it contains, what terms apply and how often it changes. Every URL was fetched on 2026-11-01; the Dutch, Japanese and Greek ones, and the reasons under [Lists Bragd does not fetch](#lists-bragd-does-not-fetch), on 2026-12-22.
 
 ## Contents
 
@@ -15,6 +15,9 @@ Bragd can download rating lists so you can find players by name or ID at check-i
 - [Sweden (SSF)](#sweden-ssf)
 - [Czechia (ŠSČR)](#czechia-šsčr)
 - [Colombia (FCA)](#colombia-fca)
+- [Netherlands (KNSB)](#netherlands-knsb)
+- [Japan (JCA)](#japan-jca)
+- [Greece (ΕΣΟ)](#greece-εσο)
 - [Lists Bragd does not fetch](#lists-bragd-does-not-fetch)
 - [Other federations](#other-federations)
 - [Questions](#questions)
@@ -34,6 +37,9 @@ Each is a Source of its own on the Sources page (chess's Databases item), off un
 | SSF | the API's list for today's date | 1 MB | SSF ID, name, club, title, standard, rapid and blitz ratings, birth year, FIDE ID |
 | ŠSČR | `lok_sm_cz.xls` | 4.8 MB | ŠSČR ID, name, federation, club, title, national standard rating, birth year, FIDE ID |
 | FCA | the CSV its Elo page links to | 2.1 MB | FCA ID, name, league, title, national rating, FIDE rapid and blitz ratings, birth year, FIDE ID |
+| KNSB | `KLASSIEK.zip` | 0.3 MB | KNSB number, name, title, federation, KNSB standard rating, birth year |
+| JCA | the XLSX its newest rating post links to | 0.1 MB | JCA ID, name, JCA standard and rapid ratings |
+| ΕΣΟ | the zip its newest Elo post links to | 3.9 MB | ΕΣΟ ID, name, federation, club, national rating, birth year, FIDE ID |
 
 The others are not fetched, each for the reason in [Lists Bragd does not fetch](#lists-bragd-does-not-fetch).
 
@@ -215,19 +221,56 @@ The header is `ID_no`, `Name`, `ClubName`, `BirthDay` (`00.00.YYYY`), `Sex`, `Rt
 
 The header is `ID`, `FIDE`, `NOMBRE` (`Surname Surname, Given`), `LIGA` (the regional league), `NACIONAL`, `TITULO`, `STD`, `RAP`, `BLTZ`, `AI`, `Birthday` (`dd/mm/yyyy`), `Sex`. `NACIONAL` is the national rating; `STD`, `RAP` and `BLTZ` are FIDE's. Players with no FIDE ID have their own ID and an empty `FIDE`.
 
+## Netherlands (KNSB)
+
+| Item | Value |
+|---|---|
+| URL | [`https://www.schaakbond.nl/files/KLASSIEK.zip`](https://www.schaakbond.nl/files/KLASSIEK.zip), from the [download page](https://schaakbond.nl/rating/downloadlijsten/). `RAPID.zip` and `SNEL.zip` sit beside it |
+| Verified | 2026-12-22, 200 |
+| Size | 289 KB zipped, 812 KB unzipped, 19,394 players, 11,185 of them rated |
+| Encoding | One CSV in the zip, named for the month (`2026-12 klassiek.csv`). Windows-1252, CR LF, `;`-separated, each line ending in a `;` |
+| Updated | Monthly (last changed 1 Dec 2026) |
+| Licence | None stated. The download page says: "De actuele ratinglijsten zijn altijd beschikbaar via dezelfde downloadlinks. Softwareprogramma's kunnen hierdoor automatisch de nieuwste lijsten ophalen." (The current lists are always at the same links, so software can fetch the newest lists automatically.) |
+
+The header is `Relatienummer` (KNSB number), `Naam` (`Surname, Given`, a prefix such as `'t` kept in front), `Titel` (FIDE title), `FED`, `Rating` (empty for none), `Nv` (games, capped at 100), `Geboren` (birth year), `S` (`w` for women). There is no FIDE ID. Bragd fetches the classical list; the rapid and blitz lists are not fetched yet.
+
+## Japan (JCA)
+
+| Item | Value |
+|---|---|
+| URL | The [rating category's feed](https://japanchess.org/category/rating/feed/) lists the month's posts newest first, and the newest links the month's XLSX, such as `https://japanchess.org/wp-content/uploads/2026/11/2026-12-01.xlsx`. The name changes each month, so Bragd reads the feed and takes its first `.xlsx` link under `/wp-content/uploads/` |
+| Verified | 2026-12-22, 200 (feed and file) |
+| Size | 98 KB, 1,290 players, 696 with a standard rating |
+| Encoding | XLSX. The first sheet explains the columns; the second, named for the date, is the list, under a row holding its date |
+| Updated | Monthly |
+| Licence | None stated. The site has only a privacy policy, and its `robots.txt` shuts out only its admin pages |
+
+The header is `ID` (JCA ID, such as `N07920247`), `Name` (romaji, `Surname Given`), `Kanji`, `ST-K`, `ST`, `ST-G`, `RP-K`, `RP`, `RP-G`. `ST` is the standard rating and `RP` the rapid one, `0` for none; `-K` is the K-factor and `-G` the games this month. There is no FIDE ID or birth year.
+
+## Greece (ΕΣΟ)
+
+| Item | Value |
+|---|---|
+| URL | The [Elo category's feed](https://www.chessfed.gr/archives/category/elo/feed) lists the posts newest first, and the newest links the half year's list, such as `https://chessfed.gr/files/elo/ratings2026b.zip`. Bragd reads the feed and takes its first `.zip` link under `/files/elo/` |
+| Verified | 2026-12-22, 200 (feed and file) |
+| Size | 3.9 MB zipped, 15 MB unzipped, 64,553 players, 47,235 rated, 22,475 with a FIDE ID |
+| Encoding | An old binary Excel file (BIFF, UTF-16) in the zip, made for Swiss Manager. The same file is also offered unzipped (`ratings2026b.xls`) |
+| Updated | Twice a year (`2026a`, `2026b`) |
+| Licence | None stated. The footer says "© 2026 ΕΛΛΗΝΙΚΗ ΣΚΑΚΙΣΤΙΚΗ ΟΜΟΣΠΟΝΔΙΑ"; there is a privacy policy only. `robots.txt` shuts out only the admin pages |
+
+The header is `ID_No`, `Fide_No`, `Name` (Greek, `SURNAME, GIVEN`), `Fathername`, `Sex`, `Fed`, `Title_gr` (Greek categories), `Clubnumber`, `ClubName`, `Birthday` (`YYYY/MM/DD`), `Rtg_Nat`, `Games`, `Games_Rated`, `Rtg_Nat_Previous`, `Rtg_Change`, `Lastname_En`, `Fistname_En`, `Cz_Flag`. The Czech reader reads it: the same columns, their names in other case. Bragd keeps neither the father's name nor the sex.
+
 ## Lists Bragd does not fetch
 
-Checked again on 2026-11-19. Colombia's list is now fetched.
+Checked again on 2026-12-22. The Netherlands, Japan and Greece are now fetched. Nothing was asked of any federation; what each would need is below.
 
-- **Germany (DSB):** the README in the zip says publishing the data needs prior agreement with the DWZ referee. Bragd waits for the DSB's agreement.
-- **Australia (ACF):** the terms forbid importing the files into any other database or program.
-- **Catalonia (FCE):** the legal notice allows private download but forbids transforming the content, which an import does.
-- **Austria (ÖSB):** the [ÖSB page on chess-results.com](https://chess-results.com/OesbEloSuche.aspx) links to the current zip (`Eloliste_20261001.zip`, an old binary Excel file inside), so the address could be found each month. But the site's [Impressum](https://chess-results.com/Impressum.aspx?lan=1) says: "Eine Vervielfältigung oder Verwendung in anderen elektronischen oder gedruckten Publikationen ist ohne meine ausdrückliche Zustimmung nicht gestattet." (Copying or use in other electronic or printed publications needs express consent.) Bragd waits for that consent.
-- **Japan (JCA):** the list is an XLSX and a PDF linked from a post for each month, and the page listing those posts has the year in its address (`rating-lists-2026-2`). There is no address that stays the same.
-- **Armenia:** the download is a form post, with no address to fetch.
-- **Netherlands (KNSB):** the viewer `ratingviewer.nl` draws from JSON files (`rating-lists/index.json`, then paged player lists), but they are not documented and no terms are stated. Bragd waits for the KNSB's agreement.
-- **Switzerland, Belgium, Norway, Poland, Estonia, Israel, Greece, Georgia, Latvia:** a search page or a JavaScript app only, with no file or documented API.
-- **Lithuania, Chile, Peru, Mexico, South Korea, Iran:** no list found, or the federation's site was not found.
+- **Germany (DSB):** the README in the zip says publishing the data needs prior agreement with the DWZ referee. Bragd waits for the DSB's agreement: the owner would ask the DSB's DWZ referee whether a desktop app may download the export and keep it on the user's machine for check-in, never republished.
+- **Australia (ACF):** the terms forbid importing the files into any other database or program. The owner would ask the ACF's ratings officer for an exception for a local import of the master file.
+- **Catalonia (FCE):** the legal notice allows private download but forbids transforming the content, which an import does. The owner would ask the FCE whether a free desktop app may load `EloActualStd.xls` on the user's machine.
+- **Austria (ÖSB):** the [ÖSB page on chess-results.com](https://chess-results.com/OesbEloSuche.aspx) links to the current zip (`Eloliste_20261001.zip`, an old binary Excel file inside), so the address could be found each month. But the site's [Impressum](https://chess-results.com/Impressum.aspx?lan=1) says: "Eine Vervielfältigung oder Verwendung in anderen elektronischen oder gedruckten Publikationen ist ohne meine ausdrückliche Zustimmung nicht gestattet." (Copying or use in other electronic or printed publications needs express consent.) The ÖSB's own [Impressum](https://www.chess.at/schachbund/impressum.html) says the same of its content: "ohne ausdrückliche Zustimmung des Autors (OESB) nicht gestattet". On 2026-12-22 the page still offered the 1 October file. The owner would ask both the ÖSB and the operator of chess-results.com for express consent to fetch the zip each period and use it locally.
+- **Armenia:** the download is a form post (`operation=international_xls_export`), with no address to fetch; the same address as a GET gives the page, not the file. No terms were found. The owner would ask the Chess Federation of Armenia for a plain address for the export.
+- **Switzerland, Belgium, Norway, Poland, Estonia, Israel, Georgia, Latvia:** a search page or a JavaScript app only, with no file or documented API. Norway's ratings are behind a member login.
+- **Lithuania, Chile, Peru, Mexico, South Korea, Iran:** no list found, or the federation's site was not found. `kcf.or.kr` and `fcf.ir`, named here before, are not chess sites.
 
 ## Other federations
 
@@ -251,20 +294,20 @@ Checked again on 2026-11-19. Colombia's list is now fetched.
 | Israel | Israel Chess Federation | [RatingUpdateInfo](https://www.chess.org.il/Players/RatingUpdateInfo.aspx) | Paginated web table only (number, name, rating, change, games) | Site terms page exists; content not read | Update dated 01/10/2026 | 200 |
 | France | FFE | FIDE list only | The home page links only to Elo Rapide and to chess-results pages. No download found | | | home page 200 |
 | Belgium | FRBE / KBSB | no public list found | The site is a JavaScript app; no file link found | | | home page 200 |
-| Netherlands | KNSB | no public list found | The KNSB rules say the rating commissioner compiles a full list "at least four times a year". The viewer site `ratingviewer.nl` is a JavaScript app; no file or API found | | | 200 (viewer home page) |
+| Netherlands | KNSB | Fetched: see [Netherlands (KNSB)](#netherlands-knsb). `RAPID.zip` and `SNEL.zip` on the [download page](https://schaakbond.nl/rating/downloadlijsten/) too | CSV in a zip | None stated; the page invites software to fetch the lists | Monthly | 200 |
 | Sweden | SSF | Fetched: see [Sweden (SSF)](#sweden-ssf). Public API, [documented](https://member.schack.se/swagger-ui/index.html): `https://member.schack.se/public/api/v1/ratinglist/federation/date/{YYYY-MM-DD}/ratingtype/{1,6,7}/category/0` | JSON, UTF-8: SSF ID, names, birth year, FIDE ID, club, standard, rapid and blitz ratings | The [terms](https://halvarsson.no-ip.com/wordpressssf/publikt-api/anvandarvillkor/) allow use in other products, commercial use included, if the source is named. The date is part of the address; `2026-11-01` answered with 3,319 players, a date with no list answers `[]` | Monthly | 200 |
 | Norway | NSF | no public list found | No rating page found on the home page | | | home page 200 |
 | Poland | PZSzach | no public list found | The member and club registers are web pages; no ranking file | | | home page 200 |
 | Estonia | Eesti Maleliit | no public list found | The site is a JavaScript app; no file link found | | | home page 200 |
-| Greece | Hellenic Chess Federation | no public list found | [chessfed.gr/elo](https://www.chessfed.gr/elo) is a search page; the earlier 406 came from the checker's user agent | | | 200 |
+| Greece | Hellenic Chess Federation (ΕΣΟ) | Fetched: see [Greece (ΕΣΟ)](#greece-εσο). [chessfed.gr/elo](https://www.chessfed.gr/elo) is a search page as well | Excel in a zip | None stated | Twice a year | 200 |
 | Ukraine | UCF | no public list found | `ucf.org.ua` now redirects to an unrelated site; do not use | | | 200 but wrong site |
 | Italy | FSI | no public list found | Not checked beyond the home page | | | home page 200 |
 | Singapore | Singapore Chess Federation | FIDE list only | Not checked beyond the home page | | | home page 200 |
 | Taiwan | Chinese Taipei Chess Association | FIDE list only | Not checked beyond the home page | | | home page 200 |
-| Iran | Iran Chess Federation | no public list found | [fcf.ir](https://fcf.ir/fa) has no rating page; `chess.org.ir` does not resolve | | | 200 |
+| Iran | Iran Chess Federation | no public list found | No federation site found. `fcf.ir`, named here before, is the Farabi Cinema Foundation; `chess.org.ir` does not resolve | | | wrong site |
 | Argentina | FADA | FIDE list only | The address `fada.org.ar` I tried belongs to another sport; not confirmed | | | 200, wrong site |
-| Japan | JCA | Monthly XLSX and PDF, e.g. [2026-11-01.xlsx](https://japanchess.org/wp-content/uploads/2026/10/2026-11-01.xlsx) (93 KB, 1,284 players), linked from a post per month | XLSX (ID, name, kanji, standard and rapid ratings) and PDF; the address carries the month | None stated | Monthly | 200 |
-| South Korea | Korea Chess Federation | no public list found | [kcf.or.kr](https://kcf.or.kr/) has no rating page | | | 200 |
+| Japan | JCA | Fetched: see [Japan (JCA)](#japan-jca). A PDF of each month's list sits beside the XLSX | XLSX | None stated | Monthly | 200 |
+| South Korea | Korea Chess Federation | no public list found | No federation site found. `kcf.or.kr`, named here before, is the Korea Code Fair | | | wrong site |
 | Georgia | Georgian Chess Federation | no public list found | [geochess.ge](https://geochess.ge/) has rating pages but no download | | | 200 |
 | Lithuania | LŠF | FIDE list only | `lsf.lt` belongs to another sport; `sachmatai.lt` is "under reconstruction" | | | wrong site |
 | Latvia | LŠF | no public list found | [sahafederacija.lv](https://www.sahafederacija.lv/) is a JavaScript app | | | 200 |
@@ -273,7 +316,7 @@ Checked again on 2026-11-19. Colombia's list is now fetched.
 | Chile, Peru | national federations | FIDE list only | Not reachable: `ajedrezchile.cl` now leads to an unrelated site; the Peruvian addresses tried do not resolve | | | not reachable |
 | Bolivia, Costa Rica, Cuba, Dominican Republic, Ecuador, Guatemala, Honduras, Nicaragua, Panama, Puerto Rico, El Salvador, Uruguay, Venezuela | national federations | FIDE list only | Not searched; no national list known | | | not checked |
 
-Data from the German, English, Canadian, Finnish, New Zealand, Australian, Danish and Colombian rows has names and birth years or member numbers of private people. Bragd keeps any list it downloads on the machine and does not upload it.
+Data from the German, English, Canadian, Finnish, New Zealand, Australian, Danish, Colombian, Dutch, Japanese and Greek rows has names and birth years or member numbers of private people. Bragd keeps any list it downloads on the machine and does not upload it.
 
 ## Questions
 
@@ -287,7 +330,7 @@ No. It stays in `rating-lists.sqlite` on your machine. Searching it at check-in 
 
 #### How big are the downloads?
 
-The FIDE combined list is 45 MB zipped and 320 MB unzipped, about 1.9 million lines. The standard-only list is 13 MB. The Danish list is 0.5 MB, the Finnish 0.75 MB, the New Zealand 0.9 MB, the Swedish 1 MB, the English 4.5 MB, the Czech 4.8 MB and the Canadian 5.4 MB. The wizard and the Sources page show each list's size before anything is downloaded. A download more than four times that size waits for your yes, as any download over its cap does, and a zipped list may unpack to at most twenty times it, so a host that serves something else cannot fill your disk.
+The FIDE combined list is 45 MB zipped and 320 MB unzipped, about 1.9 million lines. The standard-only list is 13 MB. The Danish list is 0.5 MB, the Finnish 0.75 MB, the New Zealand 0.9 MB, the Swedish 1 MB, the English 4.5 MB, the Czech 4.8 MB and the Canadian 5.4 MB; the Japanese list is 0.1 MB, the Dutch 0.3 MB, the Colombian 2.1 MB and the Greek 3.9 MB zipped. The wizard and the Sources page show each list's size before anything is downloaded. A download more than four times that size waits for your yes, as any download over its cap does, and a zipped list may unpack to at most twenty times it, so a host that serves something else cannot fill your disk.
 
 #### How much disk does a list take, and how fast is a search?
 
@@ -299,7 +342,7 @@ Once a month, once you tick the list in the wizard or turn it on under Sources. 
 
 #### Can I use a list Bragd does not know?
 
-Not yet. Bragd reads only the eight lists above. Members a list does not have can be added to a Club by hand, with their IDs ([Clubs](../clubs/clubs.md)).
+Not yet. Bragd reads only the twelve lists above. Members a list does not have can be added to a Club by hand, with their IDs ([Clubs](../clubs/clubs.md)).
 
 ---
 [← Previous: Privacy](privacy.md) · [Next: Reporting results →](reporting-results.md)
