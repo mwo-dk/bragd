@@ -62,3 +62,27 @@ fn a_picture_start_is_honoured_and_a_bad_one_refused() {
         );
     }
 }
+
+/// The words after a picture change the rules a record is played by: with `ks:w` the king is
+/// taken by two attackers, as Bragd's brandubh never takes him; with `atkf:n` the defenders move
+/// first. A word that is no rule is refused.
+#[test]
+fn a_records_rules_after_its_picture_are_played() {
+    let board = "......./..X..../XK...../......./......./......O/.......";
+    let plain = replay("brandubh", Some(board), &["c6c5"]).unwrap();
+    assert!(plain.outcome.is_none());
+    let weak = replay("brandubh", Some(&format!("{board} ks:w")), &["c6c5"]).unwrap();
+    assert!(weak.outcome.is_some(), "a weak king taken by two");
+    let defenders = format!("{board} atkf:n");
+    assert!(replay("brandubh", Some(&defenders), &["c6c5"]).is_err());
+    let state = replay("brandubh", Some(&defenders), &["g2g3"]).unwrap();
+    assert_eq!(state.to_move.unwrap().name, "Attackers");
+    for bad in ["ks:x", "zz:y", "ks"] {
+        assert!(matches!(replay::<&str>("brandubh", Some(&format!("{board} {bad}")), &[]), Err(GameError::BadPosition { .. })), "{bad}");
+    }
+    // The words read back from a set-up: only where the rules differ.
+    let rules = rules_tafl::Ruleset { king_capture: rules_tafl::KingCapture::LikeASoldier, ..rules_tafl::BRANDUBH };
+    let position = rules_tafl::BRANDUBH.starting_position();
+    assert_eq!(bragd_games::tafl_setup(&position, &rules), format!("{} ks:w", start_position("brandubh").unwrap()));
+    assert_eq!(bragd_games::tafl_setup(&position, &rules_tafl::BRANDUBH), start_position("brandubh").unwrap());
+}

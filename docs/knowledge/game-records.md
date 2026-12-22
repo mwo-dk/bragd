@@ -9,7 +9,7 @@ Senet, Ur, backgammon and tafl Games come in files of their own, not PGN. Each o
 | Senet | `.senet` | Bragd's own | Kendall's |
 | Ur | `.ur` | Bragd's own | Finkel's, Masters', Blitz and Aseb, from the `Variant` tag (Finkel's without one) |
 | Backgammon | `.mat`, `.sgf` | GNU Backgammon's match text and its SGF (`GM[6]`); Jellyfish and other programs write `.mat` too | Backgammon with the doubling cube, and beavers and raccoons in money play; nackgammon and hypergammon (1 to 3 checkers a side) from their own arrays |
-| Tafl | `.otg` | OpenTafl's game records | Copenhagen and Fetlar hnefatafl, brandubh and tablut, from the rules tag |
+| Tafl | `.otg` | OpenTafl's game records | Copenhagen and Fetlar hnefatafl, brandubh and tablut, from the rules tag, with the record's own choices of escape, king, throne, shieldwall and exit fort, and of who moves first |
 
 Bragd's own formats are described in the [bragd-gamefiles README](../../crates/bragd-gamefiles/README.md). A Senet or Ur turn is a throw and the move played with it.
 
@@ -70,7 +70,17 @@ A money-play option. A player who is doubled may take and at once double again, 
 
 #### Which tafl records does Bragd not play?
 
-A record whose rules tag asks for something none of the four rulesets has, such as a weak king (`ks:w`), edge escape, or a board other than 7, 9 or 11 squares ([#575](https://github.com/mwo-dk/bragd/issues/575)). Its replay names what it asks for, and an import keeps its players and result without moves. A record that starts from a position with the defenders to move shows that position without its moves.
+Bragd plays a record under the ruleset of its board's size that is nearest to its rules tag, with the tag's own choices in place: the escape (corners or edges), how the king is captured and whether he is armed, what the throne is hostile to and who may pass it, the shieldwall, the exit fort, encirclement, and who moves first. OpenTafl's own brandubh, with its weak king, is one of these. The *Rules* header shows the record's rules tag.
+
+What no ruleset of Bragd's can be made to play stops the record, and its replay names what it asks for. An import keeps its players and result without moves.
+
+| What the rules tag asks for | Issue |
+|---|---|
+| A king strong only on the throne (`ks:c`), a half-armed king (`ka:a`, `ka:h`) | [#638](https://github.com/mwo-dk/bragd/issues/638) |
+| Other corners or centres, fortresses, speed limits, Linnaean capture | [#639](https://github.com/mwo-dk/bragd/issues/639) |
+| Berserk moves, knights, commanders, mercenaries and guards | [#640](https://github.com/mwo-dk/bragd/issues/640) |
+| A board other than 7, 9 or 11 squares | [#641](https://github.com/mwo-dk/bragd/issues/641) |
+| OpenTafl's threefold rule (`tfr`), which is not read: repetition follows Bragd's ruleset | [#642](https://github.com/mwo-dk/bragd/issues/642) |
 
 #### Can I save a Game I played as a `.senet` or `.ur` file?
 

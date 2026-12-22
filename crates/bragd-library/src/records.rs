@@ -171,15 +171,12 @@ fn tafl(text: &str) -> Read {
         // A Variant `bragd_games` does not have: kept with its tags, replayed with no board.
         return Read { game: NewGame::played("tafl", "tafl", None, vec![], &[], tags, g.result()), stop };
     };
-    let start = g.start.filter(|p| *p != rules.starting_position());
-    if let Some(p) = start.filter(|p| p.to_move() == rules_tafl::Side::Defenders) {
-        // `bragd_games` has the attackers move first from any position: the record's position
-        // is shown, and none of its moves.
-        let picture = bragd_games::tafl_picture(&p);
-        return Read { game: NewGame::played("tafl", rules.key, Some(picture.clone()), vec![], &[picture], tags, g.result()), stop: Some(Stop::Unsupported("the defenders moving first".into())) };
-    }
+    // The Variant's own start under its own rules needs no initial position; any other is the
+    // position, then where the record's rules differ from the Variant's.
+    let own = rules_tafl::Ruleset::from_key(rules.key) == Some(rules);
+    let start = g.start.filter(|p| !own || *p != rules.starting_position()).map(|p| bragd_games::tafl_setup(&p, &rules));
     let entries = g.plies.iter().map(|p| p.mv.to_wire()).collect();
-    played(rules.key, start.map(|p| bragd_games::tafl_picture(&p)), entries, tags, g.result(), stop)
+    played(rules.key, start, entries, tags, g.result(), stop)
 }
 
 /// A Game of `variant` from `start` (`None`: its usual one) through `entries`, as far as
@@ -282,9 +279,7 @@ mod tests {
                     }
                 } else {
                     let want = bragd_gamefiles::tafl::parse(&text);
-                    let first = want.start.map_or(rules_tafl::Side::Attackers, |p| p.to_move());
-                    let (plies, stop) = if first == rules_tafl::Side::Attackers { (want.plies.len(), None) } else { (0, Some(Stop::Unsupported("the defenders moving first".into()))) };
-                    assert_eq!((g.family.as_str(), g.variant.as_str(), g.moves.len(), r.stop), ("tafl", want.rules.unwrap().key, plies, stop), "{name}");
+                    assert_eq!((g.family.as_str(), g.variant.as_str(), g.moves.len(), r.stop), ("tafl", want.rules.unwrap().key, want.plies.len(), None), "{name}");
                     assert_eq!(header("White"), want.tag("attackers"));
                 }
             }
@@ -308,9 +303,15 @@ mod tests {
         // In a match, the same beaver is refused on replay.
         let r = read(Format::Backgammon, &mat.replace(" 0 point", " 5 point")).unwrap();
         assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Word("double".into())), 6));
-        // Rules no ruleset plays: the record's tags, and what it asks for.
-        let r = read(Format::Tafl, "[attackers:Anna]\n[rules:dim:7 ks:w start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *").unwrap();
-        assert!(matches!(r.stop, Some(Stop::Unsupported(_))) && r.game.moves.is_empty(), "{:?}", r.stop);
+        // OpenTafl's own brandubh, a weak king and a throne hostile to nobody: under brandubh,
+        // with its rules after its start.
+        let otg = "[attackers:Anna]\n[rules:dim:7 ks:n cenhe: cenh: start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6";
+        let r = read(Format::Tafl, otg).unwrap();
+        assert_eq!((r.stop, r.game.variant.as_str(), r.game.moves.len()), (None, "brandubh", 1));
+        assert_eq!(r.game.start.as_deref(), Some("...X.../...X.../...O.../XXOKOXX/...O.../...X.../...X... ks:w cenhe: cenh:"));
+        // Rules no ruleset can be made to play: the record's tags, and what it asks for.
+        let r = read(Format::Tafl, &otg.replace("ks:n", "ks:c")).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Unsupported("ks:c".into())), 0));
     }
 
     fn format_family(f: Format) -> &'static str {

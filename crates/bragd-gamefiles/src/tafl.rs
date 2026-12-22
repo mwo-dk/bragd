@@ -1,7 +1,9 @@
 //! Tafl games in OpenTafl's game records (`.otg`): tag pairs, the rules tag (OpenTafl Notation's
 //! rules string: board size, which rules apply, the starting position), then the turns. Each move
-//! is played by `rules_tafl`, under the one of its rulesets the rules tag describes; a rules tag
-//! none of them plays is reported, not guessed. The format is in this crate's README.
+//! is played by `rules_tafl`, under the ruleset the rules tag describes: one of its own, or the one
+//! of the board's size with the tag's escape, king, shieldwall, exit fort and encirclement in
+//! place of its own. A rules tag that asks for more is reported, not guessed. The format is in
+//! this crate's README.
 //!
 //! ```text
 //! [attackers:Anna]
@@ -21,7 +23,9 @@ pub struct Game {
     /// The game's tags in the file's order, the rules tag too: `[attackers:Anna]` is
     /// `("attackers", "Anna")`.
     pub tags: Vec<(String, String)>,
-    /// The ruleset the rules tag describes; `None` when it describes none (`error` says what).
+    /// The ruleset the rules tag describes; `None` when it describes none (`error` says what). Its
+    /// `key` is that of `rules_tafl`'s ruleset of the board's size, from which it may differ in
+    /// the choices the tag makes.
     pub rules: Option<Ruleset>,
     /// The rules tag's starting position, or the `position` tag's, with the side that moves first.
     pub start: Option<Position>,
@@ -84,9 +88,8 @@ pub struct Ply {
 pub enum Error {
     /// No rules tag, or one that is not an OpenTafl rules string.
     NoRules,
-    /// The rules tag asks for what none of `rules_tafl`'s rulesets plays: the entry named (`ks:c`,
-    /// `ber:c`, a piece other than a soldier or the king), or the whole set when no ruleset has
-    /// that combination.
+    /// The rules tag asks for what `rules_tafl` cannot play: the entry named (`ks:c`, `ber:c`, a
+    /// piece other than a soldier or the king, a board other than 7, 9 or 11 squares).
     Unsupported(String),
     /// The word is not what the record has there.
     Unreadable { ply: u32, word: String },
@@ -238,6 +241,8 @@ fn rules(text: &str) -> Result<(Ruleset, Position), Error> {
     let unsupported = |e: &str| Error::Unsupported(e.to_string());
     let mut dim = None;
     let (mut esc, mut ks, mut ka, mut sw, mut efe, mut surf, mut atkf) = ("c", "s", "y", "n", "n", "y", "y");
+    // Which pieces the throne is hostile to empty, and always; which may pass it.
+    let (mut cenhe, mut cenh, mut cenp) = ("tcnkmTCNKM", "tcnkm", "tcnkmTCNKM");
     let mut start = None;
     for entry in text.split_whitespace() {
         let (k, v) = entry.split_once(':').ok_or(Error::NoRules)?;
@@ -263,8 +268,10 @@ fn rules(text: &str) -> Result<(Ruleset, Position), Error> {
             "spd" if v == "-1" => {}
             "afor" | "dfor" if v.is_empty() => {}
             "aforh" | "dforh" | "aforp" | "dforp" | "afors" | "dfors" | "aforre" | "dforre" => {}
-            "corh" | "cenhe" | "cenp" | "corre" | "cenre" => default_list("tcnkmTCNKM")?,
-            "cenh" => default_list("tcnkm")?,
+            "cenhe" => cenhe = v,
+            "cenh" => cenh = v,
+            "cenp" => cenp = v,
+            "corh" | "corre" | "cenre" => default_list("tcnkmTCNKM")?,
             "corp" | "cors" | "cens" => default_list("K")?,
             "cor" | "cen" => special(k, v, dim).ok_or_else(|| unsupported(entry))?,
             _ => return Err(unsupported(entry)),
@@ -299,10 +306,55 @@ fn rules(text: &str) -> Result<(Ruleset, Position), Error> {
         yes(efe).ok_or_else(|| unsupported(&format!("efe:{efe}")))?,
         yes(surf).ok_or_else(|| unsupported(&format!("surf:{surf}")))?,
     );
-    let rules = rules_tafl::ruleset::ALL
-        .into_iter()
-        .find(|r| (r.size, r.escape, r.king_capture, r.armed_king, r.shieldwall, r.exit_fort, r.encirclement) == wanted)
-        .ok_or_else(|| unsupported(text.split(" start").next().unwrap_or(text).trim()))?;
+    // A list's soldiers: of the attackers (`t`), of the defenders (`T`).
+    let soldiers = |v: &str| [v.contains('t'), v.contains('T')];
+    let throne = (
+        match soldiers(cenp) {
+            [a, d] if a == d => a,
+            _ => return Err(unsupported(&format!("cenp:{cenp}"))),
+        },
+        // The king counts with his own side's soldiers.
+        match soldiers(cenhe) {
+            [a, d] if d == cenhe.contains('K') => [a, d],
+            _ => return Err(unsupported(&format!("cenhe:{cenhe}"))),
+        },
+        match soldiers(cenh) {
+            [a, false] if !cenh.contains('K') => a,
+            _ => return Err(unsupported(&format!("cenh:{cenh}"))),
+        },
+    );
+    let all = rules_tafl::ruleset::ALL;
+    let key = |r: &Ruleset| {
+        let throne = (r.soldiers_pass_the_empty_throne, r.empty_throne_is_hostile_to, r.occupied_throne_is_hostile_to_attackers);
+        (r.size, r.escape, r.king_capture, r.armed_king, r.shieldwall, r.exit_fort, r.encirclement, throne)
+    };
+    let (dim, escape, king_capture, armed_king, shieldwall, exit_fort, encirclement) = wanted;
+    let wanted = (dim, escape, king_capture, armed_king, shieldwall, exit_fort, encirclement, throne);
+    // One of the rulesets, else the nearest of the board's size with the tag's choices in place of
+    // its own.
+    let rules = match all.into_iter().find(|r| key(r) == wanted) {
+        Some(rules) => rules,
+        None => {
+            let differences = |r: &Ruleset| {
+                let (k, w) = (key(r), wanted);
+                [k.1 != w.1, k.2 != w.2, k.3 != w.3, k.4 != w.4, k.5 != w.5, k.6 != w.6, k.7 != w.7].into_iter().filter(|d| *d).count()
+            };
+            let base = all.into_iter().filter(|r| r.size == dim).min_by_key(differences).ok_or_else(|| unsupported(&format!("dim:{dim}")))?;
+            let (soldiers_pass_the_empty_throne, empty_throne_is_hostile_to, occupied_throne_is_hostile_to_attackers) = throne;
+            Ruleset {
+                escape,
+                king_capture,
+                armed_king,
+                shieldwall,
+                exit_fort,
+                encirclement,
+                soldiers_pass_the_empty_throne,
+                empty_throne_is_hostile_to,
+                occupied_throne_is_hostile_to_attackers,
+                ..base
+            }
+        }
+    };
     let (picture, inverted) = start.ok_or(Error::NoRules)?;
     let p = if inverted { position(&reverse(picture), dim, side) } else { position(picture, dim, side) };
     Ok((rules, p.ok_or_else(|| unsupported(&format!("start:{picture}")))?))
@@ -429,9 +481,15 @@ mod tests {
 
         let unsupported = |rules: &str| record(rules, "").error;
         let says = |s: &str| Some(Error::Unsupported(s.into()));
-        // OpenTafl's own brandubh: a weak king and a throne hostile to nobody.
-        assert_eq!(unsupported("dim:7 ks:n cenhe: cenh: start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("cenhe:"));
-        assert_eq!(unsupported("dim:7 ks:n start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("dim:7 ks:n"));
+        // OpenTafl's own brandubh: Bragd's, with a weak king and a throne hostile to nobody.
+        let open = record("dim:7 ks:n cenhe: cenh: start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/", "").rules.unwrap();
+        assert_eq!(open, Ruleset { king_capture: KingCapture::LikeASoldier, empty_throne_is_hostile_to: [false, false], occupied_throne_is_hostile_to_attackers: false, ..BRANDUBH });
+        let edges = record("dim:11 esc:e ka:n atkf:n {OPENING}".replace("{OPENING}", OPENING).as_str(), "");
+        assert_eq!((edges.rules.map(|r| (r.key, r.escape, r.armed_king)), edges.start.map(|p| p.to_move())), (Some((FETLAR.key, Escape::Edges, false)), Some(Side::Defenders)));
+        assert_eq!(unsupported("dim:7 cenh:tT start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("cenh:tT"));
+        assert_eq!(unsupported("dim:7 cenhe:tT start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("cenhe:tT"));
+        assert_eq!(unsupported("dim:7 cenp:t start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("cenp:t"));
+        assert_eq!(unsupported("dim:7 ks:c start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("ks:c"));
         assert_eq!(unsupported("dim:13 start:/13/"), says("dim:13"));
         assert_eq!(unsupported("dim:11 ber:c start:/3ttttt3/5c5/11/t4T4t/t3NTT3t/tc1TTKTT1ct/t3TTT3t/t4T4t/11/5c5/3ttttt3/"), says("ber:c"));
         assert_eq!(unsupported("dim:7 start:/3t3/3c3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("start:/3t3/3c3/3T3/ttTKTtt/3T3/3t3/3t3/"));
