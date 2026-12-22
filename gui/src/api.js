@@ -53,6 +53,8 @@ export const learnTry = (/** @type {string} */ key, /** @type {{from: string|nul
 export const learnOffer = (/** @type {string} */ family) => invoke("learn_offer", { family });
 /** @returns {Promise<any[]>} */
 export const featureList = (/** @type {string} */ query) => invoke("feature_list", { query });
+export const walkList = () => invoke("walk_list");
+export const walkReach = (/** @type {string} */ id, /** @type {number} */ n) => invoke("walk_reach", { id, n });
 /** Back (bragd_core::history): report a move from one place to another; true when Back has somewhere to go. */
 export const navGo = (/** @type {any} */ from, /** @type {any} */ to) => invoke("nav_go", { from, to });
 /** Back: [place, more] or null. */

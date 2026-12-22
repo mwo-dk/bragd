@@ -234,7 +234,7 @@
           </tbody>
         </table>
       </Scroll>
-      <button class="primary" disabled={!director} onclick={() => edit(null)}>{t("clubs.add")}</button>
+      <button class="primary" data-walk="clubs-add-member" disabled={!director} onclick={() => edit(null)}>{t("clubs.add")}</button>
     </div>
 
     {#if rate}
@@ -377,7 +377,7 @@
         </label>
       </div>
       <p class="dim">{t("clubs.new_hint")}</p>
-      <button class="primary">{t("clubs.create")}</button>
+      <button class="primary" data-walk="clubs-create">{t("clubs.create")}</button>
     </form>
 
     {#if chess}

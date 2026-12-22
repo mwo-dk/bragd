@@ -87,7 +87,7 @@
   {#if family.id === "ur"}
     <UrTables />
   {:else if page}
-    <h2>{t("engines.by_variant")}</h2>
+    <h2 data-walk="engines-by-variant">{t("engines.by_variant")}</h2>
     <table>
       <tbody>
         {#each page.variants as v (v.key)}
@@ -115,7 +115,7 @@
       </tbody>
     </table>
 
-    <h2>{t("engines.known")}</h2>
+    <h2 data-walk="engines-known">{t("engines.known")}</h2>
     <div class="list">
       {#each page.engines as e (e.key)}
         <article class="panel engine" class:ready={ready(e)}>
@@ -216,7 +216,7 @@
 
     <h2>{t("engines.add")}</h2>
     <div class="add">
-      <button class="primary" disabled={busy} onclick={() => act(api.engineAdd(family.id))}>{t("files.pick_engine")}</button>
+      <button class="primary" data-walk="engines-pick" disabled={busy} onclick={() => act(api.engineAdd(family.id))}>{t("files.pick_engine")}</button>
     </div>
     <p class="dim">{t("engines.add_hint")}</p>
   {/if}

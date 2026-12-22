@@ -66,4 +66,4 @@ Tablebases are for chess. With chess turned off in *Settings → Game families*,
 Neither. A notice says once that something is off or new. A hint explains something where it applies, a few times. A Tip suggests a feature you have not used ([Help (F1) and notices](help.md)).
 
 ---
-[← Previous: What's new](whats-new.md) · [Next: Play →](../play/README.md)
+[← Previous: What's new](whats-new.md) · [Next: Learn the app →](learn-the-app.md)

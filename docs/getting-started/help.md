@@ -14,6 +14,7 @@ Notices and hints show in a small area in the bottom corner of the window, one a
 - **F1** anywhere in the window, or *Help* in the sidebar.
 - Type in the filter to narrow the list. Every word must appear in a feature's title, line, questions or answers.
 - *Show me* opens the feature's page on GitHub in your browser. Nothing is fetched until you press it.
+- *Learn the app*, at the top, starts a walkthrough; a feature that has one also has **Walk me through it** ([Learn the app](learn-the-app.md)).
 - A notice's **×** closes it, and a closed notice stays closed. A notice that names a Settings area has a link that opens it.
 
 The F1 entries and the pages *Show me* opens:
@@ -25,6 +26,7 @@ The F1 entries and the pages *Show me* opens:
 | `back` | Back | [Going back](navigation.md) |
 | `keys` | Keyboard | [Keyboard](keyboard.md) |
 | `tips` | Tips | [Tips](tips.md) |
+| `walkthroughs` | Learn the app | [Learn the app](learn-the-app.md) |
 | `play` | Play | [Playing against yourself](../play/against-yourself.md) |
 | `ur` | Ur rule sets and pyramid dice | [Ur](../play/ur.md) |
 | `ur_solved` | Ur solved | [Ur](../play/ur.md) |

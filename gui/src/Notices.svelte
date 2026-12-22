@@ -5,6 +5,7 @@
   import * as api from "./api.js";
   import { t } from "./i18n.svelte.js";
   import { guide } from "./guide.svelte.js";
+  import { openPlace } from "./open.js";
 
   /** @type {{ snap: any, go: (page: any) => void, save: (name: string, value: any) => Promise<any> }} */
   let { snap, go, save } = $props();
@@ -27,17 +28,10 @@
   function settings(/** @type {any} */ n) {
     go({ kind: "settings", area: n.settings });
   }
-  /** *Show me*: the Settings area, a page of its own (`page:clubs`), Play online on a server (`online:ogs:go`), or the sidebar item of the first Family shown that has it. */
+  /** *Show me*: the feature's place. */
   function showMe(/** @type {any} */ tip) {
     guide.tip = null;
-    const [kind, what, family] = tip.open.split(":");
-    if (kind === "online") return go({ kind: "online", server: what, family });
-    if (kind === "settings") return go({ kind: "settings", area: what });
-    if (kind === "page") return go({ kind: what });
-    const sb = snap.sidebar;
-    const families = sb.kind === "families" ? sb.families : sb.kind === "one" ? [sb.family] : [];
-    const f = families.find((/** @type {any} */ f) => f.items.includes(what));
-    go(f ? { kind: "item", family: f.id, item: what } : { kind: "settings" });
+    openPlace(snap, tip.open, go);
   }
   function never(/** @type {any} */ tip) {
     guide.tip = null;
@@ -49,7 +43,7 @@
   }
 </script>
 
-{#if (shown || guide.tip) && !guide.wizard && !guide.cards.length}
+{#if (shown || guide.tip) && !guide.wizard && !guide.cards.length && !guide.walk}
   <aside class="notices" aria-live="polite">
     {#if !shown && guide.tip}
       {@const tip = guide.tip}

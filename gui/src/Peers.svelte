@@ -111,11 +111,11 @@
         <button onclick={hide}>{t("peers.hide_code")}</button>
       {:else}
         <p class="hint">{t("peers.show_hint")}</p>
-        <button onclick={show}>{t("peers.show_code")}</button>
+        <button data-walk="peers-show-code" onclick={show}>{t("peers.show_code")}</button>
       {/if}
 
       <h3>{t("peers.pair_title")}</h3>
-      <button onclick={look} disabled={looking}>{looking ? t("peers.looking") : t("peers.look")}</button>
+      <button data-walk="peers-look" onclick={look} disabled={looking}>{looking ? t("peers.looking") : t("peers.look")}</button>
       {#if lookError}<p class="err" role="alert">{lookError}</p>{/if}
       {#if found && !found.length}<p class="hint">{t("peers.none_found")}</p>{/if}
       {#each found ?? [] as f (f.key)}
@@ -134,13 +134,13 @@
         <label for="peer-code">{t("peers.code")}</label>
         <div class="line">
           <input id="peer-code" type="text" inputmode="numeric" maxlength="7" bind:value={code} autocomplete="off" />
-          <button onclick={pair} disabled={busy || !addr.trim() || code.replace(/\s/g, "").length !== 6}>{t("peers.pair")}</button>
+          <button data-walk="peers-pair" onclick={pair} disabled={busy || !addr.trim() || code.replace(/\s/g, "").length !== 6}>{t("peers.pair")}</button>
         </div>
       </div>
       {#if done}<p class="ok" role="status">{done}</p>{/if}
     {/if}
 
-    <h3>{t("peers.paired")}</h3>
+    <h3 data-walk="peers-paired">{t("peers.paired")}</h3>
     {#if !v.peers.length}<p class="hint">{t("peers.none")}</p>{/if}
     {#each v.peers as p (p.key)}
       <div class="peer">

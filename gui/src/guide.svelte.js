@@ -1,6 +1,7 @@
 // What the wizard, the tour cards and the notice area share: whether the wizard or
 // cards are open, and the notices to show.
 import * as api from "./api.js";
+import { openPlace } from "./open.js";
 
 export const guide = $state({
   wizard: false,
@@ -12,6 +13,8 @@ export const guide = $state({
   notices: [],
   /** The Tip on screen (bragd_core::tips::Tip), or null. @type {any} */
   tip: null,
+  /** The walkthrough under way (bragd_core::walk::View) and its step, from 0; notices wait. @type {{ w: any, at: number } | null} */
+  walk: null,
   /** A Game is under way on screen: no Tip shows. */
   live: false,
 });
@@ -31,4 +34,17 @@ export function actionRan(action, byKey) {
     (/** @type {any} */ n) => n && !guide.notices.some((x) => x.id === n.id) && (guide.notices = [...guide.notices, n]),
     () => {},
   );
+}
+
+/**
+ * Starts the walkthrough `w` (bragd_core::walk::View) where it was left, or over once it was
+ * done, at its feature's place.
+ * @param {any} w @param {any} snap @param {(page: any) => void} go
+ */
+export function startWalk(w, snap, go) {
+  const at = w.reached < w.steps.length ? w.reached : 0;
+  if (at === 0) api.walkReach(w.id, 0);
+  guide.tip = null;
+  guide.walk = { w, at };
+  openPlace(snap, w.open, go);
 }

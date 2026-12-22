@@ -515,6 +515,8 @@ fn main() {
             peers::peers_look,
             peers::peers_sync,
             help::feature_list,
+            help::walk_list,
+            help::walk_reach,
             help::nav_go,
             help::nav_back,
             help::key_used,

@@ -113,9 +113,9 @@
 
 <div class="foreign">
   <div class="bar">
-    <button class="primary" onclick={pick}>{t("db.open")}</button>
+    <button class="primary" data-walk="db-open" onclick={pick}>{t("db.open")}</button>
     {#if file}
-      <button onclick={async () => (job = await k.dbImport().catch((e) => (fail(e), null)))}>{t("db.import")}</button>
+      <button data-walk="db-import" onclick={async () => (job = await k.dbImport().catch((e) => (fail(e), null)))}>{t("db.import")}</button>
       <button onclick={saveAs}>{t("db.save_as")}</button>
       <button onclick={() => k.dbClose().then(() => ((file = null), (game = null)))}>{t("common.close")}</button>
     {/if}

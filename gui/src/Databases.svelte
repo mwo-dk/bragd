@@ -24,7 +24,7 @@
   <h1>{family.name}: {t("sidebar.databases")}</h1>
   <div class="tabs" role="tablist" tabindex="-1" onkeydown={tabKeys}>
     {#each TABS as id}
-      <button role="tab" id="db-tab-{id}" aria-controls="db-panel" aria-selected={tab === id} tabindex={tab === id ? 0 : -1} class:current={tab === id} onclick={() => set({ tab: id })}>{t(`db.tab.${id}`)}</button>
+      <button role="tab" id="db-tab-{id}" data-walk="db-tab-{id}" aria-controls="db-panel" aria-selected={tab === id} tabindex={tab === id ? 0 : -1} class:current={tab === id} onclick={() => set({ tab: id })}>{t(`db.tab.${id}`)}</button>
     {/each}
   </div>
   <div role="tabpanel" id="db-panel" aria-labelledby="db-tab-{tab}">

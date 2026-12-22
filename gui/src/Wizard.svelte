@@ -6,7 +6,7 @@
   import * as api from "./api.js";
   import { t, tn } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
-  import { guide } from "./guide.svelte.js";
+  import { guide, startWalk } from "./guide.svelte.js";
   import FamilyToggles from "./FamilyToggles.svelte";
   import { modal } from "./choice.js";
 
@@ -14,6 +14,10 @@
   let { snap, save, only, go } = $props();
 
   const tour = !guide.wizard;
+  /** A tour card whose feature has a walkthrough offers it. @type {any[]} */
+  let walks = $state([]);
+  if (tour) api.walkList().then((w) => (walks = w));
+  const walkOf = (/** @type {string} */ id) => walks.find((w) => w.feature === id);
   /** @type {any} */
   let data = $state(null);
   let step = $state(0);
@@ -116,6 +120,7 @@
       <p class="version">{t("whats_new.version", { version: c.version })}</p>
       <h3>{c.title}</h3>
       <p class="lead">{c.text}</p>
+      {#if walkOf(c.id)}<button onclick={() => (close(), startWalk(walkOf(c.id), snap, go))}>{t("walk.walk_me")}</button>{/if}
     {:else if current?.id === "welcome"}
       <p class="lead">{t("wizard.welcome")}</p>
       <div class="welcome">

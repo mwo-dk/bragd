@@ -15,6 +15,7 @@ pub mod throw;
 pub mod tips;
 pub mod tour;
 pub mod update;
+pub mod walk;
 pub mod wizard;
 
 /// Nothing goes to the network while `BRAGD_OFFLINE` is set (tests and screenshots).

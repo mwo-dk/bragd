@@ -263,7 +263,7 @@
             <td class="num">{b + 1}</td>
             <td>{name(g.white)}{#if g.handicap}<span class="dim"> · {g.handicap === 1 ? t("tournaments.handicap_one") : t("tournaments.handicap_n", { n: num(g.handicap) })}</span>{/if}</td>
             <td>
-              <select aria-label={t("tournaments.result_of", { white: name(g.white), black: name(g.black) })} value={g.result ?? ""} disabled={!official} onchange={(e) => setResult(r, b, e.currentTarget.value)}>
+              <select data-walk="tournaments-result" aria-label={t("tournaments.result_of", { white: name(g.white), black: name(g.black) })} value={g.result ?? ""} disabled={!official} onchange={(e) => setResult(r, b, e.currentTarget.value)}>
                 <option value="">–</option>
                 {#each tv.outcomes as o}<option value={o}>{t(`tournaments.outcome.${o}`)}</option>{/each}
               </select>
@@ -350,7 +350,7 @@
       <p class="dim">{t("tournaments.new_hint")}</p>
       {#if defaults.tiebreaks.length}<p class="dim">{t("tournaments.new_tiebreaks", { list: defaults.tiebreaks.map((/** @type {any} */ x) => x.name).join(", ") })}</p>{/if}
       <div class="row">
-        <button class="primary" disabled={!official}>{t("tournaments.create")}</button>
+        <button class="primary" data-walk="tournaments-create" disabled={!official}>{t("tournaments.create")}</button>
         <button type="button" disabled={!official} onclick={importBundle}>{t("tournaments.import")}</button>
       </div>
     </form>
@@ -402,7 +402,7 @@
     {/if}
     <div class="tabs" role="tablist" tabindex="-1" onkeydown={tabKeys}>
       {#each TABS as id}
-        <button role="tab" id="tn-tab-{id}" aria-controls="tn-panel" aria-selected={tab === id} tabindex={tab === id ? 0 : -1} class:current={tab === id} onclick={() => (set({ tournament_tab: id }), (error = note = ""))}>{t(`tournaments.tab.${id}`)}</button>
+        <button role="tab" id="tn-tab-{id}" data-walk="tn-tab-{id}" aria-controls="tn-panel" aria-selected={tab === id} tabindex={tab === id ? 0 : -1} class:current={tab === id} onclick={() => (set({ tournament_tab: id }), (error = note = ""))}>{t(`tournaments.tab.${id}`)}</button>
       {/each}
     </div>
 
@@ -453,7 +453,7 @@
           <option value={null}>–</option>
           {#each free as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
         </select>
-        <button disabled={!official || member === null} onclick={addMember}>{t("tournaments.add")}</button>
+        <button data-walk="tournaments-add" disabled={!official || member === null} onclick={addMember}>{t("tournaments.add")}</button>
       </div>
       <form onsubmit={addGuest}>
         <div class="row">
@@ -488,7 +488,7 @@
       </details>
     {:else if tab === "round"}
       <div class="row">
-        <button class="primary" disabled={!official || !!tv.blocked} onclick={() => change(() => api.tournamentPair(by, tv.id))}>{t("tournaments.pair", { n: T.played.length + 1 })}</button>
+        <button class="primary" data-walk="tournaments-pair" disabled={!official || !!tv.blocked} onclick={() => change(() => api.tournamentPair(by, tv.id))}>{t("tournaments.pair", { n: T.played.length + 1 })}</button>
         {#if tv.blocked}<span class="dim">{tv.blocked}</span>{/if}
       </div>
       {#if last >= 0}

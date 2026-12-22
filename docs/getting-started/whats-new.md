@@ -28,6 +28,7 @@ The cards of the coming version, 1.0.0:
 | `back` | Back |
 | `ur` | Ur: four rule sets and pyramid dice |
 | `forced` | Forced moves play by themselves |
+| `walkthroughs` | Learn the app |
 
 A card shows only to someone who plays a Game family it concerns. Most concern everyone; one about tablebases, say, would name chess and skip a user with chess turned off, both after the upgrade and in the list.
 
@@ -35,6 +36,7 @@ A card shows only to someone who plays a Game family it concerns. Most concern e
 
 - The cards open by themselves on the first start after an upgrade. **Next** and **Back** move between them, **Done** on the last one closes them, and **×** or **Esc** closes them at any card.
 - *What's new* in the sidebar opens the list of every version.
+- A card whose feature has a walkthrough has **Walk me through it**, which closes the cards and starts it ([Learn the app](learn-the-app.md)).
 - The [changelog](../changelog.md) has a line for every change, release by release.
 
 ## What it needs
