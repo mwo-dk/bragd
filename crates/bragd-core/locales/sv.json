@@ -12,6 +12,7 @@
  "config.no_folder": "Ingen mapp för config.toml hittades",
  "config.not_a_table": "`{key}` måste vara en tabell",
  "disk.item.cache": "Cacheminnen",
+ "disk.item.games_tables": "Partitabeller för externa databaser",
  "disk.item.downloads": "Nedladdningar av {name}",
  "disk.item.helper": "Hjälparens egna filer",
  "disk.item.image": "Motorbild {name}",

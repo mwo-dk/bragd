@@ -12,6 +12,7 @@
  "config.no_folder": "config.toml のフォルダーが見つかりません",
  "config.not_a_table": "`{key}` はテーブルでなければなりません",
  "disk.item.cache": "キャッシュ",
+ "disk.item.games_tables": "外部の棋譜ファイルのゲーム表",
  "disk.item.downloads": "{name} のダウンロード",
  "disk.item.helper": "ヘルパー自身のファイル",
  "disk.item.image": "エンジンイメージ {name}",

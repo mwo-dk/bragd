@@ -12,6 +12,7 @@
  "config.no_folder": "config.toml-kansiota ei löytynyt",
  "config.not_a_table": "`{key}` on oltava taulukko",
  "disk.item.cache": "Välimuistit",
+ "disk.item.games_tables": "Vieraiden tietokantojen pelitaulukot",
  "disk.item.downloads": "{name}:n lataukset",
  "disk.item.helper": "Apurin omat tiedostot",
  "disk.item.image": "Engine-kuva {name}",

@@ -30,7 +30,8 @@ On the page:
 | Tablebases | `tablebases` | The tablebase folder |
 | Engine image *name* | `image:<name>` | A pulled engine image, kept by the container runtime |
 | Position store | `positions` | `<data>/bragd/positions.sqlite`, the Evaluations of every Engine ([below](#the-position-store)) |
-| Caches | `cache` | `<cache>/bragd` |
+| Games tables of Foreign databases | `games-tables` | `<cache>/bragd/chess/tables`, the [games tables](foreign-databases.md#why-does-a-large-database-open-at-once-the-second-time) of the Foreign databases you opened |
+| Caches | `cache` | `<cache>/bragd`, without the games tables |
 
 A tablebase folder you chose outside Bragd's data folder is marked *outside Bragd*: it is shown, counts toward no total, and is never touched. Free space is checked for the disk of `<data>/bragd`, and also for the Library folder's disk when it is elsewhere. Sizes are in powers of 1000.
 

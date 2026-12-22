@@ -6,6 +6,7 @@
 pub mod bases;
 pub mod books;
 pub mod games;
+pub mod kept;
 
 pub use games::Table;
 

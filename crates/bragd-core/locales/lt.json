@@ -12,6 +12,7 @@
  "config.no_folder": "Nerastas config.toml aplankas",
  "config.not_a_table": "`{key}` turi būti lentelė",
  "disk.item.cache": "Talpyklos",
+ "disk.item.games_tables": "Svetimų duomenų bazių partijų lentelės",
  "disk.item.downloads": "{name} atsisiuntimai",
  "disk.item.helper": "Pagalbininko savi failai",
  "disk.item.image": "Variklio konteinerio vaizdas {name}",

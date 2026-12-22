@@ -12,6 +12,7 @@
  "config.no_folder": "Nie znaleziono folderu dla config.toml",
  "config.not_a_table": "`{key}` musi być tabelą",
  "disk.item.cache": "Pamięć podręczna",
+ "disk.item.games_tables": "Tabele partii obcych baz danych",
  "disk.item.downloads": "Pobrane pliki: {name}",
  "disk.item.helper": "Własne pliki Pomocnika",
  "disk.item.image": "Obraz silnika {name}",

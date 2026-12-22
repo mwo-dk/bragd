@@ -12,6 +12,7 @@
  "config.no_folder": "Ez da config.toml-erako karpetarik aurkitu",
  "config.not_a_table": "`{key}` taula bat izan behar da",
  "disk.item.cache": "Cacheak",
+ "disk.item.games_tables": "Kanpoko datu-baseen partida-taulak",
  "disk.item.downloads": "Deskargak: {name}",
  "disk.item.helper": "Laguntzailearen fitxategiak",
  "disk.item.image": "Motorraren irudia: {name}",

@@ -12,6 +12,7 @@
  "config.no_folder": "config.toml 폴더를 찾을 수 없습니다",
  "config.not_a_table": "`{key}`은(는) 테이블이어야 합니다",
  "disk.item.cache": "캐시",
+ "disk.item.games_tables": "외부 데이터베이스의 대국 테이블",
  "disk.item.downloads": "{name}의 다운로드",
  "disk.item.helper": "헬퍼 자체 파일",
  "disk.item.image": "엔진 이미지 {name}",

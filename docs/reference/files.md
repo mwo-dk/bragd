@@ -44,6 +44,7 @@ In the Flatpak, the XDG folders are the app's own: `~/.var/app/io.github.mwo_dk.
 | data/`helper/peers/key.pk8` | This machine's key for [Peers](../peers/protocol.md#keys), readable by you only. Made when Peers are first used |
 | data/`helper/peers/peers.json` | The machines paired with this one: each one's key, name and last address |
 | data/`helper/state.json` | Sources, their options and Routes with their Strip rules, what each fetch remembered, and the jobs |
+| cache/`chess/tables/<hash>/` | The [games table](../knowledge/foreign-databases.md#why-does-a-large-database-open-at-once-the-second-time) of each Foreign database you opened: `rows`, `names` and `source`. Made again when the file changes, removed after 30 days unopened or past 4 GB in all |
 | data/`helper/sources/<source>/` | Each Source's downloads, kept as they came, one folder per Source id (`custom:club.a` is `custom_3aclub_2ea`) |
 
 A file a Source downloads stays packed. Zips and packed PGN are read as a stream and never unpacked to disk.

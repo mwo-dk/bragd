@@ -1,6 +1,7 @@
-//! A PGN file's games as a table, for files of millions of games: one pass reads only where
-//! each game starts and its headers (on a thread of its own, the table filling as it goes);
-//! a game's moves are read when it is opened. `.pgn.gz`, `.pgn.zst` and `.pgn.bz2` are read as
+//! A PGN file's games as a table, for files of any size: one pass reads only where each game
+//! starts and its headers (on a thread of its own, the table filling as it goes), into a table
+//! kept in the cache (`kept`), with only the names in memory; the next open reads that table
+//! and no pass is needed. A game's moves are read when it is opened. `.pgn.gz`, `.pgn.zst` and `.pgn.bz2` are read as
 //! they unpack.
 
 use std::fs::File;
@@ -83,7 +84,7 @@ pub(crate) fn is_dhtml(path: &Path) -> bool {
 /// to terabytes, stops here, with the games read so far and a note saying so.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Games in the table (a `table::Rec` each).
+    /// Games in the table (a row in the kept table each).
     pub games: usize,
     /// Bytes of the names kept (players, events, openings), with what keeping each costs.
     pub names: usize,
@@ -94,7 +95,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { games: 10_000_000, names: 256 << 20, ratio: bragd_core::config::MAX_UNPACK_RATIO }
+        Limits { games: u32::MAX as usize, names: 256 << 20, ratio: bragd_core::config::MAX_UNPACK_RATIO }
     }
 }
 
@@ -199,7 +200,9 @@ pub fn kind(path: &Path) -> Format {
 
 #[derive(Default)]
 struct Shared {
-    recs: Vec<Rec>,
+    /// The kept table's rows (`kept`): `count` of them so far.
+    rows: Option<File>,
+    count: u32,
     strings: Vec<Box<str>>,
     done: bool,
     /// Stopped at `Limits`: the table has the games read until then.
@@ -212,6 +215,13 @@ struct Shared {
 struct Source {
     path: PathBuf,
     open: Option<(Box<dyn Read + Send>, u64)>,
+}
+
+impl Shared {
+    /// Game `i`'s row.
+    fn rec(&self, i: u32) -> Option<Rec> {
+        table::get(&mut self.rows.as_ref()?, i, self.count).ok().flatten()
+    }
 }
 
 impl Source {
@@ -290,11 +300,25 @@ impl Table {
         let read = Arc::new(AtomicU64::new(0));
         let shared = Arc::new(Mutex::new(Shared::default()));
         let source = Mutex::new(Source { path: path.to_path_buf(), open: None });
+        // shortcut: no cache folder (a system that names none): the temporary folder's, which the system clears.
+        let root = super::kept::root().unwrap_or_else(|| std::env::temp_dir().join("bragd-tables"));
+        let writer = match super::kept::open(&root, path)? {
+            super::kept::Opened::Whole { rows, count, names } => {
+                *shared.lock().unwrap_or_else(|e| e.into_inner()) = Shared { rows: Some(rows), count, strings: names, done: true, capped: false, error: None };
+                read.store(size, Ordering::Relaxed);
+                None
+            }
+            super::kept::Opened::Fresh(w) => {
+                shared.lock().unwrap_or_else(|e| e.into_inner()).rows = Some(w.reader()?);
+                Some(w)
+            }
+        };
         if super::bases::is_scid(path) {
             let base = Arc::new(super::bases::scid(path)?);
             let scid_games = std::fs::metadata(super::bases::scid_games(path))?.len();
             let (sh, st, b, rd) = (shared.clone(), stop.clone(), base.clone(), read.clone());
             let v5 = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("si5"));
+            if let Some(writer) = writer {
             std::thread::Builder::new()
                 .name("chess-games".into())
                 .spawn(move || index(|each| {
@@ -304,34 +328,39 @@ impl Table {
                     }
                     // SCID 5's index has no count, but a part of an entry says it was cut.
                     if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
-                }, &sh, Format::Pgn, limits))?;
+                }, &sh, Format::Pgn, limits, writer, &st))?;
+            }
             return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None });
         }
         if super::bases::is_cbh(path) {
             // An archive is unpacked first, then read: its bar has both (`scan_cbh`).
             let size = if super::bases::is_cbv(path) { size.saturating_mul(2) } else { size };
-            let (sh, st, rd, p) = (shared.clone(), stop.clone(), read.clone(), path.to_path_buf());
-            std::thread::Builder::new()
-                .name("chess-games".into())
-                .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits))?;
+            if let Some(writer) = writer {
+                let (sh, st, rd, p) = (shared.clone(), stop.clone(), read.clone(), path.to_path_buf());
+                std::thread::Builder::new()
+                    .name("chess-games".into())
+                    .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits, writer, &st))?;
+            }
             let _held = super::bases::is_cbv(path).then(|| super::bases::hold(path));
             return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held });
         }
-        let r = reader(path, read.clone(), u64::MAX)?;
-        let (sh, st, rd) = (shared.clone(), stop.clone(), read.clone());
         let format = kind(path);
-        std::thread::Builder::new().name("chess-games".into()).spawn(move || {
-            // A stop is heard as the bytes unpack, not only between games: a bomb has none.
-            let halt = || st.load(Ordering::Relaxed);
-            let r = BufReader::with_capacity(1 << 16, crate::stream::capped(r, limits.ratio, &rd, &halt));
-            index(|each| scan(r, &st, format, true, false, each), &sh, format, limits)
-        })?;
+        if let Some(writer) = writer {
+            let r = reader(path, read.clone(), u64::MAX)?;
+            let (sh, st, rd) = (shared.clone(), stop.clone(), read.clone());
+            std::thread::Builder::new().name("chess-games".into()).spawn(move || {
+                // A stop is heard as the bytes unpack, not only between games: a bomb has none.
+                let halt = || st.load(Ordering::Relaxed);
+                let r = BufReader::with_capacity(1 << 16, crate::stream::capped(r, limits.ratio, &rd, &halt));
+                index(|each| scan(r, &st, format, true, false, each), &sh, format, limits, writer, &st)
+            })?;
+        }
         Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None })
     }
 
     pub fn progress(&self) -> Progress {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        Progress { games: s.recs.len(), done: s.done, capped: s.capped, read: self.read.load(Ordering::Relaxed).min(self.size), size: self.size, error: s.error.clone() }
+        Progress { games: s.count as usize, done: s.done, capped: s.capped, read: self.read.load(Ordering::Relaxed).min(self.size), size: self.size, error: s.error.clone() }
     }
 
     /// How many Games the file says it has and does not: it was cut short. Only SCID 4's index
@@ -347,7 +376,7 @@ impl Table {
     /// database's games file was cut before the game's end, which `game` gives without its last
     /// moves.
     pub fn has_all_of(&self, i: u32) -> bool {
-        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).recs.get(i as usize).map(|r| r.offset);
+        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i).map(|r| r.offset);
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
@@ -362,27 +391,23 @@ impl Table {
     pub fn query(&self, q: &Query) -> Vec<u32> {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         let names = Strings(&s.strings);
-        let mut rows = |each: &mut dyn FnMut(u32, &Rec)| -> io::Result<()> {
-            for (i, r) in s.recs.iter().enumerate() {
-                each(i as u32, r);
-            }
-            Ok(())
-        };
-        table::query(q, s.recs.len() as u32, &mut rows, &names, None).unwrap_or_default()
+        let Some(file) = &s.rows else { return vec![] };
+        let mut rows = |each: &mut dyn FnMut(u32, &Rec)| -> io::Result<()> { table::each(&mut &*file, s.count, |i, r| each(i, r)) };
+        table::query(q, s.count, &mut rows, &names, None).unwrap_or_default()
     }
 
     /// The game at index `i`, as the table shows it.
     pub fn row(&self, i: u32) -> Option<Row> {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        let r = s.recs.get(i as usize)?;
-        Some(table::row(i, r, self.format, &|id| s.strings.get(id as usize).map_or(String::new(), |n| n.to_string())))
+        let r = s.rec(i)?;
+        Some(table::row(i, &r, self.format, &|id| s.strings.get(id as usize).map_or(String::new(), |n| n.to_string())))
     }
 
     /// The text of the game at index `i`, read now.
     pub fn text(&self, i: u32) -> io::Result<String> {
         let (offset, len) = {
             let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            let r = s.recs.get(i as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
+            let r = s.rec(i).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
             (r.offset, r.len)
         };
         if let Some(base) = &self.scid {
@@ -429,18 +454,25 @@ impl table::Names for Strings<'_> {
     }
 }
 
-/// The pass over the games: their rows (`table::Indexer`), handed over in batches so the table
-/// fills.
-fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, shared: &Mutex<Shared>, format: Format, limits: Limits) {
+/// The pass over the games: their rows (`table::Indexer`), written to the kept table in
+/// batches (`kept::Writer`) so the table fills, and the table finished once the pass has read
+/// the whole file. A pass stopped (the table closed), cut at a limit or failed leaves no table
+/// to open again.
+fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, shared: &Mutex<Shared>, format: Format, limits: Limits, mut writer: super::kept::Writer, stop: &AtomicBool) {
     let mut ix = Indexer::new(format);
     let (mut games, mut capped) = (0usize, false);
     // What the names cost so far: their bytes, twice (the list and the lookup), and the rest.
     let mut names = 0usize;
     let (mut batch, mut fresh): (Vec<Rec>, Vec<Box<str>>) = (vec![], vec![]);
-    let flush = |batch: &mut Vec<Rec>, fresh: &mut Vec<Box<str>>| {
+    let mut failed = None;
+    let mut flush = |batch: &mut Vec<Rec>, fresh: &mut Vec<Box<str>>, failed: &mut Option<io::Error>| {
+        if let Err(e) = writer.push(batch, fresh) {
+            failed.get_or_insert(e);
+        }
         let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
         s.strings.append(fresh);
-        s.recs.append(batch);
+        s.count += batch.len() as u32;
+        batch.clear();
     };
     let mut last = std::time::Instant::now();
     let res = feed(&mut |h| {
@@ -454,19 +486,29 @@ fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, sha
             names += 2 * n.len() + 64;
             fresh.push(n);
         }
-        if batch.len() >= 4096 && last.elapsed().as_millis() >= 200 {
-            flush(&mut batch, &mut fresh);
+        if batch.len() >= 1 << 16 || (batch.len() >= 4096 && last.elapsed().as_millis() >= 200) {
+            flush(&mut batch, &mut fresh, &mut failed);
             last = std::time::Instant::now();
         }
-        true
+        failed.is_none()
     });
-    flush(&mut batch, &mut fresh);
+    flush(&mut batch, &mut fresh, &mut failed);
+    drop(flush);
+    let mut err = match (res, failed) {
+        (Err(e), _) | (Ok(()), Some(e)) => Some(e),
+        (Ok(()), None) => None,
+    };
+    // Only a whole file's table is kept: one cut by a limit or a stop is made again next time.
+    if err.is_none() && !capped && !stop.load(Ordering::Relaxed) {
+        err = writer.finish().err();
+    }
+    if err.is_some() || capped || stop.load(Ordering::Relaxed) {
+        writer.abandon();
+    }
     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
     s.done = true;
     s.capped = capped;
-    if let Err(e) = res {
-        s.error = Some(e.to_string());
-    }
+    s.error = err.map(|e| e.to_string());
 }
 
 /// The most games of one file whose positions `positions` hands over, and the most positions.
@@ -538,7 +580,7 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use bragd_gamefiles::chess::scan::EVENT;
     use bragd_gamefiles::chess::table::Sort;
@@ -591,7 +633,7 @@ mod tests {
         (l, d)
     }
 
-    mod tempdir {
+    pub(crate) mod tempdir {
         pub struct Dir(pub std::path::PathBuf);
         impl Dir {
             pub fn new() -> Dir {
@@ -742,11 +784,40 @@ mod tests {
         assert_eq!(p1.games, 999);
         assert!(p1.error.as_deref().is_some_and(|e| e.contains(&format!("more than {ratio} times"))), "{p1:?}");
         let whole = Limits { ratio: u64::MAX, ..Limits::default() };
-        let p2 = wait(&Table::open_with(&p, whole).unwrap());
-        assert_eq!((p2.games, p2.error, p2.read), (1000, None, bytes.len() as u64));
         let p3 = wait(&Table::start(&p, whole, Arc::new(AtomicBool::new(true))).unwrap());
         assert_eq!(p3.error.as_deref(), Some("stopped"));
         assert!(p3.read < bytes.len() as u64, "{p3:?}");
+        let p2 = wait(&Table::open_with(&p, whole).unwrap());
+        assert_eq!((p2.games, p2.error, p2.read), (1000, None, bytes.len() as u64));
+    }
+
+    /// A file read whole opens again from its kept table, without a pass: its bytes replaced
+    /// by others of the same size and time, it still shows the games it had. One cut at a
+    /// limit is read again.
+    #[test]
+    fn a_file_read_whole_opens_again_without_a_pass() {
+        let d = tempdir::Dir::new();
+        let p = d.0.join("two.pgn");
+        std::fs::write(&p, TWO).unwrap();
+        let wait = |l: &Table| {
+            while !l.progress().done {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            l.progress()
+        };
+        let cut = wait(&Table::open_with(&p, Limits { games: 1, ..Limits::default() }).unwrap());
+        assert_eq!((cut.games, cut.capped), (1, true));
+        let first = Table::open(&p).unwrap();
+        assert_eq!(wait(&first).games, 2, "a cut table is not kept");
+        let white = first.row(1).unwrap().white;
+        let time = std::fs::metadata(&p).unwrap().modified().unwrap();
+        std::fs::write(&p, " ".repeat(TWO.len())).unwrap();
+        std::fs::File::options().write(true).open(&p).unwrap().set_modified(time).unwrap();
+        let again = Table::open(&p).unwrap();
+        let got = again.progress();
+        assert_eq!((got.games, got.done, again.row(1).unwrap().white), (2, true, white));
+        std::fs::write(&p, "[White \"x\"]\n\n1. e4 *\n").unwrap();
+        assert_eq!(wait(&Table::open(&p).unwrap()).games, 1, "a changed file is read again");
     }
 
     #[test]

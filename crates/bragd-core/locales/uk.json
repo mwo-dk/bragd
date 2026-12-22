@@ -12,6 +12,7 @@
  "config.no_folder": "Теку для config.toml не знайдено",
  "config.not_a_table": "`{key}` має бути таблицею",
  "disk.item.cache": "Кеш",
+ "disk.item.games_tables": "Таблиці партій чужих баз",
  "disk.item.downloads": "Завантаження: {name}",
  "disk.item.helper": "Власні файли Помічника",
  "disk.item.image": "Образ рушія {name}",

@@ -12,6 +12,7 @@
  "config.no_folder": "Geen map voor config.toml gevonden",
  "config.not_a_table": "`{key}` moet een tabel zijn",
  "disk.item.cache": "Caches",
+ "disk.item.games_tables": "Partijtabellen van vreemde databases",
  "disk.item.downloads": "Downloads van {name}",
  "disk.item.helper": "De eigen bestanden van de helper",
  "disk.item.image": "Engine-image {name}",

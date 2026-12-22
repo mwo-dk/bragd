@@ -12,6 +12,7 @@
  "config.no_folder": "לא נמצאה תיקייה ל־config.toml",
  "config.not_a_table": "`{key}` חייב להיות טבלה",
  "disk.item.cache": "מטמונים",
+ "disk.item.games_tables": "טבלאות משחקים של מסדי נתונים זרים",
  "disk.item.downloads": "הורדות של {name}",
  "disk.item.helper": "הקבצים של המסייע",
  "disk.item.image": "אימג' המנוע {name}",

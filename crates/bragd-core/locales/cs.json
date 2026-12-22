@@ -12,6 +12,7 @@
  "config.no_folder": "Složka pro config.toml nebyla nalezena",
  "config.not_a_table": "`{key}` musí být tabulka",
  "disk.item.cache": "Mezipaměti",
+ "disk.item.games_tables": "Tabulky partií cizích databází",
  "disk.item.downloads": "Stažené z {name}",
  "disk.item.helper": "Vlastní soubory Pomocníka",
  "disk.item.image": "Obraz enginu {name}",

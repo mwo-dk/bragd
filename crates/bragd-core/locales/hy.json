@@ -12,6 +12,7 @@
  "config.no_folder": "config.toml-ի համար թղթապանակ չի գտնվել",
  "config.not_a_table": "`{key}`-ը պետք է աղյուսակ լինի",
  "disk.item.cache": "Քեշեր",
+ "disk.item.games_tables": "Օտար բազաների խաղերի աղյուսակներ",
  "disk.item.downloads": "{name}-ի ներբեռնումները",
  "disk.item.helper": "Օգնականի սեփական ֆայլերը",
  "disk.item.image": "Շարժիչի պատկեր {name}",

@@ -12,6 +12,7 @@
  "config.no_folder": "Δεν βρέθηκε φάκελος για το config.toml",
  "config.not_a_table": "το `{key}` πρέπει να είναι πίνακας",
  "disk.item.cache": "Προσωρινά αρχεία",
+ "disk.item.games_tables": "Πίνακες παρτίδων ξένων βάσεων",
  "disk.item.downloads": "Λήψεις του {name}",
  "disk.item.helper": "Τα δικά αρχεία του Βοηθού",
  "disk.item.image": "Εικόνα μηχανής {name}",
