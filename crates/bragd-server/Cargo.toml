@@ -13,6 +13,8 @@ bragd-games = { path = "../bragd-games" }
 bragd-core = { path = "../bragd-core" }
 # Glicko-2, as Clubs rate their members.
 bragd-clubs = { path = "../bragd-clubs" }
+# An arena's queue, paired as players are free.
+pairing = { path = "../pairing" }
 # Postgres, with TLS to Supabase's database over rustls on aws-lc-rs, as the rest of Bragd's TLS.
 postgres = { version = "0.19", features = ["with-serde_json-1", "with-uuid-1"] }
 tokio-postgres-rustls = "0.14"

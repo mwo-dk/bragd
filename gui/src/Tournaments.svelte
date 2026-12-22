@@ -70,7 +70,7 @@
   const registered = $derived(new Set(T ? T.players.map((/** @type {any} */ p) => p.member).filter((/** @type {any} */ m) => m !== null) : []));
   const free = $derived(club.members.filter((/** @type {any} */ m) => !registered.has(m.id)));
   /** The pairing systems as the picker offers them; Rust names and pairs each one. */
-  const SYSTEMS = ["dutch", "monrad", "nordic", "drop_in", "round_robin", "double_round_robin", "knockout", "scheveningen", "double_scheveningen"];
+  const SYSTEMS = ["dutch", "monrad", "nordic", "drop_in", "round_robin", "double_round_robin", "knockout", "scheveningen", "double_scheveningen", "arena"];
   /** The picker's choice as the System Rust takes. */
   function systemOf(/** @type {any} */ f) {
     const double = f.system.startsWith("double_");
@@ -221,13 +221,33 @@
     const v = await run(() => api.friendsView());
     const clubs = v?.signedIn ? v.clubs : [];
     serverClubs = clubs;
-    online = { club: clubs[0]?.id ?? "", minutes: 15, increment: 5, rated: false, inLoop: false, loopMinutes: 5, absentMinutes: 5 };
+    // An arena starts at the next full hour unless the director says otherwise.
+    const next = new Date(Date.now() + 3600000);
+    next.setMinutes(0, 0, 0);
+    const local = new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    online = { club: clubs[0]?.id ?? "", minutes: T.system.kind === "arena" ? 3 : 15, increment: T.system.kind === "arena" ? 2 : 5, rated: false, inLoop: false, loopMinutes: 5, absentMinutes: 5, arenaMinutes: 60, startsAt: local };
   }
   async function handOver(/** @type {SubmitEvent} */ e) {
     e.preventDefault();
     const o = online;
     if (by === null) return;
-    const id = await run(() => api.otCreate({ by, id: tv.id, club: o.club, minutes: Number(o.minutes), increment: Number(o.increment), rated: o.rated, inLoop: o.inLoop, loopMinutes: Number(o.loopMinutes), absentMinutes: Number(o.absentMinutes) }));
+    const arena = T.system.kind === "arena";
+    const id = await run(() =>
+      api.otCreate({
+        by,
+        id: tv.id,
+        club: o.club,
+        minutes: Number(o.minutes),
+        increment: Number(o.increment),
+        rated: o.rated,
+        inLoop: arena ? false : o.inLoop,
+        loopMinutes: Number(o.loopMinutes),
+        absentMinutes: Number(o.absentMinutes),
+        arenaMinutes: arena ? Number(o.arenaMinutes) : null,
+        // The local time picked, in seconds since 1970.
+        startsAt: arena ? Math.floor(new Date(o.startsAt).getTime() / 1000) : null,
+      }),
+    );
     if (id) {
       online = null;
       note = t("online_tournaments.handed_over");
@@ -385,10 +405,14 @@
               <label>{t("online_tournaments.minutes")} <input type="number" min="1" max="180" required bind:value={online.minutes} /></label>
               <label>{t("online_tournaments.increment")} <input type="number" min="0" max="180" required bind:value={online.increment} /></label>
               <label>{t("online_tournaments.absent_minutes")} <input type="number" min="1" max="60" required bind:value={online.absentMinutes} /></label>
+              {#if T.system.kind === "arena"}
+                <label>{t("online_tournaments.arena.starts_at")} <input type="datetime-local" required bind:value={online.startsAt} /></label>
+                <label>{t("online_tournaments.arena.length")} <input type="number" min="30" max="180" required bind:value={online.arenaMinutes} /></label>
+              {/if}
             </div>
             <label class="check"><input type="checkbox" bind:checked={online.rated} /> {t("online_tournaments.rated")}</label>
-            <label class="check"><input type="checkbox" bind:checked={online.inLoop} /> {t("online_tournaments.in_loop")}</label>
-            {#if online.inLoop}
+            {#if T.system.kind !== "arena"}<label class="check"><input type="checkbox" bind:checked={online.inLoop} /> {t("online_tournaments.in_loop")}</label>{/if}
+            {#if online.inLoop && T.system.kind !== "arena"}
               <p class="dim">{t("online_tournaments.in_loop_hint")}</p>
               <label>{t("online_tournaments.loop_minutes")} <input type="number" min="1" max="1440" required bind:value={online.loopMinutes} /></label>
             {/if}

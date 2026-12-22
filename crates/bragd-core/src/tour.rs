@@ -55,6 +55,7 @@ pub const CARDS: &[Card] = &[
     card("1.0.0", "learn"),
     card("1.0.0", "online_tournaments"),
     card("1.0.0", "side_boards"),
+    card("1.0.0", "arenas"),
     card("1.0.0", "walkthroughs"),
     card("1.0.0", "senet_files"),
     card("1.0.0", "ur_files"),

@@ -86,6 +86,7 @@ pub const FEATURES: &[Feature] = &[
     f("leagues", "clubs/leagues.md", "page:clubs"),
     on_server("online_tournaments", "clubs/online-tournaments.md"),
     on_server("side_boards", "clubs/online-tournaments.md"),
+    on_server("arenas", "clubs/arenas.md"),
     f("themes", "look/themes.md", "settings:look"),
     f("update", "reference/privacy.md", "settings:privacy"),
 ];

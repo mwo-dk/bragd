@@ -22,8 +22,44 @@ pub struct Score {
 /// Each of `players` players' score from `games`, in the order they were paired. A Game with
 /// no result yet counts for nothing.
 pub fn scores(players: usize, games: &[Game]) -> Vec<Score> {
-    let _ = (players, games);
-    unimplemented!()
+    let mut out = vec![Score::default(); players];
+    // Wins in a row, by player.
+    let mut run = vec![0u32; players];
+    for g in games {
+        let Some(o) = g.result else { continue };
+        for p in [g.white, g.black] {
+            out[p].games += 1;
+        }
+        let (winner, loser) = match o {
+            Outcome::White | Outcome::WhiteForfeit => (Some(g.white), Some(g.black)),
+            Outcome::Black | Outcome::BlackForfeit => (Some(g.black), Some(g.white)),
+            Outcome::Draw => {
+                for p in [g.white, g.black] {
+                    out[p].points += 2;
+                    run[p] = 0;
+                }
+                (None, None)
+            }
+            Outcome::DoubleForfeit => {
+                run[g.white] = 0;
+                run[g.black] = 0;
+                (None, None)
+            }
+        };
+        if let (Some(w), Some(l)) = (winner, loser) {
+            run[l] = 0;
+            if o.played() {
+                out[w].points += if run[w] >= 2 { 8 } else { 4 };
+                run[w] += 1;
+            } else {
+                out[w].points += 4;
+            }
+        }
+    }
+    for (s, r) in out.iter_mut().zip(run) {
+        s.streak = r >= 2;
+    }
+    out
 }
 
 #[cfg(test)]
@@ -45,8 +81,8 @@ mod tests {
     fn after_two_wins_each_win_counts_double_until_one_is_not_won() {
         use Outcome::*;
         // Player 0 wins four, draws, then wins twice more.
-        let games: Vec<Game> = [White, Black, White, Black, Draw, Black, White].iter().enumerate()
-            .map(|(i, &o)| if i % 2 == 0 { g(0, 1, Some(o)) } else { g(1, 0, Some(o)) }).collect();
+        let games: Vec<Game> =
+            [White, Black, White, Black, Draw, Black, White].iter().enumerate().map(|(i, &o)| if i % 2 == 0 { g(0, 1, Some(o)) } else { g(1, 0, Some(o)) }).collect();
         let s = scores(2, &games);
         // 2 + 2 + 4 + 4 + 1 + 2 + 2, in halves.
         assert_eq!(s[0].points, 34);
@@ -66,8 +102,28 @@ mod tests {
         // A forfeit loss ends a streak; a double forfeit is nothing to either.
         let games = [g(0, 1, Some(White)), g(0, 2, Some(White)), g(0, 1, Some(BlackForfeit)), g(0, 2, Some(White)), g(1, 2, Some(DoubleForfeit))];
         let s = scores(3, &games);
-        assert_eq!(s[0].points, 4 + 4 + 0 + 4);
+        // 2 + 2, nothing for the forfeit loss, then 2: the streak was over.
+        assert_eq!(s[0].points, 12);
         assert!(!s[0].streak);
         assert_eq!((s[1].points, s[2].points), (4, 0));
+    }
+
+    #[test]
+    fn an_arenas_standings_count_every_result_with_its_streaks() {
+        use crate::tournament::{Player, Round, System, Tournament};
+        use Outcome::*;
+        let mut t = Tournament::new("Julearena", System::Arena, 9, "2026-12-22").unwrap();
+        assert_eq!((t.rounds, t.tiebreaks.len()), (0, 0), "no Rounds and no tiebreaks");
+        for name in ["Anna", "Bo", "Carl"] {
+            t.register(Player { name: name.into(), ..Player::default() }).unwrap();
+        }
+        assert_eq!(t.can_pair(), Err(crate::club::Error::Invalid("tournaments.error.arena")));
+        // Bo wins three in a row, the third doubled; a Game still on comes before the last.
+        for (w, b, o) in [(1, 0, Some(White)), (2, 1, Some(Black)), (0, 2, None), (1, 0, Some(White))] {
+            t.played.push(Round { games: vec![g(w, b, o)], ..Round::default() });
+        }
+        assert_eq!(t.points(), [0, 16, 0]);
+        let s = t.standings();
+        assert_eq!(s.iter().map(|s| (s.player, s.rank, s.points)).collect::<Vec<_>>(), [(1, 1, 16), (0, 2, 0), (2, 2, 0)]);
     }
 }

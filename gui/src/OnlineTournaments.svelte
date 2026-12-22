@@ -90,7 +90,7 @@
   }
   async function correct(/** @type {SubmitEvent} */ e) {
     e.preventDefault();
-    if (await act("result", { round: T.played.length - 1, board: fix.board, result: fix.result || null, why: fix.why })) fix = null;
+    if (await act("result", { round: fix.round, board: fix.at, result: fix.result || null, why: fix.why })) fix = null;
   }
   // B opens the Side boards, as the button says; not while typing.
   function key(/** @type {KeyboardEvent} */ e) {
@@ -113,6 +113,15 @@
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   };
   const minutes = (/** @type {number} */ s) => num(Math.ceil(s / 60));
+  /** An arena's time: until it starts, until its last pairing, or its last Games played out. */
+  const arenaTime = (/** @type {any} */ a) =>
+    tv.status === "open"
+      ? t("online_tournaments.arena.starts_in", { minutes: minutes(a.startsIn) })
+      : tv.status === "over"
+        ? t("online_tournaments.arena.minutes", { minutes: num(a.minutes) })
+        : a.endsIn > 0
+          ? t("online_tournaments.arena.ends_in", { minutes: minutes(a.endsIn) })
+          : t("online_tournaments.arena.playing_out");
 </script>
 
 <svelte:window onkeydown={key} />
@@ -132,7 +141,7 @@
     <ul class="list">
       {#each list as x (x.id)}
         <li>
-          <span><strong id="ot-{x.id}">{x.name}</strong> <small class="hint">· {x.club} · {x.variant} · {x.status}{#if x.director} · {t("online_tournaments.you_direct")}{/if}{#if x.joined} · {t("online_tournaments.you_play")}{/if}</small></span>
+          <span><strong id="ot-{x.id}">{x.name}</strong> <small class="hint">· {x.club} · {x.variant} · {x.status}{#if x.arena} · {t("tournaments.system.arena")}{/if}{#if x.director} · {t("online_tournaments.you_direct")}{/if}{#if x.joined} · {t("online_tournaments.you_play")}{/if}</small></span>
           <button onclick={() => open(x.id)} disabled={busy} aria-describedby="ot-{x.id}">{t("online_tournaments.open")}</button>
         </li>
       {/each}
@@ -160,7 +169,11 @@
   {:else}
     <div class="bar">
       <h3>{tv.name}</h3>
-      <span class="hint">{tv.variant} · {tv.statusText} · {t("tournaments.progress", { paired: num(T.played.length), rounds: num(T.rounds), players: num(T.players.length) })}</span>
+      {#if tv.arena}
+        <span class="hint">{t("tournaments.system.arena")} · {tv.variant} · {tv.statusText} · {arenaTime(tv.arena)} · {t("online_tournaments.arena.progress", { games: num(T.played.length), players: num(T.players.length) })}</span>
+      {:else}
+        <span class="hint">{tv.variant} · {tv.statusText} · {t("tournaments.progress", { paired: num(T.played.length), rounds: num(T.rounds), players: num(T.players.length) })}</span>
+      {/if}
       <button onclick={close}>{t("online_tournaments.back")}</button>
       {#if !watchCode}<button onclick={sideBoards} disabled={busy || !tv.boards.length} title={t("online_tournaments.side_boards.hint")}>{t("online_tournaments.side_boards")} <kbd>B</kbd></button>{/if}
     </div>
@@ -190,10 +203,13 @@
             <button class="primary" onclick={() => act("ready")} disabled={busy}>{t("online_tournaments.here")}</button>
           {:else if tv.playing}
             <p class="notice" role="status">{t("online_tournaments.your_game")}</p>
+          {:else if tv.arena && tv.status === "running" && tv.arena.endsIn > 0}
+            <p class="notice" role="status">{t("online_tournaments.arena.waiting")}</p>
           {/if}
           <button onclick={withdraw} disabled={busy || tv.status === "over"}>{t("online_tournaments.withdraw")}</button>
         {/if}
       </div>
+      {#if tv.arena && tv.playerStatus !== "withdrawn" && tv.status !== "over"}<p class="hint">{t("online_tournaments.arena.queue_hint")}</p>{/if}
     {/if}
 
     <details>
@@ -208,11 +224,11 @@
         {#if tv.forfeitDue !== null}<p class="notice" role="status">{t("online_tournaments.forfeit_due", { minutes: minutes(tv.forfeitDue) })}</p>{/if}
         {#if tv.blocked && tv.status === "running" && !lastRound}<p class="hint">{tv.blocked}</p>{/if}
         <div class="form">
-          {#if tv.status === "open"}<button class="primary" onclick={() => act("start")} disabled={busy}>{t("online_tournaments.start")}</button>{/if}
-          {#if tv.status === "running"}<button onclick={() => act("pause")} disabled={busy}>{t("online_tournaments.pause")}</button>{/if}
+          {#if tv.status === "open"}<button class="primary" onclick={() => act("start")} disabled={busy}>{t(tv.arena ? "online_tournaments.arena.start_now" : "online_tournaments.start")}</button>{/if}
+          {#if tv.status === "running" && !tv.arena}<button onclick={() => act("pause")} disabled={busy}>{t("online_tournaments.pause")}</button>{/if}
           {#if tv.status === "paused"}<button class="primary" onclick={() => act("resume")} disabled={busy}>{t("online_tournaments.resume")}</button>{/if}
           {#if tv.pairingDue !== null || tv.forfeitDue !== null}<button class="primary" onclick={() => act("approve")} disabled={busy}>{t("online_tournaments.approve")}</button>{/if}
-          {#if tv.boards.length && tv.boards.every((/** @type {any} */ b) => b.status === "waiting") && !edit}<button onclick={startEdit} disabled={busy}>{t("online_tournaments.change_pairing")}</button>{/if}
+          {#if !tv.arena && tv.boards.length && tv.boards.every((/** @type {any} */ b) => b.status === "waiting") && !edit}<button onclick={startEdit} disabled={busy}>{t("online_tournaments.change_pairing")}</button>{/if}
         </div>
         <p class="hint">{t("online_tournaments.invite_is", { code: tv.invite ?? "" })}</p>
         <div class="form">
@@ -265,7 +281,7 @@
     {/if}
 
     {#if tv.boards.length}
-      <h4 id="ot-boards">{t("online_tournaments.round_n", { n: num(T.played.length) })}</h4>
+      <h4 id="ot-boards">{tv.arena ? t("online_tournaments.arena.games_on") : t("online_tournaments.round_n", { n: num(T.played.length) })}</h4>
       <Scroll by="ot-boards">
         <table class="boards">
           <tbody>
@@ -275,7 +291,7 @@
                 <td>{b.white} <small class="hint">{clock(b.clock, b.whiteSeat)}</small></td>
                 <td>{b.black} <small class="hint">{clock(b.clock, 1 - b.whiteSeat)}</small></td>
                 <td>{#if b.score && !b.result}{num(b.score[0])}–{num(b.score[1])} · {/if}{b.result || b.statusText}</td>
-                {#if tv.director}<td><button onclick={() => (fix = { board: b.board, result: "", why: "" })} disabled={busy}>{t("online_tournaments.set_result")}</button></td>{/if}
+                {#if tv.director}<td><button onclick={() => (fix = { board: b.board, round: b.round, at: b.at, result: "", why: "" })} disabled={busy}>{t("online_tournaments.set_result")}</button></td>{/if}
               </tr>
             {/each}
           </tbody>
@@ -304,7 +320,7 @@
           <thead><tr><th>{t("tournaments.rank")}</th><th>{t("tournaments.player")}</th><th>{t("tournaments.points")}</th></tr></thead>
           <tbody>
             {#each tv.table.standings as s (s.player)}
-              <tr class:me={s.player === tv.seat}><td class="num">{s.rank}</td><td>{name(s.player)}</td><td class="num">{s.points}</td></tr>
+              <tr class:me={s.player === tv.seat}><td class="num">{s.rank}</td><td>{name(s.player)}{#if tv.streaks[s.player]} <small class="streak">{t("online_tournaments.arena.streak")}</small>{/if}</td><td class="num">{s.points}</td></tr>
             {/each}
           </tbody>
         </table>
@@ -414,6 +430,9 @@
   }
   tr.me td {
     font-weight: 600;
+  }
+  .streak {
+    color: var(--accent);
   }
   .chat li {
     padding: 0.15rem 0;

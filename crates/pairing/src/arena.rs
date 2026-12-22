@@ -22,8 +22,25 @@ pub struct Waiting {
 /// so (a block). Whoever is left over waits for the next tick. White goes to the one of the two
 /// with fewer Whites, and to the higher placed of the two when they are level.
 pub fn pair(queue: &[Waiting], apart: impl Fn(usize, usize) -> bool) -> Vec<(usize, usize)> {
-    let _ = (queue, apart);
-    unimplemented!()
+    let mut order: Vec<&Waiting> = queue.iter().collect();
+    order.sort_by(|a, b| b.score.cmp(&a.score).then(b.rating.cmp(&a.rating)).then(a.id.cmp(&b.id)));
+    let mut taken = vec![false; order.len()];
+    let mut out = vec![];
+    for i in 0..order.len() {
+        if taken[i] {
+            continue;
+        }
+        let a = order[i];
+        let may = |b: &Waiting| a.last != Some(b.id) && b.last != Some(a.id) && !apart(a.id, b.id);
+        let Some(j) = (i + 1..order.len()).find(|&j| !taken[j] && may(order[j])) else {
+            continue;
+        };
+        taken[i] = true;
+        taken[j] = true;
+        let b = order[j];
+        out.push(if b.whites < a.whites { (b.id, a.id) } else { (a.id, b.id) });
+    }
+    out
 }
 
 #[cfg(test)]

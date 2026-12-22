@@ -98,6 +98,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 | [Tournaments](clubs/tournaments.md) | Swiss and round-robin Tournaments on the night: check-in, pairing, changing a pairing, results, FIDE tiebreaks, publishing and exports |
 | [Team Leagues](clubs/leagues.md) | Team Leagues: Teams in board order, Berger Rounds, line-ups, board results, standings by match points then board points |
 | [Online Tournaments](clubs/online-tournaments.md) | A Club's Tournament run by the Bragd server: joining after the rules, absent and disconnected players, Director in the loop, spectators and Side boards, results and Club ratings brought home |
+| [Club arenas](clubs/arenas.md) | An online Tournament with no Rounds for a fixed time: whoever is free is paired at once, streak scoring, joining late, taking a break, results and Club ratings brought home |
 | [Reporting results to your federation](clubs/reporting-results.md) | Which file to send FIDE and your national federation after a Tournament or League, country by country |
 
 ## [Look](look/README.md)

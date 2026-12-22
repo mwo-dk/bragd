@@ -206,7 +206,7 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
             let list: Vec<Value> = w
                 .tournaments
                 .iter()
-                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": "Skakklubben", "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"] }))
+                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": "Skakklubben", "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"], "arena": !t["arena"].is_null() }))
                 .collect();
             return ok(json!({ "tournaments": list }));
         }
@@ -411,8 +411,10 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
     ok(json!({}))
 }
 
-/// Two Tournaments of Skakklubben: Julehygge, which BragdTester directs, in its second Round,
-/// with one board waiting for an absent player; and Nytårsturnering, open for joining.
+/// Three Tournaments of Skakklubben: Julehygge, which BragdTester directs, in its second Round,
+/// with one board waiting for an absent player; Nytårsturnering, open for joining; and
+/// Julearena, an arena BragdTester directs, 24 minutes from its end with two Games on and Anna
+/// on a streak.
 pub fn tournaments() -> Vec<Value> {
     let names = [("Anna Holm", 1850, Some(1)), ("Bo Berg", 1790, Some(2)), ("Carl Dahl", 1720, Some(3)), ("Dorte Lund", 1700, None), ("Eva Nør", 1650, Some(5)), ("Finn Juhl", 1600, Some(6))];
     let players: Vec<Value> =
@@ -451,7 +453,35 @@ pub fn tournaments() -> Vec<Value> {
             "handicap": null, "match_to": null, "online": "",
         },
     });
-    vec![jul, ny]
+    // One Game a Round, in the order paired.
+    let played = json!([
+        { "games": [game(0, 1, Some("white"))], "bye": null, "half": [] },
+        { "games": [game(2, 3, Some("black"))], "bye": null, "half": [] },
+        { "games": [game(4, 5, Some("draw"))], "bye": null, "half": [] },
+        { "games": [game(3, 0, Some("black"))], "bye": null, "half": [] },
+        { "games": [game(1, 2, None)], "bye": null, "half": [] },
+        { "games": [game(0, 3, None)], "bye": null, "half": [] },
+    ]);
+    let arena = json!({
+        "id": "t-arena", "status": "running", "director": true, "member": true, "seat": null, "ready": false, "playing": false,
+        "rules": { "variant": "chess", "system": { "kind": "arena" }, "rounds": 0, "minutes": 3, "increment": 2, "rated": true, "in_loop": false, "loop_minutes": 5, "absent_minutes": 2, "arena_minutes": 60 },
+        "arena": { "minutes": 60, "starts_in": 0, "ends_in": 1420 },
+        "invite": "fake-arena", "watch": null, "pairing_due": null, "forfeit_due": null, "blocked": null,
+        "tournament": {
+            "format": 1, "name": "Julearena", "date": "2026-12-22", "place": "", "arbiter": "BragdTester", "system": { "kind": "arena" },
+            "rounds": 0, "white_first": true, "tiebreaks": [], "players": players, "seeds": [], "log": [], "rated": false, "variant": "chess",
+            "handicap": null, "match_to": null, "online": "", "played": played,
+        },
+        "boards": [
+            { "round": 5, "board": 0, "game": "ta-5", "status": "playing", "result": "", "reason": "", "initial": null, "moves": ["e2e4", "c7c5", "g1f3"], "clock": clock(151000, 166000, 1) },
+            { "round": 6, "board": 0, "game": "ta-6", "status": "playing", "result": "", "reason": "", "initial": null, "moves": ["d2d4", "d7d5"], "clock": clock(174000, 178000, 0) },
+        ],
+        "chat": [{ "name": "Eva", "mine": false, "text": "Anna is on fire tonight." }],
+        "roster": names.iter().filter_map(|(n, r, m)| m.map(|m| json!({ "member": m, "name": n, "rating": r }))).collect::<Vec<_>>(),
+        "links": [{ "member": 1, "name": "Anna" }, { "member": 2, "name": "Bo" }, { "member": 3, "name": "Carl" }, { "member": 5, "name": "Eva" }],
+        "accounts": ["Anna", "Bo", "BragdTester", "Carl", "Eva", "Finn"],
+    });
+    vec![jul, ny, arena]
 }
 
 /// The clock of a Game with `body`'s time control, before it starts; null without one.

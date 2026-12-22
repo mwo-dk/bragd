@@ -135,13 +135,13 @@ impl Tiebreak {
 /// team meets the same opponents and Buchholz could not tell them apart. Every other group,
 /// Monrad and the Nordic Swiss too, goes by *almindelig korrektion*: Buchholz without the two
 /// lowest opponents, then with the second-lowest added back, then with the lowest too. A
-/// knockout ranks by how far a player went, and a Drop-in by its own standings: neither starts
-/// with a tiebreak.
+/// knockout ranks by how far a player went, and a Drop-in and an arena by their own standings:
+/// none of them starts with a tiebreak.
 pub fn defaults(system: System) -> Vec<Tiebreak> {
     match system {
         System::Dutch { .. } | System::Monrad | System::Nordic => vec![BuchholzCut2, BuchholzCut1, Buchholz],
         System::RoundRobin { .. } | System::Scheveningen { .. } => vec![SonnebornBerger],
-        System::Knockout | System::DropIn { .. } => vec![],
+        System::Knockout | System::DropIn { .. } | System::Arena => vec![],
     }
 }
 
@@ -427,6 +427,11 @@ pub fn standings(t: &Tournament) -> Vec<Standing> {
     // Points and the Rounds they come from: a Drop-in counts its own way.
     let (primary, percentage): (Vec<(u32, u32)>, bool) = match t.system {
         System::DropIn { standings } => (upto.drop_in_points(standings), standings == DropIn::Percentage),
+        // An arena's Games end in any order: every result counts, streaks and all.
+        System::Arena => {
+            let games: Vec<_> = t.played.iter().flat_map(|r| r.games.iter().copied()).collect();
+            (crate::arena::scores(n, &games).iter().map(|s| (s.points, s.games)).collect(), false)
+        }
         _ => (table.score.iter().map(|&s| (s, done as u32)).collect(), false),
     };
     // A knockout ranks by how far a player went: the Round they went out in, those still in first.
