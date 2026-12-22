@@ -96,4 +96,4 @@ A director or an arbiter. Only a director deletes a League.
 As your federation asks: see [Reporting results to your federation](reporting-results.md), country by country.
 
 ---
-[← Previous: Tournaments](tournaments.md) · [Next: Reporting results to your federation →](reporting-results.md)
+[← Previous: Tournaments](tournaments.md) · [Next: Online Tournaments →](online-tournaments.md)

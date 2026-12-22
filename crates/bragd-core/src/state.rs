@@ -40,10 +40,21 @@ pub struct AppState {
     pub upgraded_from: String,
     /// The Club files opened or made here, for the Clubs page's list.
     pub clubs: Vec<PathBuf>,
+    /// The Side boards window's place and size, kept where the system lets Bragd place it.
+    pub side_boards: Option<Placed>,
     /// The file is there but could not be read (no permission, say), or a newer Bragd wrote
     /// it: it is never saved over.
     #[serde(skip)]
     pub unreadable: bool,
+}
+
+/// A window's place and size, in logical pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Placed {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 /// state.json's format: its `format` key.

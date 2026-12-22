@@ -110,7 +110,7 @@ mod tests {
     }
 }
 
-fn view(id: i64, t: Tournament) -> View {
+pub(crate) fn view(id: i64, t: Tournament) -> View {
     let standings = t
         .standings()
         .into_iter()

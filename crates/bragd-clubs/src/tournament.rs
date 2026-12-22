@@ -478,6 +478,9 @@ pub struct Tournament {
     /// Backgammon only: each pairing is a match to this many points, and its result is the
     /// match's winner.
     pub match_to: Option<u32>,
+    /// Run online: its id on the Bragd server, whose results are brought back here. Empty
+    /// over the board.
+    pub online: String,
 }
 
 impl Default for Tournament {
@@ -499,6 +502,7 @@ impl Default for Tournament {
             variant: "chess".into(),
             handicap: None,
             match_to: None,
+            online: String::new(),
         }
     }
 }

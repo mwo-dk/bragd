@@ -621,6 +621,43 @@ impl Club {
         })
     }
 
+    /// Brings Tournament `id`, run online, home from the Bragd server's record `remote`: its
+    /// players, Rounds and log as the server has them. Each Game between members of this Club
+    /// that ended since the last time rates them at once, as a rating period, logged under the
+    /// Tournament's name; once every Round is played it counts as rated. How many Games were
+    /// rated.
+    pub fn bring_home(&self, by: i64, id: i64, remote: &Tournament) -> Result<usize> {
+        self.write(|| {
+            let who = self.director(by)?;
+            let t = self.tournament(id)?;
+            if t.online.is_empty() {
+                return Err(Error::Invalid("tournaments.error.not_online"));
+            }
+            let members: std::collections::HashSet<i64> = self.members()?.iter().map(|m| m.id).collect();
+            let member = |p: usize| remote.players.get(p).and_then(|p| p.member).filter(|m| members.contains(m));
+            let mut games = vec![];
+            for (r, round) in remote.played.iter().enumerate() {
+                for (b, g) in round.games.iter().enumerate() {
+                    let Some(o) = g.result.filter(|o| o.played()) else { continue };
+                    let here = t.played.get(r).and_then(|x| x.games.get(b));
+                    if here.is_some_and(|h| h.result.is_some() && (h.white, h.black) == (g.white, g.black)) {
+                        continue;
+                    }
+                    if let (Some(w), Some(k)) = (member(g.white), member(g.black)) {
+                        games.push((w, k, o.points().0 as f64 / 2.0));
+                    }
+                }
+            }
+            if !games.is_empty() {
+                self.rate_period(&who, &games, &t.name)?;
+            }
+            let home = Tournament { online: t.online.clone(), rated: remote.over(), ..remote.clone() };
+            self.changed(id);
+            self.db.execute("UPDATE tournaments SET data = ?2 WHERE id = ?1", params![id, json(&home)?])?;
+            Ok(games.len())
+        })
+    }
+
     /// A director replaces the last Round's pairing of Tournament `id` by hand, with a reason;
     /// the warnings it was kept with.
     pub fn set_pairing(&self, by: i64, id: i64, pairs: &[(usize, usize)], bye: Option<usize>, why: &str) -> Result<Vec<tournament::Warning>> {
@@ -1182,6 +1219,45 @@ mod tests {
         assert_eq!(c.rate_tournament(me, id), Err(Error::Invalid("tournaments.error.rated")));
         c.remove_tournament(me, id).unwrap();
         assert!(c.tournaments().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_online_tournament_rates_each_members_game_once_as_it_comes_home() {
+        use crate::tournament::{self, Outcome, Status};
+        let d = Tmp::new("home");
+        let c = Club::create(&d.club(), "B", System::Glicko2, "Mette").unwrap();
+        let me = c.members().unwrap()[0].id;
+        let bo = c.add(me, &Details { name: "Bo".into(), ..Details::default() }, Some(1500.0)).unwrap();
+        let cy = c.add(me, &Details { name: "Cy".into(), ..Details::default() }, Some(1500.0)).unwrap();
+        let mut t = Tournament::new("Jul", tournament::System::Dutch { baku: false }, 2, "").unwrap();
+        let id = c.add_tournament(me, &t).unwrap();
+        assert_eq!(c.bring_home(me, id, &t), Err(Error::Invalid("tournaments.error.not_online")));
+        c.change_tournament(me, id, |t, _| {
+            t.online = "t-1".into();
+            Ok(())
+        })
+        .unwrap();
+        // The server's record: Bo, Cy and a guest; Bo beats Cy, the guest has the bye.
+        for (n, m) in [("Bo", Some(bo)), ("Cy", Some(cy)), ("Guest", None)] {
+            let p = t.register(tournament::Player { name: n.into(), member: m, ..tournament::Player::default() }).unwrap();
+            t.set_status("", p, Status::Here).unwrap();
+        }
+        t.pair_next().unwrap();
+        let rating = |m| c.member(m).unwrap().rating.rating;
+        assert_eq!(c.bring_home(me, id, &t), Ok(0), "no result yet");
+        let board = t.played[0].games.iter().position(|g| g.white != 2 && g.black != 2).unwrap();
+        let g = t.played[0].games[board];
+        t.set_result("", 0, board, Some(if g.white == 0 { Outcome::White } else { Outcome::Black }), "").unwrap();
+        assert_eq!(c.bring_home(me, id, &t), Ok(1));
+        assert!(rating(bo) > 1500.0 && rating(cy) < 1500.0);
+        let home = c.tournament(id).unwrap();
+        assert_eq!((home.online.as_str(), home.players.len(), home.played.len(), home.rated), ("t-1", 3, 1, false));
+        assert_eq!(home.players[2].member, None, "the guest is a guest here too");
+        // Brought home again, the same Game is not rated twice.
+        let before = rating(bo);
+        assert_eq!(c.bring_home(me, id, &t), Ok(0));
+        assert_eq!(rating(bo), before);
+        assert!(c.log(0).unwrap().iter().any(|e| e.why == "Jul" && e.what == "rating"));
     }
 
     #[test]

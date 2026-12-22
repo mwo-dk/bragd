@@ -15,6 +15,11 @@
 .notices_dismissed array
 .notices_dismissed[] string
 .seen_version string
+.side_boards object
+.side_boards.height float
+.side_boards.width float
+.side_boards.x float
+.side_boards.y float
 .tip_last string
 .tip_shown int
 .tips_silenced array

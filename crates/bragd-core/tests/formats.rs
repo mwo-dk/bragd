@@ -82,6 +82,7 @@ fn state() -> AppState {
         upgraded: 1_800_000_004,
         upgraded_from: "0.9.0".into(),
         clubs: vec!["/home/anna/Skakklubben K.bragd-club".into()],
+        side_boards: Some(state::Placed { x: 1200.0, y: 40.0, width: 720.0, height: 520.0 }),
         unreadable: false,
     }
 }

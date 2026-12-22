@@ -241,14 +241,18 @@ fn provider_name(id: &str) -> String {
 }
 
 /// The text for the server's error `code`, in the user's language.
-fn error_text(code: &str) -> String {
+pub(crate) fn error_text(code: &str) -> String {
+    // A Club rule the server applied names its own text key, as over the board.
+    if code.starts_with("tournaments.") || code.starts_with("clubs.") {
+        return t!(code);
+    }
     let key = format!("friends.error.{code}");
     let text = t!(&key);
     if text == key { t!("online.error.server", "server" => SERVER.name, "error" => code) } else { text }
 }
 
 /// The JSON of an answer, or why there is none.
-fn read(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
+pub(crate) fn read(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
     let mut r = r.map_err(|e| t!("online.error.unreachable", "server" => SERVER.name, "why" => e))?;
     let status = r.status().as_u16();
     let v: Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap_or_default()).unwrap_or(Value::Null);
@@ -282,7 +286,7 @@ impl BragdServer {
     }
 
     /// The address now, and the account and everything with it forgotten when it changed.
-    fn base(&self) -> Result<String, String> {
+    pub(crate) fn base(&self) -> Result<String, String> {
         let now = self.address();
         let mut i = self.lock();
         if i.base != now {

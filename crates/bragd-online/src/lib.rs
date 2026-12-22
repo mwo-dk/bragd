@@ -18,6 +18,7 @@ pub mod ogs;
 pub mod server;
 pub mod session;
 pub mod talk;
+pub mod tournaments;
 pub mod words;
 
 pub use session::{ChallengeView, ChatLine, GameView, Online, View};

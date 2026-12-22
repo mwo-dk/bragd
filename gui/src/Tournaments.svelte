@@ -211,6 +211,43 @@
     order = o;
   }
   const tbName = (/** @type {string} */ code) => tv.all.find((/** @type {any} */ x) => x.code === code)?.name ?? code;
+
+  // Run online: the Bragd server's Clubs the user is in, and the form to hand the Tournament over.
+  /** @type {any} */
+  let online = $state(null);
+  /** @type {any[]|null} */
+  let serverClubs = $state(null);
+  async function runOnline() {
+    const v = await run(() => api.friendsView());
+    const clubs = v?.signedIn ? v.clubs : [];
+    serverClubs = clubs;
+    online = { club: clubs[0]?.id ?? "", minutes: 15, increment: 5, rated: false, inLoop: false, loopMinutes: 5, absentMinutes: 5 };
+  }
+  async function handOver(/** @type {SubmitEvent} */ e) {
+    e.preventDefault();
+    const o = online;
+    if (by === null) return;
+    const id = await run(() => api.otCreate({ by, id: tv.id, club: o.club, minutes: Number(o.minutes), increment: Number(o.increment), rated: o.rated, inLoop: o.inLoop, loopMinutes: Number(o.loopMinutes), absentMinutes: Number(o.absentMinutes) }));
+    if (id) {
+      online = null;
+      note = t("online_tournaments.handed_over");
+      await open(tv.id);
+    }
+  }
+  // An online Tournament's results come home while it is open here: each members' Game rates them at once.
+  async function bringHome(/** @type {boolean} */ quiet) {
+    if (by === null) return;
+    const n = quiet ? await api.otBringHome(by, tv.id).catch(() => null) : await run(() => api.otBringHome(by, tv.id));
+    if (n === null || n === undefined) return;
+    if (!quiet || n > 0) note = t("online_tournaments.brought_home", { n: num(n) });
+    const v = await api.tournamentView(tv.id).catch(() => null);
+    if (v && tv?.id === v.id) tv = v;
+  }
+  $effect(() => {
+    if (!T?.online || !director) return;
+    const timer = setInterval(() => bringHome(true), 10000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 {#snippet boards(/** @type {number} */ r, /** @type {string} */ by)}
@@ -328,6 +365,41 @@
         <button disabled={!director} onclick={remove}>{t("tournaments.remove")}</button>
       </div>
     </div>
+    {#if T.online}
+      <div class="row online">
+        <p class="dim">{t("online_tournaments.is_online")}</p>
+        <button disabled={!director} onclick={() => bringHome(false)}>{t("online_tournaments.bring_home")}</button>
+      </div>
+    {:else if !T.played.length && director}
+      {#if !online}
+        <div class="row"><button onclick={runOnline}>{t("online_tournaments.run_online")}</button></div>
+      {:else}
+        <form class="online" onsubmit={handOver}>
+          <h5>{t("online_tournaments.run_online")}</h5>
+          <p class="dim">{t("online_tournaments.run_online_hint")}</p>
+          {#if !serverClubs?.length}
+            <p class="dim">{t("online_tournaments.no_server_club")}</p>
+          {:else}
+            <div class="grid">
+              <label>{t("online_tournaments.server_club")} <select bind:value={online.club}>{#each serverClubs as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
+              <label>{t("online_tournaments.minutes")} <input type="number" min="1" max="180" required bind:value={online.minutes} /></label>
+              <label>{t("online_tournaments.increment")} <input type="number" min="0" max="180" required bind:value={online.increment} /></label>
+              <label>{t("online_tournaments.absent_minutes")} <input type="number" min="1" max="60" required bind:value={online.absentMinutes} /></label>
+            </div>
+            <label class="check"><input type="checkbox" bind:checked={online.rated} /> {t("online_tournaments.rated")}</label>
+            <label class="check"><input type="checkbox" bind:checked={online.inLoop} /> {t("online_tournaments.in_loop")}</label>
+            {#if online.inLoop}
+              <p class="dim">{t("online_tournaments.in_loop_hint")}</p>
+              <label>{t("online_tournaments.loop_minutes")} <input type="number" min="1" max="1440" required bind:value={online.loopMinutes} /></label>
+            {/if}
+          {/if}
+          <div class="row">
+            <button class="primary" disabled={!serverClubs?.length || !online.club}>{t("online_tournaments.hand_over")}</button>
+            <button type="button" onclick={() => (online = null)}>{t("common.cancel")}</button>
+          </div>
+        </form>
+      {/if}
+    {/if}
     <div class="tabs" role="tablist" tabindex="-1" onkeydown={tabKeys}>
       {#each TABS as id}
         <button role="tab" id="tn-tab-{id}" aria-controls="tn-panel" aria-selected={tab === id} tabindex={tab === id ? 0 : -1} class:current={tab === id} onclick={() => (set({ tournament_tab: id }), (error = note = ""))}>{t(`tournaments.tab.${id}`)}</button>
@@ -624,6 +696,15 @@
     gap: 0.4rem;
     flex-wrap: wrap;
     align-items: center;
+    margin: 0.3rem 0;
+  }
+  form.online {
+    border-left: 3px solid var(--accent);
+    padding-left: 0.6rem;
+    margin: 0.4rem 0;
+  }
+  h5 {
+    font-size: 0.95rem;
     margin: 0.3rem 0;
   }
   .row input[type="search"] {
