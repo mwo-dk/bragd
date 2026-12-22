@@ -130,7 +130,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 5rem 1fr 3.5rem 1fr 3.5rem 4.5rem 6rem 1fr 3rem 3.5rem;
+    grid-template-columns: 5.5rem 1fr 3.5rem 1fr 3.5rem 4.5rem 6rem 1fr 3rem 3.5rem;
     align-items: center;
     height: 28px;
     box-sizing: border-box;
