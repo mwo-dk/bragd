@@ -8,6 +8,7 @@
 //! Scores are whole numbers in the caller's own unit. With the usual 1, ½ and 0
 //! points the caller passes `win: 2` and records a draw as 1.
 
+pub mod arena;
 pub mod drop_in;
 pub mod dutch;
 pub mod knockout;
