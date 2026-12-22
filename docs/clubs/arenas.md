@@ -4,8 +4,11 @@
 
 An arena is an [online Tournament](online-tournaments.md) with no Rounds. It runs on the Bragd server for a fixed time. Whoever is free is paired at once with someone else who is free, so nobody waits for a Round to end. A director of the Club makes it for the Club's members and invited guests. In F1 → Features this is the entry `arenas`.
 
-<!-- screenshot: arenas-1100.png: an arena under way as its director sees it, at 1100 px: time left, the Games on, the standings with a player on a streak, the spectators' Chat -->
-<!-- screenshot: arenas-390.png: the same at 390 px -->
+![Play with Friends, 1100 px wide: the arena Julearena with 24 minutes left, the director's controls, two Games on, and the standings with Anna Holm on a streak](../screenshots/arenas-1100.png)
+*An arena as its director sees it, at 1100 px.*
+
+![The same at 390 px: the Games on and the standings below the director's controls](../screenshots/arenas-390.png)
+*At 390 px.*
 
 ## Contents
 

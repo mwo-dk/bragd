@@ -433,6 +433,7 @@
   }
   .streak {
     color: var(--accent);
+    margin-left: 0.4em;
   }
   .chat li {
     padding: 0.15rem 0;
