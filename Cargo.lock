@@ -566,6 +566,7 @@ dependencies = [
  "rules-chess",
  "rules-draughts",
  "rules-go",
+ "rules-senet",
  "rules-shogi",
  "rules-xiangqi",
  "rusqlite",

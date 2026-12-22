@@ -11,6 +11,7 @@ pub mod chess;
 pub mod export;
 pub mod library;
 pub mod player;
+pub mod records;
 pub mod replay;
 pub mod slice;
 pub mod stream;
@@ -25,6 +26,8 @@ pub fn formats(family: &str) -> &'static [&'static str] {
         "shogi" => &["KIF", "CSA"],
         "go" => &["SGF"],
         "draughts" => &["PDN"],
+        "senet" => &["Senet"],
+        "ur" => &["Ur"],
         _ => &[],
     }
 }
@@ -41,6 +44,7 @@ mod tests {
     fn formats_of_each_family() {
         assert_eq!(super::formats("go"), ["SGF"]);
         assert!(super::formats("chess").contains(&"ChessBase"));
+        assert_eq!(super::formats("ur"), ["Ur"]);
         assert!(super::formats("tafl").is_empty());
     }
 
@@ -51,6 +55,7 @@ mod tests {
         assert_eq!(super::url_formats("shogi"), ["KIF", "CSA"]);
         assert_eq!(super::url_formats("go"), ["SGF"]);
         assert_eq!(super::url_formats("draughts"), ["PDN"]);
+        assert_eq!(super::url_formats("senet"), ["Senet"]);
         assert!(super::url_formats("tafl").is_empty());
     }
 }

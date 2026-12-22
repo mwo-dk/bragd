@@ -56,6 +56,8 @@ pub const FEATURES: &[Feature] = &[
     friends("chat"),
     friends("calls"),
     f("databases", "knowledge/foreign-databases.md", "item:databases"),
+    only("senet_files", "knowledge/game-records.md", "item:databases", &["senet"]),
+    only("ur_files", "knowledge/game-records.md", "item:databases", &["ur"]),
     f("players", "knowledge/players.md", "item:databases"),
     f("parquet", "knowledge/parquet-export.md", "item:databases"),
     f("disk", "knowledge/disk-watch.md", "settings:knowledge"),
