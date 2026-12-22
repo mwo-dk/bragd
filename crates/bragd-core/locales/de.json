@@ -2386,7 +2386,6 @@
  "friends.error.playing": "Ihre Partie läuft: Der Chat der Zuschauer wartet, bis sie vorbei ist.",
  "friends.error.begun": "Eine Partie dieser Runde hat begonnen, daher bleibt ihre Auslosung bestehen.",
  "friends.error.why": "Schreiben Sie den Grund.",
- "friends.error.not_online": "Der Bragd-Server kann das noch nicht ausführen: spielen Sie mit Vorgabesteinen oder Backgammon-Matches über mehr als 1 Punkt.",
  "friends.error.format": "Ein neueres Bragd hat dieses Turnier geschrieben. Aktualisieren Sie Bragd, um es zu lesen.",
  "friends.error.no_member": "Dieses Mitglied steht nicht auf der Liste des Clubs.",
  "friends.error.no_chat": "Die beiden Spieler einer Turnierpartie haben keinen Chat.",

@@ -692,6 +692,8 @@ impl Game {
             Ok(())
         };
         if let Some((first, roll)) = bragd_core::throw::opening(family, &entries) {
+            // A match's Crawford game keeps saying so once the opening throw seats who starts.
+            let first = if initial.as_deref().is_some_and(|i| i.ends_with("crawford")) { format!("{first} crawford") } else { first };
             tx.execute("update public.games set initial = $2 where id = $1", &[&self.id, &first])?;
             initial = Some(first);
             record(tx, &mut entries, roll)?;

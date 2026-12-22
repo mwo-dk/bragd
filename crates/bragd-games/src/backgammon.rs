@@ -5,7 +5,9 @@
 //! `drop`. A roll is written by whoever threw it; nothing here throws.
 //!
 //! The initial position names who the opening roll seated first, `white` or
-//! `black`; with none, White moves first. The board has no standard text form,
+//! `black`, and `crawford` after it for a match's Crawford game, played with the cube out of
+//! play (`white crawford`, or `crawford` alone before the opening roll); with
+//! none, White moves first. The board has no standard text form,
 //! so [`State::position`] is a picture for reading only:
 //! `B1,-,…,W2 bar:0/0 off:0/0 cube:1- w`, points in White's numbering 1 to 24.
 //!
@@ -18,7 +20,7 @@ use crate::{
 };
 use rules_backgammon::board::{index_of, number_at};
 use rules_backgammon::{
-    Concession, Continuation, Destination, Entry, Game, Needed, Origin, POINTS, Play, Position,
+    Concession, Continuation, Cube, Destination, Entry, Game, Needed, Origin, POINTS, Play, Position,
     Side, Turn, WinReason,
 };
 use std::collections::BTreeMap;
@@ -27,8 +29,18 @@ pub(crate) fn start() -> String {
     "white".to_string()
 }
 
+/// Who moves first, and whether it is the Crawford game.
+fn initial_of(text: &str) -> Result<(Side, bool), GameError> {
+    let text = text.trim().to_ascii_lowercase();
+    match text.strip_suffix("crawford").map(str::trim) {
+        Some("") => Ok((Side::White, true)),
+        Some(first) => Ok((first_mover(first)?, true)),
+        None => Ok((first_mover(&text)?, false)),
+    }
+}
+
 fn first_mover(text: &str) -> Result<Side, GameError> {
-    match text.trim().to_ascii_lowercase().as_str() {
+    match text {
         "white" | "w" => Ok(Side::White),
         "black" | "b" => Ok(Side::Black),
         other => Err(GameError::bad_position(format!(
@@ -46,8 +58,9 @@ pub(crate) fn replay(initial: Option<&str>, entries: &[&str]) -> Result<State, G
 }
 
 fn game(initial: Option<&str>, entries: &[&str]) -> Result<(Game, Option<String>), GameError> {
-    let first = initial.map(first_mover).transpose()?.unwrap_or(Side::White);
-    let mut game = Game::from_position(Position::starting_with(first));
+    let (first, crawford) = initial.map(initial_of).transpose()?.unwrap_or((Side::White, false));
+    let start = Position::starting_with(first);
+    let mut game = if crawford { Game::with_cube(start, Cube::out_of_play()) } else { Game::from_position(start) };
     let mut resigned = None;
     for (index, entry) in entries.iter().enumerate() {
         if let Some(grade) = concession(entry) {

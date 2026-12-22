@@ -2399,7 +2399,6 @@
  "friends.error.playing": "Jūsu partija notiek: skatītāju tērzēšana gaida, kamēr tā beigsies.",
  "friends.error.begun": "Šīs kārtas partija jau sākusies, tāpēc tās sapārojums paliek.",
  "friends.error.why": "Pastāstiet, kāpēc.",
- "friends.error.not_online": "Bragd serveris to vēl nevar vadīt: izvēlieties handikapa akmeņus vai nardu mačus, kas ilgāki par 1 punktu.",
  "friends.error.format": "Jaunāka Bragd versija rakstīja šo turnīru. Atjauniniet Bragd, lai to varētu lasīt.",
  "friends.error.no_member": "Šāda biedra nav Kluba sarakstā.",
  "friends.error.no_chat": "Divu turnīra partijas spēlētājiem tērzēšanas nav.",

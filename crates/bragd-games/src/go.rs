@@ -42,6 +42,35 @@ pub(crate) fn replay(
     Ok(state(variant, &game))
 }
 
+/// A handicap Game's starting position: `stones` Black stones on the star points, corners
+/// first, then the sides, with the centre on an odd count from five, and half a point of komi;
+/// White moves first. One stone is Black first on an empty board, with the same komi. `None`
+/// for an even Game.
+pub(crate) fn handicap(variant: Variant, stones: u32) -> Result<Option<String>, GameError> {
+    if stones == 0 {
+        return Ok(None);
+    }
+    if stones > 9 {
+        return Err(GameError::bad_position("at most nine handicap stones"));
+    }
+    let size = variant.info().files as usize;
+    // The star points: the third line on 9×9, the fourth on bigger boards.
+    let lo = if size <= 9 { 2 } else { 3 };
+    let (mid, hi) = (size / 2, size - 1 - lo);
+    let corners = [(lo, lo), (hi, hi), (hi, lo), (lo, hi)];
+    let sides = [(lo, mid), (hi, mid), (mid, lo), (mid, hi)];
+    let mut stones_at: Vec<(usize, usize)> = vec![];
+    if stones >= 2 {
+        stones_at.extend(&corners[..stones.min(4) as usize]);
+        stones_at.extend(&sides[..match stones { 6 | 7 => 2, 8 | 9 => 4, _ => 0 }]);
+        if stones >= 5 && stones % 2 == 1 {
+            stones_at.push((mid, mid));
+        }
+    }
+    let rows: Vec<String> = (0..size).rev().map(|row| (0..size).map(|column| if stones_at.contains(&(column, row)) { 'X' } else { '.' }).collect()).collect();
+    Ok(Some(format!("{} {} 1", rows.join("/"), if stones == 1 { 'b' } else { 'w' })))
+}
+
 /// Black moves first and is seat 0.
 fn seat(variant: Variant, colour: Colour) -> Seat {
     Seat::of(variant, colour.index() as u8)

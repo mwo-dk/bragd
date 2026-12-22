@@ -103,6 +103,10 @@ pub struct Board {
     moves: Vec<String>,
     initial: Option<String>,
     clock: Value,
+    /// The Game's seat of the board's White: 1 where the Variant seats Black first (go).
+    white_seat: usize,
+    /// A backgammon match's score so far, White's then Black's.
+    score: Option<[u32; 2]>,
 }
 
 /// A Spectators' Chat line.
@@ -172,6 +176,7 @@ fn view_of(v: &Value) -> Res<View> {
             let i = b["board"].as_u64().unwrap_or(0);
             let g = last.and_then(|r| r.games.get(i as usize));
             let status = s(&b["status"]);
+            let white_seat = usize::from(b["white_seat"].as_u64() == Some(1));
             Board {
                 board: i,
                 game: s(&b["game"]),
@@ -183,6 +188,8 @@ fn view_of(v: &Value) -> Res<View> {
                 moves: b["moves"].as_array().map(|m| m.iter().map(s).collect()).unwrap_or_default(),
                 initial: b["initial"].as_str().map(str::to_string),
                 clock: b["clock"].clone(),
+                white_seat,
+                score: serde_json::from_value::<[u32; 2]>(b["score"].clone()).ok().map(|s| [s[white_seat], s[1 - white_seat]]),
             }
         })
         .collect();

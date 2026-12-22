@@ -166,9 +166,11 @@ impl Row {
         let round = last as i32 + 1;
         let seats = self.seats(tx)?;
         let games = tx.query(
-            "select board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial from public.games where tournament_id = $1 and round = $2",
+            "select distinct on (board) board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial, match_game \
+             from public.games where tournament_id = $1 and round = $2 order by board, match_game desc",
             &[&self.id, &round],
         )?;
+        let swap = black_first(&self.state.variant);
         let wait = i64::from(self.absent_s) + if self.in_loop && !now { i64::from(self.loop_s) } else { 0 };
         let absent_due = self.status == "running" && self.since_round.is_some_and(|s| s >= wait);
         for b in 0..self.state.played[last].games.len() {
@@ -187,17 +189,23 @@ impl Row {
                 Some(r) => {
                     let id: uuid::Uuid = r.get(1);
                     match r.get::<_, &str>(2) {
-                        "over" => outcome(r.get(3), r.get(4), || {
-                            let entries: Vec<String> =
-                                tx.query("select entry from public.moves where game_id = $1 order by ply", &[&id]).ok()?.iter().map(|m| m.get(0)).collect();
-                            bragd_games::replay(r.get::<_, &str>(5), r.get::<_, Option<&str>>(6), &entries).ok()?.outcome?.winner.map(|w| w.index)
-                        }),
+                        // A match game the rules ended: the match goes on until someone has its points.
+                        "over" if self.state.match_to.is_some_and(|n| n > 1) && r.get::<_, &str>(3).ends_with(" points") => {
+                            match self.match_on(tx, round, b, r.get(7))? {
+                                Some(o) => o,
+                                None => continue,
+                            }
+                        }
+                        "over" => colours(
+                            swap,
+                            outcome(r.get(3), r.get(4), || winner(tx, id, r.get(5), r.get(6))),
+                        ),
                         // A player who left lets their clock run out.
                         "playing" => {
                             let game = Game::load(tx, id)?;
                             let Some(side) = game.flagged() else { continue };
                             game.end(tx, Some(1 - side), "time")?;
-                            if side == 0 { Outcome::Black } else { Outcome::White }
+                            colours(swap, if side == 0 { Outcome::Black } else { Outcome::White })
                         }
                         "waiting" => {
                             let there = |p: usize| seats[p].is_some_and(|(_, ready)| ready >= round);
@@ -213,7 +221,7 @@ impl Row {
                                 (false, true) => Outcome::BlackForfeit,
                                 _ => Outcome::DoubleForfeit,
                             };
-                            forfeit(tx, id, o, "absent")?;
+                            forfeit(tx, id, colours(swap, o), "absent")?;
                             // Left out of later Rounds until they say they are there again.
                             for (p, gone) in [(g.white, o != Outcome::WhiteForfeit), (g.black, o != Outcome::BlackForfeit)] {
                                 if gone {
@@ -244,17 +252,13 @@ impl Row {
     fn make_games(&mut self, tx: &mut Transaction) -> Result<(), Error> {
         let seats = self.seats(tx)?;
         let last = self.state.played.len() - 1;
-        let round = last as i32 + 1;
-        let variant = self.state.variant.clone();
         for b in 0..self.state.played[last].games.len() {
             let g = self.state.played[last].games[b];
             match (seats[g.white], seats[g.black]) {
                 (Some((w, _)), Some((k, _))) => {
-                    tx.execute(
-                        "insert into public.games (first, second, challenger, variant, clock_ms, increment_ms, rated, status, tournament_id, round, board) \
-                         values ($1, $2, $1, $3, $4, $5, $6, 'waiting', $7, $8, $9)",
-                        &[&w, &k, &variant, &self.clock_ms, &self.increment_ms, &self.rated, &self.id, &round, &(b as i32)],
-                    )?;
+                    // Go's handicap: the weaker player, Black, has the stones and White moves first.
+                    let initial = bragd_games::go_handicap(&self.state.variant, g.handicap).ok().flatten();
+                    self.board_game(tx, b, 0, [w, k], initial.as_deref())?;
                 }
                 // A seat whose account is gone loses the board at once.
                 (w, k) => {
@@ -270,12 +274,47 @@ impl Row {
         Ok(())
     }
 
+    /// Makes game `n` of the last Round's board `b` between `players` (White's account, then
+    /// Black's), waiting for them, seated as the Variant seats its colours.
+    fn board_game(&self, tx: &mut Transaction, b: usize, n: i32, players: [uuid::Uuid; 2], initial: Option<&str>) -> Result<uuid::Uuid, Error> {
+        let [first, second] = if black_first(&self.state.variant) { [players[1], players[0]] } else { players };
+        let round = self.state.played.len() as i32;
+        Ok(tx
+            .query_one(
+                "insert into public.games (first, second, challenger, variant, clock_ms, increment_ms, rated, status, tournament_id, round, board, match_game, initial) \
+                 values ($1, $2, $1, $3, $4, $5, $6, 'waiting', $7, $8, $9, $10, $11) returning id",
+                &[&first, &second, &self.state.variant, &self.clock_ms, &self.increment_ms, &self.rated, &self.id, &round, &(b as i32), &n, &initial],
+            )?
+            .get(0))
+    }
+
+    /// A backgammon match on board `b`, whose game `n` the rules just ended: its result once a
+    /// player has the match's points, or else the next game, begun at once (the Crawford game
+    /// first, the first time a player is a point short).
+    fn match_on(&mut self, tx: &mut Transaction, round: i32, b: usize, n: i32) -> Result<Option<Outcome>, Error> {
+        let to = self.state.match_to.unwrap_or(1);
+        let (score, crawford_played) = match_score(tx, self.id, round, b)?;
+        if let Some(w) = (0..2).find(|&i| score[i] >= to) {
+            return Ok(Some(colours(black_first(&self.state.variant), if w == 0 { Outcome::White } else { Outcome::Black })));
+        }
+        let g = self.state.played[round as usize - 1].games[b];
+        let seats = self.seats(tx)?;
+        let (Some((w, _)), Some((k, _))) = (seats[g.white], seats[g.black]) else { return Ok(None) };
+        let crawford = !crawford_played && score.contains(&(to - 1));
+        let id = self.board_game(tx, b, n + 1, [w, k], crawford.then_some("crawford"))?;
+        Game::load(tx, id)?.start(tx)?;
+        Ok(None)
+    }
+
     /// The last Round's board where seat `p` plays and has no result yet, and its Game.
     fn pending_board(&self, tx: &mut Transaction, p: usize) -> Result<Option<(usize, Option<BoardGame>)>, Error> {
         let Some(last) = self.state.played.len().checked_sub(1) else { return Ok(None) };
         let Some(b) = self.state.played[last].games.iter().position(|g| g.result.is_none() && (g.white == p || g.black == p)) else { return Ok(None) };
         let game = tx
-            .query_opt("select id, status from public.games where tournament_id = $1 and round = $2 and board = $3", &[&self.id, &(last as i32 + 1), &(b as i32)])?
+            .query_opt(
+                "select id, status from public.games where tournament_id = $1 and round = $2 and board = $3 order by match_game desc limit 1",
+                &[&self.id, &(last as i32 + 1), &(b as i32)],
+            )?
             .map(|r| (r.get(0), r.get(1)));
         Ok(Some((b, game)))
     }
@@ -306,6 +345,50 @@ fn outcome(result: &str, reason: &str, winner: impl FnOnce() -> Option<u8>) -> O
             None => Outcome::Draw,
         },
     }
+}
+
+/// Whether the Variant seats Black first (go): its Game's first seat is the board's Black.
+fn black_first(variant: &str) -> bool {
+    bragd_games::variant(variant).is_ok_and(|v| v.info().sides[0] == "Black")
+}
+
+/// `o` with White and Black swapped when `swap`: a board's result from its Game's seats, or
+/// the other way.
+fn colours(swap: bool, o: Outcome) -> Outcome {
+    match (swap, o) {
+        (false, o) => o,
+        (true, Outcome::White) => Outcome::Black,
+        (true, Outcome::Black) => Outcome::White,
+        (true, Outcome::WhiteForfeit) => Outcome::BlackForfeit,
+        (true, Outcome::BlackForfeit) => Outcome::WhiteForfeit,
+        (true, o) => o,
+    }
+}
+
+/// The seat whose rules' win the Game `id` is, from its moves.
+fn winner(tx: &mut Transaction, id: uuid::Uuid, variant: &str, initial: Option<&str>) -> Option<u8> {
+    let entries: Vec<String> = tx.query("select entry from public.moves where game_id = $1 order by ply", &[&id]).ok()?.iter().map(|m| m.get(0)).collect();
+    bragd_games::replay(variant, initial, &entries).ok()?.outcome?.winner.map(|w| w.index)
+}
+
+/// A backgammon match's score on a board, by seat, from the points of its games that the rules
+/// ended, and whether its Crawford game was played.
+fn match_score(tx: &mut Transaction, tournament: uuid::Uuid, round: i32, board: usize) -> Result<([u32; 2], bool), Error> {
+    let games = tx.query(
+        "select id, coalesce(result, ''), variant, initial from public.games where tournament_id = $1 and round = $2 and board = $3 and status = 'over' order by match_game",
+        &[&tournament, &round, &(board as i32)],
+    )?;
+    let mut score = [0, 0];
+    let mut crawford = false;
+    for g in &games {
+        let initial: Option<String> = g.get(3);
+        crawford |= initial.as_deref().is_some_and(|i| i.ends_with("crawford"));
+        let points = g.get::<_, &str>(1).strip_suffix(" points").and_then(|p| p.parse::<u32>().ok());
+        if let (Some(p), Some(w)) = (points, winner(tx, g.get(0), g.get(2), initial.as_deref())) {
+            score[usize::from(w)] += p;
+        }
+    }
+    Ok((score, crawford))
 }
 
 /// Ends a Game nobody played, or that the director decided, with `o`; never rated.
@@ -449,10 +532,6 @@ fn create(tx: &mut Transaction, me: uuid::Uuid, body: &Value) -> Res {
     let given = parse(body["tournament"].clone())?;
     let mut t = Tournament::new(&given.name, given.system, given.rounds, &given.date)?;
     t.set_game(&given.variant, given.handicap, given.match_to)?;
-    // The referee plays single Games: no handicap stones, and a backgammon match of one game.
-    if t.handicap.is_some() || t.match_to.is_some_and(|n| n != 1) {
-        return Err(Error(409, "not_online"));
-    }
     t.place = given.place.chars().filter(|c| !c.is_control()).take(100).collect();
     t.tiebreaks = given.tiebreaks;
     t.white_first = given.white_first;
@@ -635,12 +714,12 @@ fn act(tx: &mut Transaction, t: &mut Row, seen: Seen, me: uuid::Uuid, what: &str
             if let Some(o) = result
                 && let Some(game) = tx
                     .query_opt(
-                        "select id from public.games where tournament_id = $1 and round = $2 and board = $3 and status in ('waiting', 'playing')",
+                        "select id from public.games where tournament_id = $1 and round = $2 and board = $3 and status in ('waiting', 'playing') order by match_game desc limit 1",
                         &[&t.id, &(round as i32 + 1), &(board as i32)],
                     )?
                     .map(|r| r.get(0))
             {
-                forfeit(tx, game, o, "director")?;
+                forfeit(tx, game, colours(black_first(&t.state.variant), o), "director")?;
             }
         }
         "playoff" => {
@@ -704,11 +783,14 @@ fn act(tx: &mut Transaction, t: &mut Row, seen: Seen, me: uuid::Uuid, what: &str
 fn withdraw(tx: &mut Transaction, t: &mut Row, p: usize, who: &str) -> Result<(), Error> {
     if let Some((b, Some((game, status)))) = t.pending_board(tx, p)? {
         let white = t.state.played.last().map(|r| r.games[b].white == p).unwrap_or(false);
+        let swap = black_first(&t.state.variant);
+        // The seat of the one who withdraws: White's is the first unless the Variant seats Black first.
+        let seat = u8::from(white == swap);
         match status.as_str() {
             "playing" => {
-                Game::load(tx, game)?.end(tx, Some(if white { 1 } else { 0 }), "resign")?;
+                Game::load(tx, game)?.end(tx, Some(1 - seat), "resign")?;
             }
-            "waiting" => forfeit(tx, game, if white { Outcome::BlackForfeit } else { Outcome::WhiteForfeit }, "withdrawn")?,
+            "waiting" => forfeit(tx, game, colours(swap, if white { Outcome::BlackForfeit } else { Outcome::WhiteForfeit }), "withdrawn")?,
             _ => {}
         }
     }
@@ -726,24 +808,31 @@ fn playing(tx: &mut Transaction, t: &Row, p: usize) -> Result<bool, Error> {
 /// spectators' Chat unless the caller's own Game is on.
 fn view(tx: &mut Transaction, t: &Row, seen: Seen, me: Option<uuid::Uuid>) -> Res {
     let round = t.state.played.len() as i32;
-    let boards: Vec<Value> = tx
+    let rows = tx
         .query(
-            "select g.board, g.id, g.status, coalesce(g.result, ''), coalesce(g.reason, ''), g.initial, g.clock_ms, g.increment_ms, g.left_first, g.left_second, g.clock_side, \
+            "select distinct on (g.board) g.board, g.id, g.status, coalesce(g.result, ''), coalesce(g.reason, ''), g.initial, g.clock_ms, g.increment_ms, g.left_first, g.left_second, g.clock_side, \
              coalesce((extract(epoch from now() - g.turn_started) * 1000)::bigint, 0), \
              coalesce((select array_agg(m.entry order by m.ply) from public.moves m where m.game_id = g.id), '{}') \
-             from public.games g where g.tournament_id = $1 and g.round = $2 order by g.board",
+             from public.games g where g.tournament_id = $1 and g.round = $2 order by g.board, g.match_game desc",
             &[&t.id, &round],
-        )?
-        .iter()
-        .map(|r| {
-            json!({
-                "board": r.get::<_, i32>(0), "game": r.get::<_, uuid::Uuid>(1).to_string(), "status": r.get::<_, String>(2),
-                "result": r.get::<_, String>(3), "reason": r.get::<_, String>(4), "initial": r.get::<_, Option<String>>(5),
-                "clock": clock(r.get(2), r.get(6), r.get(7), [r.get(8), r.get(9)], r.get(10), r.get(11)),
-                "moves": r.get::<_, Vec<String>>(12),
-            })
-        })
-        .collect();
+        )?;
+    let swap = black_first(&t.state.variant);
+    let mut boards: Vec<Value> = vec![];
+    for r in &rows {
+        let board = r.get::<_, i32>(0);
+        // A backgammon match's score so far, White's then Black's.
+        let score = match t.state.match_to {
+            Some(n) if n > 1 => Some(match_score(tx, t.id, round, board as usize)?.0),
+            _ => None,
+        };
+        boards.push(json!({
+            "board": board, "game": r.get::<_, uuid::Uuid>(1).to_string(), "status": r.get::<_, String>(2),
+            "result": r.get::<_, String>(3), "reason": r.get::<_, String>(4), "initial": r.get::<_, Option<String>>(5),
+            "clock": clock(r.get(2), r.get(6), r.get(7), [r.get(8), r.get(9)], r.get(10), r.get(11)),
+            "moves": r.get::<_, Vec<String>>(12),
+            "white_seat": u8::from(swap), "score": score,
+        }));
+    }
     let mine = match seen.seat {
         Some(p) => playing(tx, t, p)?,
         None => false,

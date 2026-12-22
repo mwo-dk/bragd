@@ -272,9 +272,9 @@
             {#each tv.boards as b (b.board)}
               <tr>
                 <td class="num">{num(b.board + 1)}</td>
-                <td>{b.white} <small class="hint">{clock(b.clock, 0)}</small></td>
-                <td>{b.black} <small class="hint">{clock(b.clock, 1)}</small></td>
-                <td>{b.result || b.statusText}</td>
+                <td>{b.white} <small class="hint">{clock(b.clock, b.whiteSeat)}</small></td>
+                <td>{b.black} <small class="hint">{clock(b.clock, 1 - b.whiteSeat)}</small></td>
+                <td>{#if b.score && !b.result}{num(b.score[0])}–{num(b.score[1])} · {/if}{b.result || b.statusText}</td>
                 {#if tv.director}<td><button onclick={() => (fix = { board: b.board, result: "", why: "" })} disabled={busy}>{t("online_tournaments.set_result")}</button></td>{/if}
               </tr>
             {/each}

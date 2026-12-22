@@ -2399,7 +2399,6 @@
  "friends.error.playing": "Vaše partie běží: chat diváků čeká, až skončí.",
  "friends.error.begun": "Partie tohoto kola už začala, takže její losování zůstává.",
  "friends.error.why": "Napište důvod.",
- "friends.error.not_online": "Server Bragd to zatím neumí: použijte handicapové kameny, nebo zápasy v backgammonu delší než 1 bod.",
  "friends.error.format": "Tento turnaj zapsal novější Bragd. Aktualizujte Bragd, abyste ho mohli číst.",
  "friends.error.no_member": "Tento člen není na seznamu klubu.",
  "friends.error.no_chat": "Dva hráči partie turnaje nemají chat.",
