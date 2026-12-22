@@ -65,11 +65,18 @@ pub enum Format {
     NzJson,
     /// The Swedish Chess Federation's API: a JSON array of players, each with an `elo` object.
     SsfJson,
-    /// The Czech Chess Federation's: an old binary Excel file (BIFF) with a header row.
+    /// Swiss Manager's old binary Excel file (BIFF) with a header row, as the Czech and Greek
+    /// federations write it: the same columns, their names in different case.
     LokXls,
     /// The Colombian Chess Federation's: comma-separated, a header, Latin-1 where a name has
     /// accents.
     FcaCsv,
+    /// The Royal Dutch Chess Federation's: `;`-separated, Windows-1252, each line ending in a `;`,
+    /// no FIDE ID.
+    KnsbCsv,
+    /// The Japan Chess Association's: an xlsx whose second sheet holds the list, under a row
+    /// holding its date.
+    JcaXlsx,
 }
 
 /// A rating list Bragd can fetch: its id (the Source's), its short name, where it is, the file it
@@ -129,6 +136,15 @@ pub const LISTS: &[List] = &[
     List { id: "lok-ratings", name: "ŠSČR", url: "https://elo.miramal.com/download/lok_sm_cz.xls", file: "lok-ratings.xls", size: 4_800_000, format: Format::LokXls, region: "cz", language: "cs", federation: "CZE", link: "" },
     // A new file name each month (`EloNov.csv`), linked from the federation's Elo page.
     List { id: "fca-ratings", name: "FCA", url: "https://federacioncolombianadeajedrez.com/elo-2/", file: "fca-ratings.csv", size: 2_100_000, format: Format::FcaCsv, region: "co", language: "", federation: "COL", link: "/ELO/" },
+    // The same address each month: the KNSB asks software to fetch it there. By region only:
+    // Dutch is also Belgium's.
+    List { id: "knsb-ratings", name: "KNSB", url: "https://www.schaakbond.nl/files/KLASSIEK.zip", file: "knsb-ratings.zip", size: 300_000, format: Format::KnsbCsv, region: "nl", language: "", federation: "NED", link: "" },
+    // A new file each month (`2026-12-01.xlsx`), linked from the newest post of the rating
+    // category's feed.
+    List { id: "jca-ratings", name: "JCA", url: "https://japanchess.org/category/rating/feed/", file: "jca-ratings.xlsx", size: 100_000, format: Format::JcaXlsx, region: "jp", language: "ja", federation: "JPN", link: "/wp-content/uploads/" },
+    // A new file each half year (`ratings2026b.zip`), linked from the newest post of the Elo
+    // category's feed.
+    List { id: "eso-ratings", name: "ΕΣΟ", url: "https://www.chessfed.gr/archives/category/elo/feed", file: "eso-ratings.zip", size: 3_900_000, format: Format::LokXls, region: "gr", language: "el", federation: "GRE", link: "/files/elo/" },
 ];
 
 /// The address of the first file `html` links to whose address holds `link` and ends in
@@ -320,7 +336,7 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
             let find = |name: &str| {
                 #[cfg(test)]
                 LOOKUPS.set(LOOKUPS.get() + 1);
-                head.iter().position(|h| h == name)
+                head.iter().position(|h| h.eq_ignore_ascii_case(name))
             };
             let cols = [find("ID_no"), find("Name"), find("Fed"), find("ClubName"), find("Title"), find("Rtg_nat"), find("BirthDay"), find("FIDE_no")];
             for row in rows {
@@ -334,23 +350,56 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
                     title: at(title),
                     // `Rtg_nat` is the national rating, `Rtg_int` FIDE's.
                     rating: number(&at(rating)),
-                    // The birth day is written `00.00.YYYY`.
-                    born: number(at(born).rsplit('.').next().unwrap_or("")),
+                    // The birth day is written `00.00.YYYY` (Czech) or `YYYY/MM/DD` (Greek).
+                    born: number(at(born).split(['.', '/']).find(|y| y.len() == 4).unwrap_or("")),
                     fide_id: id(&at(fide)),
                     ..Player::default()
                 })?;
             }
             Ok(())
         }
-        Format::DsuCsv | Format::EcfCsv | Format::CfcCsv | Format::FinCsv | Format::FcaCsv => {
+        Format::JcaXlsx => {
+            use calamine::Reader;
+            let mut bytes = vec![];
+            r.read_to_end(&mut bytes)?;
+            let mut book = calamine::Xlsx::new(io::Cursor::new(bytes)).map_err(io::Error::other)?;
+            // The first sheet explains the columns; the second is the list.
+            let sheet = book.worksheet_range_at(1).ok_or_else(|| io::Error::other("the Excel file has no list sheet"))?.map_err(io::Error::other)?;
+            let mut rows = sheet.rows().skip_while(|r| r.first().is_none_or(|c| c.to_string().trim() != "ID"));
+            let head: Vec<String> = rows.next().map(|h| h.iter().map(|c| c.to_string().trim().to_string()).collect()).unwrap_or_default();
+            let find = |name: &str| {
+                #[cfg(test)]
+                LOOKUPS.set(LOOKUPS.get() + 1);
+                head.iter().position(|h| h == name)
+            };
+            // `ST` is the standard rating and `RP` the rapid one, 0 for none.
+            let [id_no, name, rating, rapid] = [find("ID"), find("Name"), find("ST"), find("RP")];
+            for row in rows {
+                let at = |i: Option<usize>| i.and_then(|i| row.get(i)).map_or(String::new(), |c| c.to_string().trim().to_string());
+                if at(id_no).is_empty() {
+                    continue;
+                }
+                each(Player {
+                    id: at(id_no),
+                    name: at(name),
+                    federation: "JPN".into(),
+                    rating: number(&at(rating)),
+                    rapid: number(&at(rapid)),
+                    ..Player::default()
+                })?;
+            }
+            Ok(())
+        }
+        Format::DsuCsv | Format::EcfCsv | Format::CfcCsv | Format::FinCsv | Format::FcaCsv | Format::KnsbCsv => {
             struct CsvCols {
                 cfc: [Option<usize>; 6],
                 fin: [Option<usize>; 10],
                 fca: [Option<usize>; 9],
+                knsb: [Option<usize>; 6],
                 dsu: [Option<usize>; 9],
                 ecf: [Option<usize>; 9],
             }
-            let sep = if matches!(format, Format::DsuCsv | Format::FinCsv) { ';' } else { ',' };
+            let sep = if matches!(format, Format::DsuCsv | Format::FinCsv | Format::KnsbCsv) { ';' } else { ',' };
             let mut head: Vec<String> = vec![];
             let mut cols: Option<CsvCols> = None;
             lines(r, |line| {
@@ -368,6 +417,7 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
                             cfc: [None; 6],
                             fin: [None; 10],
                             fca: [None; 9],
+                            knsb: [None; 6],
                             dsu: [None; 9],
                             ecf: [None; 9],
                         };
@@ -408,6 +458,9 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
                                     find("Birthday", false),
                                     find("FIDE", false),
                                 ]
+                            }
+                            Format::KnsbCsv => {
+                                c.knsb = [find("Relatienummer", false), find("Naam", false), find("Titel", false), find("FED", false), find("Rating", false), find("Geboren", false)]
                             }
                             Format::DsuCsv => {
                                 c.dsu = [
@@ -493,6 +546,19 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
                             fide_id: id(at(fide)),
                         }
                     }
+                    // `Rating` is the KNSB rating, empty for none; the list has no FIDE ID.
+                    Format::KnsbCsv => {
+                        let [id_no, name, title, fed, rating, born] = cols.knsb;
+                        Player {
+                            id: at(id_no).into(),
+                            name: at(name).into(),
+                            federation: at(fed).into(),
+                            title: at(title).into(),
+                            rating: number(at(rating)),
+                            born: number(at(born)),
+                            ..Player::default()
+                        }
+                    }
                     // `Nr` twice: the DSU member number first, the FIDE ID last.
                     Format::DsuCsv => {
                         let [id_no, name, club, title, rating, rapid, blitz, born, fide] = cols.dsu;
@@ -509,7 +575,7 @@ pub fn parse(format: Format, r: &mut dyn BufRead, each: Each) -> io::Result<()> 
                             fide_id: at(fide).into(),
                         }
                     }
-                    Format::EcfCsv | Format::FideTxt | Format::NzJson | Format::SsfJson | Format::LokXls => {
+                    Format::EcfCsv | Format::FideTxt | Format::NzJson | Format::SsfJson | Format::LokXls | Format::JcaXlsx => {
                         let [id_no, name, fed, club, title, rating, rapid, blitz, fide] = cols.ecf;
                         Player {
                             id: at(id_no).into(),
@@ -562,7 +628,8 @@ impl<R: Read> Read for Limited<R> {
 pub fn read(list: &List, file: &Path, each: Each) -> io::Result<()> {
     let mut f = std::fs::File::open(file)?;
     let mut magic = [0; 4];
-    let zipped = f.read(&mut magic)? == 4 && magic == *b"PK\x03\x04";
+    // An xlsx is a zip of its own, read whole.
+    let zipped = f.read(&mut magic)? == 4 && magic == *b"PK\x03\x04" && list.format != Format::JcaXlsx;
     f.seek(io::SeekFrom::Start(0))?;
     if !zipped {
         return parse(list.format, &mut BufReader::new(f), each);
@@ -1043,6 +1110,55 @@ mod tests {
         // No FIDE ID, and one written after a no-break space.
         assert_eq!((ps[1].fide_id.as_str(), ps[1].rating, ps[1].rapid, ps[1].born), ("", Some(1453), None, Some(2004)));
         assert_eq!((ps[2].fide_id.as_str(), ps[2].born), ("144455000", None));
+    }
+
+    #[test]
+    fn the_dutch_list_is_read_in_latin_1_with_no_fide_id() {
+        let ps = parsed(Format::KnsbCsv, include_bytes!("../tests/fixtures/knsb-klassiek.csv"));
+        assert_eq!(ps.len(), 2);
+        let p = &ps[0];
+        assert_eq!((p.id.as_str(), p.name.as_str(), p.title.as_str(), p.federation.as_str(), p.fide_id.as_str()), ("8123456", "Daniëls, Johan", "FM", "NED", ""));
+        assert_eq!((p.rating, p.born), (Some(2287), Some(1979)));
+        assert_eq!((ps[1].name.as_str(), ps[1].rating, ps[1].born), ("'t Hart, Anna", None, Some(2012)));
+    }
+
+    #[test]
+    fn the_japanese_list_is_read_from_the_second_sheet_of_its_xlsx() {
+        let d = std::env::temp_dir().join(format!("bragd-lists-jca-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("jca-ratings.xlsx");
+        std::fs::write(&file, include_bytes!("../tests/fixtures/jca-ratings.xlsx")).unwrap();
+        // An xlsx is a zip too: it must not be unpacked as a zipped list.
+        let jca = LISTS.iter().find(|l| l.id == "jca-ratings").unwrap();
+        let mut ps = vec![];
+        read(jca, &file, &mut |p| {
+            ps.push(p);
+            Ok(())
+        })
+        .unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(ps.len(), 2);
+        let p = &ps[0];
+        assert_eq!((p.id.as_str(), p.name.as_str(), p.federation.as_str()), ("N07920247", "Yamada Taro", "JPN"));
+        assert_eq!((p.rating, p.rapid), (Some(1834), Some(1702)));
+        assert_eq!((ps[1].rating, ps[1].rapid), (None, Some(1450)));
+    }
+
+    #[test]
+    fn the_greek_list_is_read_from_its_excel_file_with_its_own_header_case() {
+        let ps = parsed(Format::LokXls, include_bytes!("../tests/fixtures/eso-ratings.xls"));
+        assert_eq!(ps.len(), 2);
+        let p = &ps[0];
+        assert_eq!((p.id.as_str(), p.name.as_str(), p.federation.as_str(), p.club.as_str(), p.fide_id.as_str()), ("12345", "ΠΑΠΑΔΟΠΟΥΛΟΣ, ΓΙΩΡΓΟΣ", "GRE", "Σ.Ο. Αθηνών", "4201234"));
+        // The birthday is written `YYYY/MM/DD`.
+        assert_eq!((p.rating, p.born), (Some(2104), Some(1990)));
+        assert_eq!((ps[1].rating, ps[1].fide_id.as_str(), ps[1].born), (None, "", Some(2011)));
+    }
+
+    #[test]
+    fn a_list_is_found_by_its_link_in_a_feed() {
+        let rss = r#"<item><content:encoded><![CDATA[<p><a href="https://japanchess.org/wp-content/uploads/2026/11/2026-12-01.xlsx">2026-12-01</a></p>]]></content:encoded></item><item><content:encoded><![CDATA[<a href="https://japanchess.org/wp-content/uploads/2026/10/2026-11-01.xlsx">x</a>]]></content:encoded></item>"#;
+        assert_eq!(file_link(rss, "/wp-content/uploads/", ".xlsx").as_deref(), Some("https://japanchess.org/wp-content/uploads/2026/11/2026-12-01.xlsx"));
     }
 
     #[test]
