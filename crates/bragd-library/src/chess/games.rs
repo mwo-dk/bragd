@@ -299,6 +299,9 @@ impl Table {
                 .name("chess-games".into())
                 .spawn(move || index(|each| {
                     scan::scid_heads(&b, &st, &rd, each)?;
+                    if b.names_cut() {
+                        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the names file ends in the middle of a name"));
+                    }
                     // SCID 5's index has no count, but a part of an entry says it was cut.
                     if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
                 }, &sh, Format::Pgn, limits))?;
@@ -332,17 +335,26 @@ impl Table {
     }
 
     /// How many Games the file says it has and does not: it was cut short. Only SCID 4's index
-    /// says how many it has.
+    /// and a ChessBase header (in records, which may be texts) say how many they have.
     pub fn missing(&self) -> u64 {
+        if super::bases::is_cbh(&self.path) && archived_pgn(&self.path).is_none() {
+            return super::bases::cbh_missing(&self.path).unwrap_or(0);
+        }
         self.scid.as_ref().map_or(0, |b| b.stated().saturating_sub(b.count).into())
     }
 
-    /// Whether the file has every byte of the game at index `i`: false where a SCID database's
-    /// games file was cut before the game's end, which `game` gives without its last moves.
+    /// Whether the file has every byte of the game at index `i`: false where a SCID or ChessBase
+    /// database's games file was cut before the game's end, which `game` gives without its last
+    /// moves.
     pub fn has_all_of(&self, i: u32) -> bool {
-        let Some(base) = &self.scid else { return true };
         let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).recs.get(i as usize).map(|r| r.offset);
-        at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games)
+        if let Some(base) = &self.scid {
+            return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
+        }
+        if super::bases::is_cbh(&self.path) && archived_pgn(&self.path).is_none() {
+            return at.is_some_and(|n| super::bases::cbh_has_moves(&self.path, n));
+        }
+        true
     }
 
     /// The games that `q` lets through, in its order: their indices (from 0). A position is

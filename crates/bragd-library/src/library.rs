@@ -1709,6 +1709,54 @@ pub(crate) mod tests {
         }
     }
 
+    /// A names file cut short: the Games come, with what the file says of why it is not whole.
+    #[test]
+    fn a_names_file_cut_short_is_not_the_whole_file() {
+        let d = Dir::new("cut-names");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        for (cut, len) in [("sn4", 558 / 2), ("sn5", 618 / 2)] {
+            let got = import(&mut lib, &cut_scid(&d.0.join(cut), cut, len), "club");
+            assert_eq!((got.read, got.whole()), (30, false), "{cut}");
+            assert!(got.error.as_deref().is_some_and(|e| e.contains("names file")), "{cut}: {got:?}");
+        }
+    }
+
+    /// The test ChessBase database in `d`, its header's count set to `stated`, its file ending in
+    /// `cut` left with `len` bytes (all of it for `None`).
+    fn cut_cbh(d: &Path, stated: u32, cut: &str, len: Option<u64>) -> PathBuf {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src/chess/cbh-test/Games");
+        std::fs::create_dir_all(d).unwrap();
+        for ext in ["cbh", "cbg", "cba", "cbp", "cbt"] {
+            std::fs::copy(from.with_extension(ext), d.join("t").with_extension(ext)).unwrap();
+        }
+        let cbh = d.join("t.cbh");
+        let mut bytes = std::fs::read(&cbh).unwrap();
+        bytes[6..10].copy_from_slice(&stated.to_be_bytes());
+        std::fs::write(&cbh, bytes).unwrap();
+        if let Some(len) = len {
+            std::fs::OpenOptions::new().write(true).open(d.join("t").with_extension(cut)).unwrap().set_len(len).unwrap();
+        }
+        cbh
+    }
+
+    /// A ChessBase header file whose own record says more records than it holds, or whose last
+    /// is cut in two; a moves file cut before a game's moves: none of them is the whole file.
+    #[test]
+    fn a_chessbase_database_cut_short_is_not_the_whole_file() {
+        let d = Dir::new("cut-cbh");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        for (n, stated) in [0, 3].into_iter().enumerate() {
+            let got = import(&mut lib, &cut_cbh(&d.0.join(format!("w{n}")), stated, "cbh", None), "club");
+            assert!(got.read == 1 && got.whole(), "{stated}: {got:?}");
+        }
+        let got = import(&mut lib, &cut_cbh(&d.0.join("more"), 9, "cbh", None), "club");
+        assert_eq!((got.read, got.missing, got.whole()), (1, 6, false));
+        let got = import(&mut lib, &cut_cbh(&d.0.join("half"), 3, "cbh", Some(2 * 46 + 20)), "club");
+        assert_eq!((got.read, got.missing, got.whole()), (1, 1, false));
+        let got = import(&mut lib, &cut_cbh(&d.0.join("moves"), 3, "cbg", Some(0)), "club");
+        assert_eq!((got.read, got.skipped, got.whole()), (1, 1, false));
+    }
+
     #[test]
     fn a_file_past_the_limit_says_only_its_first_games_came() {
         let d = Dir::new("capped");

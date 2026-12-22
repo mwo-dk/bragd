@@ -210,6 +210,39 @@ fn open_cbh(files: &Files) -> io::Result<(Box<dyn Source>, u64)> {
     Ok((f, len / RECORD))
 }
 
+/// How many records the `.cbh` file's own record says it has and the file does not hold: more
+/// than 0 when the file was cut short. The count is 4 bytes at 6, big-endian, and counts the
+/// file's own record too: the public notes (`cbvault`'s SPEC.md, 2.1) saw `00 AA 27 10` there
+/// in a database of 11,151,119 records. A file with 0 there (as some writers leave it) says
+/// nothing; a last record cut in two is one missing.
+pub fn missing(files: &Files) -> io::Result<u64> {
+    let mut f = files("cbh")?;
+    let len = crate::len(&mut *f)?;
+    let mut h = [0u8; RECORD as usize];
+    f.read_exact(&mut h).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "no ChessBase header"))?;
+    let stated = be(&h[6..10]) as u64;
+    Ok(stated.saturating_sub(len / RECORD).max(u64::from(len % RECORD != 0)))
+}
+
+/// Whether game `record`'s moves are all in the `.cbg` file: false where that file was cut
+/// before the game's end, which `pgn` gives with no moves and `CUT_NOTE`.
+pub fn has_moves(files: &Files, record: u32) -> bool {
+    let read = || -> io::Result<bool> {
+        let (mut f, records) = open_cbh(files)?;
+        if record == 0 || record as u64 >= records {
+            return Ok(false);
+        }
+        let mut rec = [0u8; RECORD as usize];
+        f.seek(SeekFrom::Start(record as u64 * RECORD))?;
+        f.read_exact(&mut rec)?;
+        let short = (be(&rec[1..5]), be(&rec[5..9]));
+        let past_4gb = ["cbg", "cba"].iter().any(|ext| files(ext).and_then(|mut f| crate::len(&mut *f)).is_ok_and(|n| n >> 32 != 0));
+        let moves = if past_4gb { wide(files, record, short).0 } else { short.0 as u64 };
+        Ok(read_game(files, moves).is_ok())
+    };
+    read().unwrap_or(false)
+}
+
 /// The games of the database in `files`, in order, each handed to `each` until it says to
 /// stop; `read` is told the bytes of the `.cbh` file read so far.
 pub fn scan(files: &Files, stop: &dyn Fn() -> bool, read: &dyn Fn(u64), mut each: impl FnMut(&Listed) -> bool) -> io::Result<()> {
@@ -1259,6 +1292,41 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
+    /// The header's count (records, its own counted) against the file: 0 says nothing; more
+    /// than the file holds, or a record cut in two, is what is missing.
+    #[test]
+    fn a_header_file_cut_short_says_how_many_records_are_missing() {
+        let d = dir("short");
+        let p = base(&d, "short", &RUY);
+        let mut cbh = std::fs::read(&p).unwrap();
+        assert_eq!(cbh.len(), 3 * 46);
+        for (stated, want) in [(0u32, 0u64), (3, 0), (5, 2)] {
+            cbh[6..10].copy_from_slice(&stated.to_be_bytes());
+            std::fs::write(&p, &cbh).unwrap();
+            assert_eq!(missing(&*crate::tests::beside(&p)).unwrap(), want, "{stated}");
+        }
+        cbh[6..10].copy_from_slice(&3u32.to_be_bytes());
+        std::fs::write(&p, &cbh[..2 * 46 + 20]).unwrap();
+        assert_eq!(missing(&*crate::tests::beside(&p)).unwrap(), 1);
+        // The test database, as ChessBase packed it, has 0 there.
+        let test = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/chess/cbh-test/Games.cbh");
+        assert_eq!(missing(&*crate::tests::beside(&test)).unwrap(), 0);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_game_past_the_end_of_a_cut_moves_file_has_no_moves() {
+        let d = dir("cut-cbg");
+        let p = base(&d, "cut", &RUY);
+        assert!(has_moves(&*crate::tests::beside(&p), 1));
+        assert!(!has_moves(&*crate::tests::beside(&p), 3), "no such record");
+        let cbg = std::fs::read(p.with_extension("cbg")).unwrap();
+        std::fs::write(p.with_extension("cbg"), &cbg[..cbg.len() - 1]).unwrap();
+        assert!(!has_moves(&*crate::tests::beside(&p), 1));
+        assert!(pgn(&*crate::tests::beside(&p), 1).unwrap().contains(CUT_NOTE));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn a_game_that_breaks_off_keeps_its_moves_and_says_so() {
         let d = dir("cut");
@@ -1333,6 +1401,7 @@ mod tests {
         })
         .unwrap();
         eprintln!("{games} games, {moves} moves, cut: {cut:?}");
+        assert_eq!(missing(&*crate::tests::beside(&p)).unwrap(), 0, "the header's count is the file's records");
         assert!(cut.is_empty());
     }
 
