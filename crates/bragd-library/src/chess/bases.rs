@@ -87,6 +87,18 @@ pub(crate) fn cbh_scan(path: &Path, stop: &dyn Fn() -> bool, read: &dyn Fn(u64),
     Ok(())
 }
 
+/// How many records the database at `path` (an archive's databases together) says it has and
+/// does not: it was cut short (`cbh::missing`).
+pub(crate) fn cbh_missing(path: &Path) -> io::Result<u64> {
+    headers(path)?.iter().map(|p| cbh::missing(&*cbh_files(p))).sum()
+}
+
+/// Whether game `record` (as `cbh_scan` lists it) of the database at `path` has its moves in
+/// the file: false where the moves file was cut before them (`cbh::has_moves`).
+pub(crate) fn cbh_has_moves(path: &Path, record: u64) -> bool {
+    headers(path).ok().and_then(|h| h.into_iter().nth((record >> 32) as usize)).is_some_and(|cbh| cbh::has_moves(&*cbh_files(&cbh), record as u32))
+}
+
 /// Game `record` (as `cbh_scan` lists it) of the database at `path` as PGN.
 pub fn cbh_pgn(path: &Path, record: u64) -> io::Result<String> {
     let cbh = headers(path)?.into_iter().nth((record >> 32) as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;

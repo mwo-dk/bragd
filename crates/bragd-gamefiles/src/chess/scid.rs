@@ -139,6 +139,8 @@ pub struct Base {
     names: [Vec<Box<str>>; 4],
     /// A SCID 5 base.
     v5: bool,
+    /// The names file ended before its last name (`Base::names_cut`).
+    names_cut: bool,
 }
 
 const PLAYER: usize = 0;
@@ -156,9 +158,9 @@ impl Base {
     pub fn open(files: Box<Files>, v5: bool) -> io::Result<Base> {
         if v5 {
             let len = crate::len(&mut *files("si5")?)?;
-            let names = read_names5(files("sn5")?)?;
+            let (names, names_cut) = read_names5(files("sn5")?)?;
             let count = (len / ENTRY5).min(u32::MAX as u64) as u32;
-            return Ok(Base { files, count, stated: count, names, v5: true });
+            return Ok(Base { files, count, stated: count, names, v5: true, names_cut });
         }
         let mut f = files("si4")?;
         let len = crate::len(&mut *f)?;
@@ -173,14 +175,21 @@ impl Base {
         }
         let stated = u32::from_be_bytes([0, head[14], head[15], head[16]]);
         let fits = (len.saturating_sub(HEADER) / ENTRY) as u32;
-        let names = read_names(files("sn4")?)?;
-        Ok(Base { files, count: stated.min(fits), stated, names, v5: false })
+        let (names, names_cut) = read_names(files("sn4")?)?;
+        Ok(Base { files, count: stated.min(fits), stated, names, v5: false, names_cut })
     }
 
     /// How many games the index's header says the database has: more than `count` when the index
     /// was cut short. SCID 5's index has no header, so there it is `count`.
     pub fn stated(&self) -> u32 {
         self.stated
+    }
+
+    /// Whether the names file ends in the middle of a name: the games whose players, events or
+    /// sites came after it have `""` for them. SCID 5's file has no count, so one cut between two
+    /// names is not seen.
+    pub fn names_cut(&self) -> bool {
+        self.names_cut
     }
 
     /// The index file, or the games file.
@@ -307,7 +316,7 @@ impl Base {
 /// The names file: four lists (players, events, sites, rounds), each sorted and front-coded:
 /// a name's id, its count (1, 2 or 3 bytes by the largest), its length, the bytes it shares
 /// with the name before (not for the first), and the rest of it.
-fn read_names(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
+fn read_names(r: impl Read) -> io::Result<([Vec<Box<str>>; 4], bool)> {
     let mut bytes = vec![];
     r.take(MAX_NAMES).read_to_end(&mut bytes)?;
     if bytes.len() < NAMES_HEADER || &bytes[..8] != MAGIC_NAMES {
@@ -331,12 +340,12 @@ fn read_names(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
         let mut last: Vec<u8> = vec![];
         for i in 0..count {
             let need = id_len + freq_len + 1 + usize::from(i > 0);
-            let Some(h) = bytes.get(at..at + need) else { return Ok(out) };
+            let Some(h) = bytes.get(at..at + need) else { return Ok((out, true)) };
             let id = h[..id_len].iter().fold(0usize, |a, &b| a << 8 | b as usize);
             let len = h[id_len + freq_len] as usize;
             let shared = if i > 0 { (h[need - 1] as usize).min(len).min(last.len()) } else { 0 };
             at += need;
-            let Some(rest) = bytes.get(at..at + (len - shared)) else { return Ok(out) };
+            let Some(rest) = bytes.get(at..at + (len - shared)) else { return Ok((out, true)) };
             at += len - shared;
             last.truncate(shared);
             last.extend_from_slice(rest);
@@ -345,14 +354,14 @@ fn read_names(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
             }
         }
     }
-    Ok(out)
+    Ok((out, false))
 }
 
 /// SCID 5's names file: the names one after another, each after one number in 7-bit groups
 /// (low first, the top bit set while more follow): its length times 8 plus its kind (0 player,
 /// 1 event, 2 site, 3 round; 4 the base's own facts, such as its description, skipped). A
 /// name's id is its place among those of its kind.
-fn read_names5(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
+fn read_names5(r: impl Read) -> io::Result<([Vec<Box<str>>; 4], bool)> {
     let mut bytes = vec![];
     r.take(MAX_NAMES).read_to_end(&mut bytes)?;
     let mut out: [Vec<Box<str>>; 4] = Default::default();
@@ -361,7 +370,7 @@ fn read_names5(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
         let mut v = 0u64;
         let mut shift = 0;
         loop {
-            let Some(&b) = bytes.get(at) else { return Ok(out) };
+            let Some(&b) = bytes.get(at) else { return Ok((out, true)) };
             at += 1;
             v |= ((b & 0x7f) as u64) << shift;
             shift += 7;
@@ -370,7 +379,7 @@ fn read_names5(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
             }
         }
         let (len, kind) = ((v >> 3) as usize, (v & 7) as usize);
-        let Some(name) = bytes.get(at..at.saturating_add(len)) else { break };
+        let Some(name) = bytes.get(at..at.saturating_add(len)) else { return Ok((out, true)) };
         // A name may be a byte long: without a cap, a file of such names would ask for gigabytes.
         names += 1;
         if names > MAX_NAME_COUNT {
@@ -382,7 +391,7 @@ fn read_names5(r: impl Read) -> io::Result<[Vec<Box<str>>; 4]> {
         }
         at += len;
     }
-    Ok(out)
+    Ok((out, false))
 }
 
 /// What a game record holds, its moves already written as PGN movetext.
@@ -754,13 +763,15 @@ mod tests {
         let p = std::env::temp_dir().join(format!("bragd-scid5-{}.sn5", std::process::id()));
         for bytes in [&[0x29, b'P'][..], &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff], &[0x0f, b'x'], &[0x80]] {
             std::fs::write(&p, bytes).unwrap();
-            assert!(read_names5(std::fs::File::open(&p).unwrap()).unwrap().iter().all(|l| l.is_empty()));
+            let (names, cut) = read_names5(std::fs::File::open(&p).unwrap()).unwrap();
+            assert!(names.iter().all(|l| l.is_empty()));
+            assert_eq!(cut, bytes != [0x0f, b'x'], "{bytes:?}");
         }
         // A file of empty names, a byte each: refused once past the most names, not gigabytes asked for.
         std::fs::write(&p, vec![0u8; MAX_NAME_COUNT as usize + 1]).unwrap();
         assert!(read_names5(std::fs::File::open(&p).unwrap()).is_err());
         std::fs::write(&p, vec![0u8; 1000]).unwrap();
-        assert_eq!(read_names5(std::fs::File::open(&p).unwrap()).unwrap()[0].len(), 1000);
+        assert_eq!(read_names5(std::fs::File::open(&p).unwrap()).unwrap().0[0].len(), 1000);
         // The base's description (kind 4), as `sc_base extra … description` writes it between
         // names: skipped, and the players after it still read. Every name here is under 16
         // bytes, so its length and kind fit one byte.
@@ -770,14 +781,23 @@ mod tests {
             sn5.extend_from_slice(name.as_bytes());
         }
         std::fs::write(&p, &sn5).unwrap();
-        let names = read_names5(std::fs::File::open(&p).unwrap()).unwrap();
+        let (names, cut) = read_names5(std::fs::File::open(&p).unwrap()).unwrap();
+        assert!(!cut);
         assert_eq!((names[0].iter().map(|n| &**n).collect::<Vec<_>>(), &*names[1][0]), (vec!["Anand", "Carlsen"], "Wijk"));
         // SCID 4: a header that claims 16M names of each kind is refused; the real file reads.
         let mut sn4 = std::fs::read(dir().join("test.sn4")).unwrap();
         sn4[12..24].fill(0xff);
         std::fs::write(&p, &sn4).unwrap();
         assert!(read_names(std::fs::File::open(&p).unwrap()).is_err());
-        assert!(read_names(std::fs::File::open(dir().join("test.sn4")).unwrap()).is_ok());
+        assert!(!read_names(std::fs::File::open(dir().join("test.sn4")).unwrap()).unwrap().1);
+        // Cut anywhere past its header: what was read, and said to be cut.
+        let sn4 = std::fs::read(dir().join("test.sn4")).unwrap();
+        for len in [NAMES_HEADER + 1, sn4.len() / 2, sn4.len() - 1] {
+            assert!(read_names(&sn4[..len]).unwrap().1, "{len}");
+        }
+        let sn5 = std::fs::read(dir().join("test.sn5")).unwrap();
+        assert!(!read_names5(&sn5[..]).unwrap().1);
+        assert!(read_names5(&sn5[..sn5.len() - 1]).unwrap().1);
         let _ = std::fs::remove_file(&p);
     }
 
