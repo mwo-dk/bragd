@@ -18,26 +18,14 @@ Without its secret a channel's job fails. Before it makes a draft, a release run
 rehearsal) checks in its `channels` job that `TAP_TOKEN` and `WINGET_TOKEN` are set and still sign
 in, so an expired token stops the release before anything is published.
 
-## Releasing by hand, until the triggers are on
-
-`release.yml` and `release-pr.yml` have no `push` or `schedule` trigger yet ([#512](https://github.com/mwo-dk/bragd/issues/512)): nothing is released
-before 1.0.0 (CLAUDE.md), and a push trigger would turn every push red while `Cargo.toml` holds an
-unreleased 0.x version. Until they are on, a release is:
-
-1. `gh workflow run release.yml --ref master -f rehearsal=true`, on the Saturday: tomorrow's
-   release built and checked, nothing published.
-2. `gh workflow run release-pr.yml --ref master`: the release pull request, with auto-merge on.
-3. Once it has merged: `gh workflow run release.yml --ref master`. Merging it releases nothing
-   by itself.
-
 ## The week
 
 | When (UTC) | What |
 |---|---|
 | Every night, 02:17 | `nightly.yml`: Flatpak, Nix and the BSDs on master when it changed; red when the version in `Cargo.toml` has no published release (`unreleased.sh`) |
 | Saturday, 03:47 | `images.yml`: the engine images built again ([images/](images/README.md)) |
-| Saturday, 06:17 | `release.yml`, rehearsal: tomorrow's release built and checked, nothing published. Only by hand until 1.0.0 |
-| Sunday, 06:17 | `release-pr.yml`: the release pull request, with auto-merge on; its merge releases. Only by hand until 1.0.0 |
+| Saturday, 06:17 | `release.yml`, rehearsal: tomorrow's release built and checked, nothing published. |
+| Sunday, 06:17 | `release-pr.yml`: the release pull request, with auto-merge on; its merge releases. |
 | Monday, 05:23 | `coxswain-sync.yml`: the upstream sync issue |
 | Monday, 06:00 | `winget.yml`: the newest release to WinGet |
 | Monday, 06:17 | `deps.yml`: advisories, licences, bills of materials |

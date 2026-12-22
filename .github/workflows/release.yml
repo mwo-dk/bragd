@@ -1,7 +1,6 @@
 name: Release
 
-# Started by hand on master (below: no push or schedule trigger yet; packaging/README.md says the
-# steps). As written for when it runs on each push to master: when the version in Cargo.toml has no release yet, it tests
+# On each push to master: when the version in Cargo.toml has no release yet, it tests
 # every system, builds every installer, checks that every file is there, publishes the GitHub
 # Release (which creates the tag) and updates the Homebrew cask. WinGet is not updated here:
 # winget.yml files the newest release there once a week. Nix builds from the tag's flake, and
@@ -34,8 +33,11 @@ name: Release
 # failed, the draft was kept, whole, and is checked again. A
 # channel that still fails after its retries turns the run red, named. release-check.yml then
 # installs the release and checks every channel.
-# Nothing is released before 1.0.0 (CLAUDE.md), so it runs only by hand until then.
 on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 6 * * 6" # Saturdays: the rehearsal
   workflow_dispatch: # again by hand, from master: tests everything again and releases what is missing
     inputs:
       rehearsal:
