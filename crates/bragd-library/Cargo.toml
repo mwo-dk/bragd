@@ -24,6 +24,7 @@ rules-draughts = { path = "../rules-draughts" }
 rules-go = { path = "../rules-go" }
 rules-backgammon = { path = "../rules-backgammon" }
 rules-senet = { path = "../rules-senet" }
+rules-ur = { path = "../rules-ur" }
 rules-tafl = { path = "../rules-tafl" }
 rules-shogi = { path = "../rules-shogi" }
 rules-xiangqi = { path = "../rules-xiangqi" }

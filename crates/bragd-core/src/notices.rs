@@ -129,9 +129,10 @@ pub fn tablebase_hint(cfg: &Config, st: &mut AppState) -> Option<Notice> {
 
 /// Play's actions that have a key: the action, its button's text and its key (`{mod}` is the
 /// system's modifier).
-const KEYED: [(&str, &str, &str); 5] = [
+const KEYED: [(&str, &str, &str); 6] = [
     ("new", "play.new_game", "{mod}+N"),
     ("undo", "play.undo", "{mod}+Z"),
+    ("save", "db.save_as", "{mod}+S"),
     ("flip", "play.flip", "F"),
     ("throw", "play.throw", "T"),
     ("pass", "move.pass", "P"),
