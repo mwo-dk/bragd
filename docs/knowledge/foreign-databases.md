@@ -41,11 +41,13 @@ Only the file. These formats open:
 | SGF (go) | `.sgf` |
 | KIF and CSA (shogi) | `.kif`, `.kifu`, `.csa` |
 | PDN (draughts) | `.pdn` |
-| Senet and Ur, Bragd's own ([Senet and Ur files](game-records.md)) | `.senet`, `.ur` |
+| Senet and Ur, Bragd's own ([Game records](game-records.md)) | `.senet`, `.ur` |
+| Backgammon matches, GNU Backgammon's ([Game records](game-records.md)) | `.mat`, `.sgf` with `GM[6]` |
+| Tafl, OpenTafl's ([Game records](game-records.md)) | `.otg` |
 
 A large file is listed while it is read, with the count so far. The list is kept on disk, not in memory, so a database of any size opens, and opens again at once ([below](#why-does-a-large-database-open-at-once-the-second-time)). A file whose players, events and openings take more than 256 MB of names is listed up to there, and a line says so. So does a file that cannot be read to its end, and a SCID 4 or ChessBase database cut short, with how many Games are missing. An import of such a file is [not complete](helper.md#why-does-a-job-say-not-complete). A packed file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked only as far as an import may unpack it ([Largest unpacking ratio](#why-does-a-packed-file-stop-saying-it-unpacks-too-far)), so a Lichess month opens whole. Only the rows in sight are asked of Rust, so scrolling stays quick.
 
-Replay draws a board for chess (and Chess960, from the `Variant` header), shogi, go, Senet and Ur: a go file's Games are played again from the empty board, with their set-up stones. Draughts and xiangqi Games list their moves without a board for now, because their readers give no position per move; import them into a Library to step through them on a board. **Analyse** above the board opens the position in Analyse, with the moves that led to it.
+Replay draws a board for chess (and Chess960, from the `Variant` header), shogi, go, Senet, Ur, backgammon and tafl: a go file's Games are played again from the empty board, with their set-up stones. Draughts and xiangqi Games list their moves without a board for now, because their readers give no position per move; import them into a Library to step through them on a board. **Analyse** above the board opens the position in Analyse, with the moves that led to it.
 
 ## Settings and config.toml
 
@@ -103,4 +105,4 @@ The first time a file is read whole, its list of Games (where each starts, its p
 Not from this page yet. Polyglot books are added on the [Opening books](../engines/opening-books.md) page.
 
 ---
-[← Previous: Knowledge](README.md) · [Next: Senet and Ur files →](game-records.md)
+[← Previous: Knowledge](README.md) · [Next: Game records →](game-records.md)

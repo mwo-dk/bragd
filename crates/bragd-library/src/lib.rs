@@ -28,6 +28,8 @@ pub fn formats(family: &str) -> &'static [&'static str] {
         "draughts" => &["PDN"],
         "senet" => &["Senet"],
         "ur" => &["Ur"],
+        "backgammon" => &["MAT", "SGF"],
+        "tafl" => &["OTG"],
         _ => &[],
     }
 }
@@ -45,7 +47,8 @@ mod tests {
         assert_eq!(super::formats("go"), ["SGF"]);
         assert!(super::formats("chess").contains(&"ChessBase"));
         assert_eq!(super::formats("ur"), ["Ur"]);
-        assert!(super::formats("tafl").is_empty());
+        assert_eq!(super::formats("tafl"), ["OTG"]);
+        assert!(super::formats("hex").is_empty());
     }
 
     /// A custom URL takes the formats a Library imports from one file, not SCID or ChessBase.
@@ -56,6 +59,7 @@ mod tests {
         assert_eq!(super::url_formats("go"), ["SGF"]);
         assert_eq!(super::url_formats("draughts"), ["PDN"]);
         assert_eq!(super::url_formats("senet"), ["Senet"]);
-        assert!(super::url_formats("tafl").is_empty());
+        assert_eq!(super::url_formats("tafl"), ["OTG"]);
+        assert_eq!(super::url_formats("backgammon"), ["MAT", "SGF"]);
     }
 }

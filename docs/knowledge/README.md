@@ -9,7 +9,7 @@ Everything here is reached from the sidebar: a Family, then **Databases**. The p
 | Page | What it covers |
 |---|---|
 | [Foreign databases](foreign-databases.md) | Opening PGN, SCID, ChessBase, SGF, KIF, CSA and PDN files in place, the list, replay, Save as |
-| [Senet and Ur files](game-records.md) | Senet and Ur Games in Bragd's own formats, opened in place and replayed on their boards |
+| [Game records](game-records.md) | Senet, Ur, backgammon and tafl files opened in place and replayed on their boards |
 | [Libraries](libraries.md) | Bragd's own store, importing, where it is kept |
 | [Duplicates](duplicates.md) | How a Duplicate is found, merging, Source priority, Near-duplicates |
 | [Slices](slices.md) | Named queries, live or kept as a copy, position search |

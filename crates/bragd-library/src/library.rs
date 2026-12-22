@@ -501,7 +501,7 @@ enum Reader {
 impl Reader {
     /// The file at `path`, read no further than `limits`.
     fn open(path: &Path, limits: Limits) -> io::Result<Reader> {
-        if crate::chess::format(path) == Some(Format::Sgf) { Ok(Reader::Go(crate::chess::go_games(path)?)) } else { Ok(Reader::Table(Table::open_with(path, limits)?)) }
+        if crate::chess::format(path) == Some(Format::Sgf) && !crate::chess::is_backgammon_sgf(path) { Ok(Reader::Go(crate::chess::go_games(path)?)) } else { Ok(Reader::Table(Table::open_with(path, limits)?)) }
     }
 
     /// How the listing went, and the Games the file says it has and does not.
@@ -530,7 +530,7 @@ impl Reader {
                 }
                 // A Family read by its own rules: its turns as Bragd's entries.
                 if crate::records::reads(t.format) {
-                    return Some(t.text(i as u32).and_then(|text| crate::records::new_game(t.format, &text).ok_or_else(|| io::ErrorKind::InvalidData.into())));
+                    return Some(crate::records::read_at(t, i as u32).map(|r| r.game));
                 }
                 Some(t.game(i as u32).map(|g| {
                     let mut new = from_parsed(t.format, &g);

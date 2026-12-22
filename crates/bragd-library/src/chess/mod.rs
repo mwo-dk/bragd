@@ -29,6 +29,10 @@ pub fn format(path: &Path) -> Option<Format> {
         Some(Format::Senet)
     } else if n.ends_with(".ur") {
         Some(Format::Ur)
+    } else if n.ends_with(".mat") {
+        Some(Format::Backgammon)
+    } else if n.ends_with(".otg") {
+        Some(Format::Tafl)
     } else {
         bragd_gamefiles::shogi::format(&n)
     }
@@ -38,6 +42,14 @@ pub fn format(path: &Path) -> Option<Format> {
 /// book's, and for any other whether they are a DhtmlXQ xiangqi game's (read as PGN). It reads the file, so it is for one file the user is on, not a listing.
 pub fn sniff(path: &Path) -> Option<Format> {
     format(path).or_else(|| books::is_book(path).then_some(Format::Book)).or_else(|| games::is_dhtml(path).then_some(Format::Pgn))
+}
+
+/// Whether the `.sgf` file at `path` holds backgammon games (`GM[6]`), by its first bytes: it is
+/// read as a match (`Format::Backgammon`), not as Go.
+pub fn is_backgammon_sgf(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = vec![];
+    format(path) == Some(Format::Sgf) && games::open_regular(path).and_then(|f| f.take(4096).read_to_end(&mut head)).is_ok() && bragd_gamefiles::backgammon::is_sgf(&head)
 }
 
 /// The Go games of the SGF file at `path`, listed as they are read; the file is opened again
@@ -73,5 +85,7 @@ mod tests {
         assert_eq!(format(Path::new("Club.SENET")), Some(Format::Senet));
         assert_eq!(format(Path::new("a.ur")), Some(Format::Ur));
         assert_eq!(format(Path::new("a.tour")), None);
+        assert_eq!(format(Path::new("Club.MAT")), Some(Format::Backgammon));
+        assert_eq!(format(Path::new("g.otg")), Some(Format::Tafl));
     }
 }

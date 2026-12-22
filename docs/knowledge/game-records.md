@@ -1,8 +1,17 @@
 [← README](../../README.md) · [Docs index](../README.md) · [Knowledge](README.md)
 
-# Senet and Ur files
+# Game records
 
-Senet and Ur Games are kept in Bragd's own text formats, `.senet` and `.ur`. Each turn is a throw and the move played with it. The formats are described in the [bragd-gamefiles README](../../crates/bragd-gamefiles/README.md). Such a file opens in place on the Family's **Databases** page, as any [Foreign database](foreign-databases.md) does, and imports into a Library. Each Game is played again by the Family's own rules, so replay steps through it on its board, throw by throw. In F1 these are the `senet_files` and `ur_files` entries.
+Senet, Ur, backgammon and tafl Games come in files of their own, not PGN. Each opens in place on its Family's **Databases** page, as any [Foreign database](foreign-databases.md) does, and imports into a Library. Each Game is played again by the Family's own rules, so replay steps through it on its board. In F1 these are the `senet_files`, `ur_files`, `backgammon_files` and `tafl_files` entries.
+
+| Family | Files | Whose format | Rules |
+|---|---|---|---|
+| Senet | `.senet` | Bragd's own | Kendall's |
+| Ur | `.ur` | Bragd's own | Finkel's, Masters', Blitz and Aseb, from the `Variant` tag (Finkel's without one) |
+| Backgammon | `.mat`, `.sgf` | GNU Backgammon's match text and its SGF (`GM[6]`); Jellyfish and other programs write `.mat` too | Backgammon with the doubling cube |
+| Tafl | `.otg` | OpenTafl's game records | Copenhagen and Fetlar hnefatafl, brandubh and tablut, from the rules tag |
+
+Bragd's own formats are described in the [bragd-gamefiles README](../../crates/bragd-gamefiles/README.md). A Senet or Ur turn is a throw and the move played with it.
 
 ![A Senet Game from a .senet file in replay: the thirty houses in three rows, the cones and spools after 20 turns, and the move list with each throw numbered and the move made with it](../screenshots/records-senet-1100.png)
 *Senet → Databases, with a `.senet` file open and its Game in replay.*
@@ -10,21 +19,24 @@ Senet and Ur Games are kept in Bragd's own text formats, `.senet` and `.ur`. Eac
 ![An Ur Game under Masters' rules from a .ur file in replay, in a narrow window: the board with its rosettes above the move list](../screenshots/records-ur-390.png)
 *An Ur Game in replay at 390 px wide.*
 
+![The first game of a three-point backgammon match from a .mat file in replay: the board after a double was taken, with the cube on 2, and the move list with each roll, turn and cube action](../screenshots/records-backgammon-1100.png)
+*Backgammon → Databases, with a `.mat` file open and its first game in replay.*
+
+![A brandubh game from an OpenTafl record in replay, in a narrow window: the seven by seven board after a capture](../screenshots/records-tafl-390.png)
+*A tafl record in replay at 390 px wide.*
+
 ## How to reach it
 
-1. In the sidebar, open **Senet** or **Ur** and choose **Databases**.
-2. On the *Files* tab, press **Open a file…** and choose a `.senet` or `.ur` file.
-3. Click a Game in the list to replay it. **←** and **→** step through its throws and moves, **Home** and **End** go to the start and the end.
+1. In the sidebar, open **Senet**, **Ur**, **Backgammon** or **Tafl** and choose **Databases**.
+2. On the *Files* tab, press **Open a file…** and choose the file.
+3. Click a Game in the list to replay it. **←** and **→** step through it, **Home** and **End** go to the start and the end.
 4. **Import into Library** puts the file's Games into the default Library, where they replay the same way.
+
+A backgammon match file lists each game of the match on a row of its own, with the match length in the *Match to* column. A tafl record's row names its ruleset in the *Variant* column.
 
 ## What it needs
 
 Only the file.
-
-| Family | Files | Variants |
-|---|---|---|
-| Senet | `.senet` | Kendall's rules |
-| Ur | `.ur` | Finkel's, Masters', Blitz and Aseb, from the `Variant` tag (Finkel's without one) |
 
 ## Settings and config.toml
 
@@ -36,9 +48,25 @@ None of its own. The Family must be on in *Settings → Game families* for its *
 
 Replay stops after the last turn that could be played and says which move could not be. An import keeps the Game up to that turn.
 
-#### Why does Ur's list say Light and Dark, and Senet's Evens and Odds?
+#### Why does Ur's list say Light and Dark, Senet's Evens and Odds, and tafl's Attackers and Defenders?
 
-Those are the Sides' names in Bragd's Ur and Senet. The file's `White` is the first Side: Light in Ur, Evens in Senet.
+Those are the Sides' names in Bragd's Ur, Senet and tafl. The file's first Side is Light in Ur and Evens in Senet. In an OpenTafl record the `attackers` and `defenders` tags name the players.
+
+#### How does Bragd tell a backgammon SGF file from a go one?
+
+By its first bytes: a backgammon SGF file says `GM[6]`, a go one `GM[1]`. A `.sgf` file of backgammon games opens on Backgammon's page, and its import goes into Backgammon.
+
+#### Where is the match score?
+
+At the start of each game's replay, above the move list: the score before the game, the match length, and whether it is the Crawford game, in which no one may double. Money games show none.
+
+#### Which backgammon games does Bragd not play?
+
+Nackgammon, Hypergammon, and beavers and raccoons in money play ([#572](https://github.com/mwo-dk/bragd/issues/572)). A game that asks for one stops there and says so. A game that starts from a set-up position shows no moves, because Bragd starts a backgammon Game from the opening array only.
+
+#### Which tafl records does Bragd not play?
+
+A record whose rules tag asks for something none of the four rulesets has, such as a weak king (`ks:w`), edge escape, or a board other than 7, 9 or 11 squares ([#575](https://github.com/mwo-dk/bragd/issues/575)). Its replay names what it asks for, and an import keeps its players and result without moves. A record that starts from a position with the defenders to move shows that position without its moves.
 
 #### Can I save a Game I played as a `.senet` or `.ur` file?
 

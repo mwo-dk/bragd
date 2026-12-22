@@ -639,7 +639,8 @@ def databases():
 
 # Game records read by their Family's own rules (`records`): the picture, the Family, the test
 # file, and how many steps into its replay the picture is taken.
-RECORDS = [("records-senet", "senet", "senet-test/full.senet", 40), ("records-ur", "ur", "ur-test/masters.ur", 30)]
+RECORDS = [("records-senet", "senet", "senet-test/full.senet", 40), ("records-ur", "ur", "ur-test/masters.ur", 30),
+           ("records-backgammon", "backgammon", "backgammon-test/club.mat", 7), ("records-tafl", "tafl", "tafl-test/brandubh.otg", 5)]
 
 
 def records():

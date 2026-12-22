@@ -64,6 +64,8 @@ pub const FEATURES: &[Feature] = &[
     f("databases", "knowledge/foreign-databases.md", "item:databases"),
     only("senet_files", "knowledge/game-records.md", "item:databases", &["senet"]),
     only("ur_files", "knowledge/game-records.md", "item:databases", &["ur"]),
+    only("backgammon_files", "knowledge/game-records.md", "item:databases", &["backgammon"]),
+    only("tafl_files", "knowledge/game-records.md", "item:databases", &["tafl"]),
     f("players", "knowledge/players.md", "item:databases"),
     f("parquet", "knowledge/parquet-export.md", "item:databases"),
     f("disk", "knowledge/disk-watch.md", "settings:knowledge"),

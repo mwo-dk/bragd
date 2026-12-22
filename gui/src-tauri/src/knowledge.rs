@@ -61,7 +61,7 @@ pub fn job_cancel(id: u64, k: State<'_, Knowledge>) -> Res<()> {
 // ---------------------------------------------------------------- Foreign databases
 
 /// The extensions of the files Bragd reads in place.
-const GAME_FILES: [&str; 15] = ["pgn", "gz", "zst", "bz2", "si4", "si5", "cbh", "cbv", "sgf", "pdn", "kif", "kifu", "csa", "senet", "ur"];
+const GAME_FILES: [&str; 17] = ["pgn", "gz", "zst", "bz2", "si4", "si5", "cbh", "cbv", "sgf", "pdn", "kif", "kifu", "csa", "senet", "ur", "mat", "otg"];
 
 /// Asks for a Foreign database with the file dialog and opens it; `None` when none was chosen.
 #[tauri::command(async)]
@@ -78,6 +78,8 @@ fn db_open(path: &Path, k: &Knowledge, cfg: &Config) -> Res<FileView> {
     match v.family.as_str() {
         "senet" => bragd_core::tips::used("senet_files"),
         "ur" => bragd_core::tips::used("ur_files"),
+        "backgammon" => bragd_core::tips::used("backgammon_files"),
+        "tafl" => bragd_core::tips::used("tafl_files"),
         _ => {}
     }
     *crate::lock(&k.dbs.file) = Some(std::sync::Arc::new(f));

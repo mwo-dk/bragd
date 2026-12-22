@@ -36,7 +36,7 @@ pub(crate) fn replay(
     Ok(state(variant, &game))
 }
 
-fn picture(position: &Position) -> String {
+pub(crate) fn picture(position: &Position) -> String {
     let size = position.size();
     (0..size)
         .rev()
