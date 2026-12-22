@@ -7,7 +7,7 @@
 //! syllables), where a listed word is found inside a longer run. It runs where the line is shown,
 //! on the reader's machine, and the reader can turn it off in Settings → Online.
 //!
-//! shortcut: no list yet for some of Bragd's languages (#337); add `words/<language>.txt`.
+//! shortcut: no speaker has read the lists yet (#337); a list that masks an everyday word is fixed in its file.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -16,21 +16,31 @@ use unicode_normalization::char::is_combining_mark;
 
 /// Every list, by language code (the part of a locale before `-`).
 const LISTS: &[(&str, &str)] = &[
+    ("ca", include_str!("words/ca.txt")),
     ("cs", include_str!("words/cs.txt")),
     ("da", include_str!("words/da.txt")),
     ("de", include_str!("words/de.txt")),
+    ("el", include_str!("words/el.txt")),
     ("en", include_str!("words/en.txt")),
     ("es", include_str!("words/es.txt")),
+    ("et", include_str!("words/et.txt")),
+    ("eu", include_str!("words/eu.txt")),
     ("fa", include_str!("words/fa.txt")),
     ("fi", include_str!("words/fi.txt")),
     ("fr", include_str!("words/fr.txt")),
+    ("he", include_str!("words/he.txt")),
+    ("hy", include_str!("words/hy.txt")),
     ("it", include_str!("words/it.txt")),
     ("ja", include_str!("words/ja.txt")),
+    ("ka", include_str!("words/ka.txt")),
     ("ko", include_str!("words/ko.txt")),
+    ("lt", include_str!("words/lt.txt")),
+    ("lv", include_str!("words/lv.txt")),
     ("nl", include_str!("words/nl.txt")),
     ("no", include_str!("words/no.txt")),
     ("pl", include_str!("words/pl.txt")),
     ("sv", include_str!("words/sv.txt")),
+    ("uk", include_str!("words/uk.txt")),
     ("zh", include_str!("words/zh.txt")),
 ];
 
@@ -174,6 +184,27 @@ mod tests {
         let everyday = "bitte, con el negro, la regina, les negres, sex brikker, dicke Luft, \
                         désolé du retard, mutta, fick, perse";
         assert_eq!(mask(everyday), everyday);
+    }
+
+    #[test]
+    fn words_masks_the_languages_listed_from_toxicity_200() {
+        assert_eq!(mask("malparit, γαμώτο, sitapea, putakume"), "********, ******, *******, ********");
+        assert_eq!(mask("זונה, քունեմ, ყლე, šūdas, pizģec, хуйня"), "****, ******, ***, *****, ******, *****");
+        // Everyday words of another of Bragd's languages stay, though the source lists hold them.
+        let everyday = "Kekse kauen, ja hoor, in situ, bla bla, et sitat, lita på, tussi, keppi, lohi, munn, \
+                        el piso, la folla, el pito, el potro, dios, el gimn, гімну, зелений, zilā";
+        assert_eq!(mask(everyday), everyday);
+    }
+
+    #[test]
+    fn words_every_language_bragd_ships_has_a_list() {
+        let locales = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../bragd-core/locales")).unwrap();
+        for name in locales.map(|e| e.unwrap().file_name().into_string().unwrap()) {
+            let Some(locale) = name.strip_suffix(".json") else { continue };
+            let lang = locale.split('-').next().unwrap();
+            let lang = if matches!(lang, "nb" | "nn") { "no" } else { lang };
+            assert!(LISTS.iter().any(|(l, _)| *l == lang), "no list for {lang}");
+        }
     }
 
     #[test]

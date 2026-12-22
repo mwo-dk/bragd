@@ -1,0 +1,31 @@
+# Armenian. Masked in a stranger's Chat lines (src/words.rs). Cut from Meta's Toxicity-200 list;
+# this list is under CC BY-SA 4.0. See docs/CREDITS.md.
+բիճ
+բիճեր
+բլյադ
+բոզ
+գանդոն
+խեռ
+ծիծ
+ծնողաքուն
+մերաքունած
+մերաքունածներ
+յոբռ
+չաթլախ
+պիդառած
+պիդր
+պոռնիկ
+պոռնիկներ
+պուց
+պուցեր
+պուցիկ
+քած
+քածեր
+քաքակեր
+քունած
+քունել
+քունեմ
+քունում
+քունված
+քունվել
+օղռաշ

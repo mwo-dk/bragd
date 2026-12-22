@@ -131,7 +131,7 @@ This version of Bragd cannot fetch it yet. Its site starts each download from th
 
 #### Why can I not tick pychess?
 
-pychess.org gives a player's Games only to its own web page, signed in in the browser, and has no sign-in for other apps ([pychess.org](../online/pychess.md)). Bragd fetches them once pychess.org offers one. Until then, export your Games yourself: signed in on pychess.org, open `https://www.pychess.org/api/games/user/<your name>/pgn` in the browser, save the page as a `.pgn` file, and open it in Bragd as a [Foreign database](foreign-databases.md).
+pychess.org gives a player's Games only to its own web page, signed in in the browser; its sign-in for other apps only names the player and cannot fetch Games ([pychess.org](../online/pychess.md)). Bragd fetches them once pychess.org offers one. Until then, export your Games yourself: signed in on pychess.org, open `https://www.pychess.org/api/games/user/<your name>/pgn` in the browser, save the page as a `.pgn` file, and open it in Bragd as a [Foreign database](foreign-databases.md).
 
 #### What does "metered" mean here?
 
