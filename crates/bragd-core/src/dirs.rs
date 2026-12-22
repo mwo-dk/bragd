@@ -122,3 +122,4 @@ mod tests {
         assert!(!a.exists() && !b.exists(), "removed when the run ended: {} {}", a.display(), b.display());
     }
 }
+// probe: a pull request without macOS code (ci-load test, not to merge)
