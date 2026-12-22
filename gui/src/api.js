@@ -358,3 +358,14 @@ export const friendsCallSignal = (/** @type {any} */ signal) => invoke("friends_
 /** @returns {Promise<any[]>} */
 export const friendsCallTake = () => invoke("friends_call_take");
 export const friendsAct = (/** @type {string} */ what, /** @type {any} */ body) => invoke("friends_act", { what, body });
+
+// Online Tournaments on the Bragd server (gui/src-tauri/src/online_tournaments.rs).
+export const otList = () => invoke("ot_list");
+export const otView = (/** @type {string} */ id) => invoke("ot_view", { id });
+export const otInvite = (/** @type {string} */ code) => invoke("ot_invite", { code });
+export const otJoin = (/** @type {string} */ id, /** @type {string|null} */ invite) => invoke("ot_join", { id, invite });
+export const otAct = (/** @type {string} */ id, /** @type {string} */ what, /** @type {any} */ body = {}) => invoke("ot_act", { id, what, body });
+export const otCreate = (/** @type {any} */ form) => invoke("ot_create", form);
+export const otBringHome = (/** @type {number} */ by, /** @type {number} */ id) => invoke("ot_bring_home", { by, id });
+export const otWatch = (/** @type {string} */ code) => invoke("ot_watch", { code });
+export const sideBoardsOpen = (/** @type {string} */ id) => invoke("side_boards_open", { id });

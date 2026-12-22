@@ -34,6 +34,11 @@ const fn friends(id: &'static str) -> Feature {
     Feature { id, docs: "online/play-with-friends.md", open: "settings:online", families: &["chess", "xiangqi", "shogi", "go", "draughts", "tafl", "backgammon", "ur", "senet"], server: true }
 }
 
+/// A feature of the Bragd server with a docs page of its own, opened on Play with Friends.
+const fn on_server(id: &'static str, docs: &'static str) -> Feature {
+    Feature { id, docs, open: "page:friends", ..friends(id) }
+}
+
 /// Where "Show me" opens a feature's page.
 pub const DOCS: &str = "https://github.com/mwo-dk/bragd/blob/master/docs/";
 
@@ -74,6 +79,8 @@ pub const FEATURES: &[Feature] = &[
     f("clubs", "clubs/clubs.md", "page:clubs"),
     f("tournaments", "clubs/tournaments.md", "page:clubs"),
     f("leagues", "clubs/leagues.md", "page:clubs"),
+    on_server("online_tournaments", "clubs/online-tournaments.md"),
+    on_server("side_boards", "clubs/online-tournaments.md"),
     f("themes", "look/themes.md", "settings:look"),
     f("update", "reference/privacy.md", "settings:privacy"),
 ];
@@ -256,7 +263,7 @@ mod tests {
         let known = |f: &str| bragd_games::Family::from_key(f).is_some();
         for f in FEATURES {
             assert!(f.families.iter().all(|x| known(x)), "{}: {:?}", f.id, f.families);
-            assert!(["settings:", "item:", "page:clubs", "page:help", "online:"].iter().any(|p| f.open.starts_with(p)), "{}", f.id);
+            assert!(["settings:", "item:", "page:clubs", "page:help", "page:friends", "online:"].iter().any(|p| f.open.starts_with(p)), "{}", f.id);
         }
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../changelog.d");
         // After a release changelog.d/ may be gone: no rows, nothing to check.

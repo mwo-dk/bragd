@@ -58,6 +58,8 @@ pub struct World {
     /// The open seeks, as `/v1/state` gives them: Bo's to start with.
     pub seeks: Vec<Value>,
     pub ratings: Value,
+    /// The online Tournaments, as `/v1/tournaments/<id>` gives them ([`tournaments`]).
+    pub tournaments: Vec<Value>,
     next: u32,
 }
 
@@ -95,6 +97,7 @@ impl Default for World {
             agree: false,
             seeks: vec![json!({ "id": "s-bo", "name": "Bo", "variant": "shogi", "minutes": 10, "increment": 5, "rated": true, "mine": false })],
             ratings: json!([{ "family": "chess", "rating": 1612.4, "deviation": 64.0, "games": 23 }, { "family": "shogi", "rating": 1480.0, "deviation": 190.0, "games": 3 }]),
+            tournaments: tournaments(),
             next: 1,
         }
     }
@@ -199,6 +202,46 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
     match (r.method.as_str(), parts.as_slice()) {
         ("GET", ["v1", "state"]) => return ok(w.state()),
+        ("GET", ["v1", "tournaments"]) => {
+            let list: Vec<Value> = w
+                .tournaments
+                .iter()
+                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": "Skakklubben", "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"] }))
+                .collect();
+            return ok(json!({ "tournaments": list }));
+        }
+        ("GET", ["v1", "tournaments", "invite", code]) => {
+            return match w.tournaments.iter().find(|t| t["invite"] == *code || *code == "fake-invite") {
+                Some(t) => ok(json!({ "id": t["id"], "name": t["tournament"]["name"], "rules": t["rules"] })),
+                None => err(404, "no_tournament"),
+            };
+        }
+        ("POST", ["v1", "tournaments"]) => return ok(json!({ "id": "t-new", "invite": "fake-invite" })),
+        ("GET", ["v1", "tournaments", id]) => return w.tournaments.iter().find(|t| t["id"] == *id).map_or_else(|| err(404, "no_tournament"), |t| ok(t.clone())),
+        ("POST", ["v1", "tournaments", id, what]) => {
+            let me = w.me.clone().unwrap_or_default();
+            let Some(t) = w.tournaments.iter_mut().find(|t| t["id"] == *id) else { return err(404, "no_tournament") };
+            match *what {
+                "join" if body["accept"] != true => return err(400, "rules"),
+                "join" => {
+                    let players = t["tournament"]["players"].as_array_mut().unwrap();
+                    players.push(json!({ "name": me, "rating": 0, "member": null, "status": "here", "joined": 0 }));
+                    t["seat"] = json!(players.len() - 1);
+                }
+                "ready" => t["ready"] = json!(true),
+                "say" => {
+                    let line = json!({ "name": me, "mine": true, "text": body["text"] });
+                    if let Some(c) = t["chat"].as_array_mut() {
+                        c.push(line);
+                    }
+                }
+                "start" | "resume" => t["status"] = json!("running"),
+                "pause" => t["status"] = json!("paused"),
+                "watch" => t["watch"] = if body["on"] == true { json!("fake-watch-code") } else { Value::Null },
+                _ => {}
+            }
+            return ok(t.clone());
+        }
         ("GET", ["v1", "turn"]) => return ok(json!({ "ice_servers": [], "ttl": 43200 })),
         ("PUT", ["v1", "me"]) => {
             if let Some(n) = body["name"].as_str() {
@@ -366,6 +409,49 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
         _ => return err(404, "not_found"),
     }
     ok(json!({}))
+}
+
+/// Two Tournaments of Skakklubben: Julehygge, which BragdTester directs, in its second Round,
+/// with one board waiting for an absent player; and Nytårsturnering, open for joining.
+pub fn tournaments() -> Vec<Value> {
+    let names = [("Anna Holm", 1850, Some(1)), ("Bo Berg", 1790, Some(2)), ("Carl Dahl", 1720, Some(3)), ("Dorte Lund", 1700, None), ("Eva Nør", 1650, Some(5)), ("Finn Juhl", 1600, Some(6))];
+    let players: Vec<Value> =
+        names.iter().map(|(n, r, m)| json!({ "name": n, "rating": r, "member": m, "status": "here", "joined": 0, "title": "", "fide_id": "", "national_id": "", "federation": "", "team": 0 })).collect();
+    let game = |w: u32, b: u32, r: Option<&str>| json!({ "white": w, "black": b, "result": r, "handicap": 0, "playoff": null });
+    let rules = |minutes: u32, rated: bool| json!({ "variant": "chess", "system": { "kind": "dutch", "baku": false }, "rounds": 5, "minutes": minutes, "increment": 5, "rated": rated, "in_loop": true, "loop_minutes": 3, "absent_minutes": 5 });
+    let clock = |a: u32, b: u32, running: u32| json!({ "left": [a, b], "running": running, "increment": 5000 });
+    let jul = json!({
+        "id": "t-jul", "status": "running", "director": true, "member": true, "seat": null, "ready": false, "playing": false,
+        "rules": rules(15, true), "invite": "fake-invite", "watch": null, "pairing_due": null, "forfeit_due": 140, "blocked": "tournaments.error.results_missing",
+        "tournament": {
+            "format": 1, "name": "Julehygge", "date": "2026-12-22", "place": "", "arbiter": "BragdTester", "system": { "kind": "dutch", "baku": false },
+            "rounds": 5, "white_first": true, "tiebreaks": ["BH-C1", "BH"], "players": players, "seeds": [], "log": [], "rated": false, "variant": "chess",
+            "handicap": null, "match_to": null, "online": "",
+            "played": [
+                { "games": [game(0, 3, Some("white")), game(4, 1, Some("black")), game(2, 5, Some("draw"))], "bye": null, "half": [] },
+                { "games": [game(1, 0, None), game(3, 2, None), game(5, 4, None)], "bye": null, "half": [] },
+            ],
+        },
+        "boards": [
+            { "board": 0, "game": "tg-1", "status": "playing", "result": "", "reason": "", "initial": null, "moves": ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"], "clock": clock(812000, 760000, 1) },
+            { "board": 1, "game": "tg-2", "status": "playing", "result": "", "reason": "", "initial": null, "moves": ["d2d4", "g8f6", "c2c4"], "clock": clock(845000, 830000, 1) },
+            { "board": 2, "game": "tg-3", "status": "waiting", "result": "", "reason": "", "initial": null, "moves": [], "clock": clock(900000, 900000, 0) },
+        ],
+        "chat": [{ "name": "Carl", "mine": false, "text": "Bo has the Spanish again." }, { "name": "BragdTester", "mine": true, "text": "Board 3 waits for Finn." }],
+        "roster": names.iter().filter_map(|(n, r, m)| m.map(|m| json!({ "member": m, "name": n, "rating": r }))).collect::<Vec<_>>(),
+        "links": [{ "member": 1, "name": "Anna" }, { "member": 2, "name": "Bo" }, { "member": 3, "name": "Carl" }, { "member": 5, "name": "Eva" }],
+        "accounts": ["Anna", "Bo", "BragdTester", "Carl", "Eva", "Finn"],
+    });
+    let ny = json!({
+        "id": "t-ny", "status": "open", "director": false, "member": true, "seat": null, "ready": false, "playing": false,
+        "rules": rules(10, false), "pairing_due": null, "forfeit_due": null, "blocked": null, "boards": [], "chat": [],
+        "tournament": {
+            "format": 1, "name": "Nytårsturnering", "date": "2026-12-31", "place": "", "arbiter": "Anna", "system": { "kind": "dutch", "baku": false },
+            "rounds": 5, "white_first": true, "tiebreaks": ["BH-C1", "BH"], "players": [], "played": [], "seeds": [], "log": [], "rated": false, "variant": "chess",
+            "handicap": null, "match_to": null, "online": "",
+        },
+    });
+    vec![jul, ny]
 }
 
 /// The clock of a Game with `body`'s time control, before it starts; null without one.

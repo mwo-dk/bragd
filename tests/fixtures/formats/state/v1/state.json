@@ -20,6 +20,12 @@
     "containers-off"
   ],
   "seen_version": "1.0.0",
+  "side_boards": {
+    "height": 520.0,
+    "width": 720.0,
+    "x": 1200.0,
+    "y": 40.0
+  },
   "tip_last": "analyse",
   "tip_shown": 1800000003,
   "tips_silenced": [

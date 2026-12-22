@@ -7,6 +7,7 @@ mod background;
 mod clubs;
 mod leagues;
 mod tournaments;
+mod online_tournaments;
 mod help;
 mod databases;
 mod helper_link;
@@ -568,6 +569,15 @@ fn main() {
             tournaments::tournament_export,
             tournaments::tournament_import,
             tournaments::tournament_show,
+            online_tournaments::ot_list,
+            online_tournaments::ot_view,
+            online_tournaments::ot_invite,
+            online_tournaments::ot_join,
+            online_tournaments::ot_act,
+            online_tournaments::ot_create,
+            online_tournaments::ot_bring_home,
+            online_tournaments::ot_watch,
+            online_tournaments::side_boards_open,
             wizard::guide_due,
             wizard::wizard_open,
             wizard::wizard_chosen,

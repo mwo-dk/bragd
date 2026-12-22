@@ -11,6 +11,7 @@ Play other Bragd players on the Bragd server. You make an account there, become 
 
 - [How to reach it](#how-to-reach-it)
 - [Friends](#friends)
+- [Online Tournaments](#online-tournaments)
 - [Games](#games): [Clocks and ratings](#clocks-and-ratings), [Dice](#dice), [Chat](#chat), [Calls](#calls)
 - [Deleting your account](#deleting-your-account)
 - [What it needs](#what-it-needs)
@@ -62,6 +63,10 @@ With **Count the members of my Clubs as Friends** on, a member of one of your Cl
 | **Leave** | Leaves the Club |
 
 The Club on the Bragd server is not your Club file: its members, roles and ratings stay on your machine ([Clubs](../clubs/clubs.md)).
+
+## Online Tournaments
+
+Below your Friends and Clubs, **Online Tournaments** lists the Tournaments your Clubs run on the Bragd server, and those you play in. Open one to read its rules and join, play, watch the boards, or direct it. A guest joins with an invite code, and anyone can watch with a public watch code. A Tournament's Games show under Games, as any Game on the server, but its two players have no Chat. Everything about them is in [Online Tournaments](../clubs/online-tournaments.md).
 
 ## Games
 

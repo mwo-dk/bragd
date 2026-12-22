@@ -6,6 +6,7 @@
   import * as api from "./api.js";
   import { t } from "./i18n.svelte.js";
   import PlayOnline from "./PlayOnline.svelte";
+  import OnlineTournaments from "./OnlineTournaments.svelte";
 
   /** @type {{ save: (name: string, value: any) => Promise<any> }} */
   let { save } = $props();
@@ -211,6 +212,8 @@
         </form>
       </div>
     </div>
+
+    <OnlineTournaments />
 
     <h2>{t("friends.games")}</h2>
     <PlayOnline server="bragd" family={null} {save} embedded />

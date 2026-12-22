@@ -6,6 +6,7 @@
 .log array
 .match_to null
 .name string
+.online string
 .place string
 .played array
 .played[] object

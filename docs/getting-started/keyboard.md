@@ -40,6 +40,12 @@ Which squares a piece can go to is Bragd's rules, as with the mouse: a key never
 | **T** | Throw | Backgammon, Ur and senet, when it is your throw |
 | **P** | Pass | When passing is legal, as in go |
 
+## Keys on an online Tournament
+
+| Key | Button | When |
+|---|---|---|
+| **B** | Side boards | On an online Tournament's page, when its Round has boards ([Online Tournaments](../clubs/online-tournaments.md#side-boards)) |
+
 A key does nothing while you type in a field, while a list is open, or while the wizard or a dialog is open.
 
 Click one of these buttons three times without ever pressing its key, and a [hint](help.md) names the key once.

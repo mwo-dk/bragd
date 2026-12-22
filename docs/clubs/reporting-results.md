@@ -202,4 +202,4 @@ When the federation publishes the format, yes. Formats asked about so far are li
 Yes, through the same federation. A League has no TRF export yet; send its standings, or each match's board results, as your federation asks.
 
 ---
-[← Previous: Team Leagues](leagues.md) · [Next: Look →](../look/README.md)
+[← Previous: Online Tournaments](online-tournaments.md) · [Next: Look →](../look/README.md)
