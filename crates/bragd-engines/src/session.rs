@@ -52,9 +52,8 @@ impl Program {
                 (c, None)
             }
             Program::Container { rt, image, args, syzygy, network } => {
-                static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 let base = image.rsplit('/').next().unwrap_or("engine").split([':', '@']).next().unwrap_or("engine");
-                let name = format!("{base}-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+                let name = crate::leftovers::name(base.strip_prefix("bragd-").unwrap_or(base));
                 let mounts: Vec<(PathBuf, &str)> = syzygy.iter().map(|s| (s.clone(), CONTAINER_SYZYGY)).chain(network.iter().map(|n| (n.clone(), CONTAINER_NETWORK))).collect();
                 // Probed once per runtime and image, so `sealed` leaves out bounds it cannot keep.
                 images::bounds_work(&rt.path, image);
@@ -117,7 +116,7 @@ impl Drop for Engine {
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some((rt, name)) = &self.container {
-            let _ = tools::command(rt).args(["kill", name]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            crate::leftovers::stop(rt, name);
         }
     }
 }

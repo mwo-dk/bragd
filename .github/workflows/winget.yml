@@ -57,6 +57,10 @@ jobs:
             1) ;;
             *) exit 1 ;;
           esac
+          # Komac branches the fork from upstream's head. When upstream changed a workflow file
+          # since the fork's last sync, GitHub refuses that CreateRef to a token without the
+          # `workflow` scope. Syncing the fork first, server side, avoids it.
+          GH_TOKEN="$WINGET_TOKEN" packaging/retry.sh gh api -X POST "repos/$me/winget-pkgs/merge-upstream" -f branch=master --silent || exit 1
           packaging/retry.sh curl -fsSL -o komac.tar.gz https://github.com/russellbanks/Komac/releases/download/v2.16.0/komac-2.16.0-x86_64-unknown-linux-gnu.tar.gz
           echo "7d2707fa6210f2789a3702de49fbd150b736dbf426ee0b9bc8e098736f9fd82d  komac.tar.gz" | sha256sum -c -
           tar xzf komac.tar.gz komac

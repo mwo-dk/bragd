@@ -6,7 +6,7 @@ Bragd started from a copy of coxswain's board-game, engine, container, settings,
 
 Each item is ported in a PR or closed as not wanted, with a reason. Once every item is handled, the commit below moves forward.
 
-Last synced: `9e328c8` (coxswain 2.34.2 plus #713, 2026-10-30). The game code in `crates/bragd-gamefiles` is synced to `12025373` (coxswain 2.39.0, 2026-12-06): see *Game files* below.
+Last synced: `0fe5f29` (coxswain 3.0.0 plus 25 commits, 2026-12-21; [#371](https://github.com/mwo-dk/bragd/issues/371)). The game code in `crates/bragd-gamefiles` is synced to `12025373` (coxswain 2.39.0, 2026-12-06): see *Game files* below.
 
 ## Paths we copied
 

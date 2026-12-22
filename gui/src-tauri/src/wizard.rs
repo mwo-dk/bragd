@@ -278,7 +278,7 @@ mod tests {
     /// An answer the wizard did not ask for reaches the page as a text, not as Rust's Debug form.
     #[test]
     fn the_wizard_names_an_unexpected_helper_answer_in_words() {
-        let e = refusal(Ok(Reply::Hello { same: true, newer: None }));
+        let e = refusal(Ok(Reply::Hello { same: true, newer: None, proof: String::new() }));
         assert_eq!(e, t!("helper.odd_reply"));
         assert!(!e.contains("Hello") && !e.contains("helper.odd_reply"), "{e}");
     }

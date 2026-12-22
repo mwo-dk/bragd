@@ -39,6 +39,7 @@ pub const TIGHT: &[&str] = &["--read-only", "--tmpfs", "/tmp:rw,size=256m", "--m
 /// and where it appears, such as the tablebases at `/syzygy`) read-only. `HOME=/tmp`, as the root
 /// is read-only, and `LC_ALL=C`, so numbers are written with a full stop.
 pub fn sealed(rt: &Runtime, name: &str, image: &str, mounts: &[(PathBuf, &str)]) -> Command {
+    crate::leftovers::sweep(&rt.path);
     let mut c = tools::command(&rt.path);
     c.args(["run", "--rm", "-i", "--pull=never", "--network=none", "--security-opt", "label=disable", "--name", name]);
     c.args(tight(&rt.path));
@@ -76,12 +77,13 @@ pub fn bounded(bounds: bool) -> Vec<&'static str> {
 /// runs `true` with both bounds. It fails closed: only a probe the runtime refused for want of
 /// those controllers turns the bounds off; any other failure keeps them on and asks again.
 pub fn bounds_work(rt: &Path, image: &str) -> bool {
+    crate::leftovers::sweep(rt);
     let key = (rt.to_path_buf(), image.to_string());
     if let Some(k) = BOUNDS.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return *k;
     }
     let mut c = tools::command(rt);
-    c.args(["run", "--rm", "--pull=never", "--network=none", "--memory=64m", "--pids-limit=16", "--entrypoint", "true", image]);
+    c.args(["run", "--rm", "--pull=never", "--network=none", "--memory=64m", "--pids-limit=16", "--name", &crate::leftovers::name("bounds"), "--entrypoint", "true", image]);
     let said = tools::capture(c, Duration::from_secs(60), 4096).ok().and_then(|o| bounds_said(o.status.success(), &String::from_utf8_lossy(&o.stderr)));
     match said {
         Some(ok) => {
