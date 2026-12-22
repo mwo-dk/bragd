@@ -16,6 +16,7 @@
 
 use crate::board::{Bitboard, Direction, Square};
 use crate::position::{Move, Position, Side};
+use crate::rules::Rules;
 use crate::ruleset::Ruleset;
 use core::fmt;
 
@@ -82,7 +83,7 @@ pub const PLY_CAP: usize = 400;
 /// A game in progress: the position, its history, and how it ended if it has.
 #[derive(Clone)]
 pub struct Game {
-    rules: Ruleset,
+    rules: Rules,
     position: Position,
     /// Every position that has occurred, the current one last.
     ///
@@ -101,6 +102,11 @@ impl Game {
     }
 
     pub fn from_position(rules: Ruleset, position: Position) -> Game {
+        Game::from_rules(Rules::from(rules), position)
+    }
+
+    /// A game under rules a [`Ruleset`] cannot say all of, from `position`.
+    pub fn from_rules(rules: Rules, position: Position) -> Game {
         let mut game = Game {
             rules,
             position,
@@ -118,6 +124,11 @@ impl Game {
     }
 
     pub fn rules(&self) -> &Ruleset {
+        &self.rules.ruleset
+    }
+
+    /// The rules in full, the ones a [`Ruleset`] cannot say too.
+    pub fn full_rules(&self) -> &Rules {
         &self.rules
     }
 

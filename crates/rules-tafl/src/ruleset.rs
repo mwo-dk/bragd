@@ -19,8 +19,8 @@
 //! because a knob nobody would ever turn is a knob that only adds ways to be
 //! wrong.
 
-use crate::board::{Bitboard, Direction, Square};
-use crate::position::{Move, Position, Role, Side};
+use crate::board::{Bitboard, Square};
+use crate::position::{Move, Position, Side};
 
 /// Where the king has to get to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -307,20 +307,7 @@ impl Ruleset {
     /// enemy and an empty corner is taken as surely as if the corner held a
     /// piece. The throne is the same idea with more disagreement about it.
     pub fn is_hostile_square(&self, position: &Position, square: Square, side: Side) -> bool {
-        if position.corners().contains(&square) {
-            return true;
-        }
-        if square != position.throne() {
-            return false;
-        }
-        match position.king_square() {
-            // The king is at home. Hostile to the attackers only, and only if
-            // the ruleset says so.
-            Some(king) if king == position.throne() => {
-                side == Side::Attackers && self.occupied_throne_is_hostile_to_attackers
-            }
-            _ => self.empty_throne_is_hostile_to[side.index()],
-        }
+        crate::rules::Rules::from(*self).is_hostile_square(position, square, side)
     }
 
     /// Every square the piece on `from` may move to.
@@ -329,56 +316,12 @@ impl Ruleset {
     /// the entire reason those squares are restricted: a corner blocked by a
     /// defender would be a corner the king could never reach.
     pub fn destinations(&self, position: &Position, from: Square) -> Bitboard {
-        let is_king = position.king_square() == Some(from);
-        let blocked = if is_king {
-            Bitboard::EMPTY
-        } else {
-            self.restricted(position)
-        };
-
-        let mut reachable = position.destinations(from, blocked);
-
-        // Whether a soldier may pass *over* the empty throne is a separate
-        // question from whether it may land there, and the two are settled
-        // differently by different rulesets. Passing is forbidden by treating
-        // the throne as though it were occupied.
-        if !is_king && !self.soldiers_pass_the_empty_throne {
-            reachable = self.without_squares_beyond_the_throne(position, from, reachable);
-        }
-        reachable
-    }
-
-    fn without_squares_beyond_the_throne(
-        &self,
-        position: &Position,
-        from: Square,
-        reachable: Bitboard,
-    ) -> Bitboard {
-        let mut allowed = reachable;
-        for direction in Direction::ALL {
-            let mut steps = 1;
-            let mut past_the_throne = false;
-            while let Some(square) = from.step(direction, steps, position.size()) {
-                if past_the_throne {
-                    allowed = allowed.without(square);
-                } else if square == position.throne() {
-                    past_the_throne = true;
-                }
-                steps += 1;
-            }
-        }
-        allowed
+        crate::rules::Rules::from(*self).destinations(position, from)
     }
 
     /// Every legal move for the side to move.
     pub fn legal_moves(&self, position: &Position) -> Vec<Move> {
-        let mut moves = Vec::new();
-        for from in position.side(position.to_move()) {
-            for to in self.destinations(position, from) {
-                moves.push(Move::new(from, to));
-            }
-        }
-        moves
+        crate::rules::Rules::from(*self).legal_moves(position)
     }
 
     /// Which pieces a move takes.
@@ -394,51 +337,7 @@ impl Ruleset {
     /// - An empty corner, and sometimes the throne, count as the far side of a
     ///   sandwich. That is what makes standing next to a corner lethal.
     pub fn captures(&self, position: &Position, to: Square) -> Bitboard {
-        let mover = position
-            .piece_at(to)
-            .expect("captures are resolved after the move lands");
-
-        // An unarmed king is escorted rather than fighting: he completes no
-        // sandwich, so moving him next to an enemy takes nothing.
-        if mover.role == Role::King && !self.armed_king {
-            return Bitboard::EMPTY;
-        }
-
-        let mut taken = Bitboard::EMPTY;
-        for direction in Direction::ALL {
-            let Some(victim_square) = to.step(direction, 1, position.size()) else {
-                continue;
-            };
-            let Some(victim) = position.piece_at(victim_square) else {
-                continue;
-            };
-            if victim.side == mover.side {
-                continue;
-            }
-
-            // The king is not taken by an ordinary sandwich unless the ruleset
-            // says he is; `king_is_captured` answers that question separately
-            // because it asks about all four sides at once.
-            if victim.role == Role::King && self.king_capture != KingCapture::LikeASoldier {
-                continue;
-            }
-
-            let Some(anchor) = to.step(direction, 2, position.size()) else {
-                // The far side is off the board. An edge does not capture — if
-                // it did, the whole outer ring would be a death trap and the
-                // game would not work.
-                continue;
-            };
-
-            let anchored = match position.piece_at(anchor) {
-                Some(piece) => piece.side == mover.side,
-                None => self.is_hostile_square(position, anchor, victim.side),
-            };
-            if anchored {
-                taken |= Bitboard::from_square(victim_square);
-            }
-        }
-        taken
+        crate::rules::Rules::from(*self).captures(position, to)
     }
 
     /// The pieces a **shieldwall** takes, if the move that just landed on `to`
@@ -463,83 +362,12 @@ impl Ruleset {
     ///   presser, but a shieldwall that engulfs him takes his companions and
     ///   leaves him standing.
     pub fn shieldwall_captures(&self, position: &Position, to: Square) -> Bitboard {
-        if self.shieldwall == Shieldwall::None {
-            return Bitboard::EMPTY;
-        }
-        let Some(mover) = position.piece_at(to) else {
-            return Bitboard::EMPTY;
-        };
-        // The mover has to be *on* the edge line the wall runs along, because it
-        // has to be one of the brackets.
-        if !to.is_edge(position.size()) {
-            return Bitboard::EMPTY;
-        }
-
-        let mut taken = Bitboard::EMPTY;
-        for along in Direction::ALL {
-            // Inward is the perpendicular direction that goes into the board.
-            // Finding it this way — a step that exists whose opposite does not
-            // — is also what establishes that the row runs *along* an edge: if
-            // both perpendicular steps exist, the mover is not on the edge this
-            // row would need, and there is nothing to look for.
-            let Some(inward) = Direction::ALL.into_iter().find(|&d| {
-                d != along
-                    && d != along.opposite()
-                    && to.step(d, 1, position.size()).is_some()
-                    && to.step(d.opposite(), 1, position.size()).is_none()
-            }) else {
-                continue;
-            };
-
-            let mut row = Bitboard::EMPTY;
-            let mut steps = 1;
-            let closed = loop {
-                let Some(square) = to.step(along, steps, position.size()) else {
-                    // Ran off the board with nothing closing the far end.
-                    break false;
-                };
-                match position.piece_at(square) {
-                    // A victim: an enemy with one of ours directly inward.
-                    Some(piece) if piece.side != mover.side => {
-                        let pressed = square
-                            .step(inward, 1, position.size())
-                            .and_then(|s| position.piece_at(s));
-                        if pressed.map(|p| p.side) != Some(mover.side) {
-                            break false;
-                        }
-                        row |= Bitboard::from_square(square);
-                    }
-                    // One of ours closes the far end.
-                    Some(_) => break !row.is_empty(),
-                    // An empty square closes nothing — unless it is a corner,
-                    // which stands in for a bracket under the strong reading.
-                    None => {
-                        break self.shieldwall == Shieldwall::WithCorners
-                            && position.corners().contains(&square)
-                            && !row.is_empty();
-                    }
-                }
-                steps += 1;
-            };
-
-            // Two or more. A single piece against an edge is ordinary custody's
-            // business, and custody says it is safe.
-            if closed && row.count() >= 2 {
-                taken |= row;
-            }
-        }
-
-        // The king counts towards the row's length and is then spared. Being
-        // engulfed by a shieldwall is not how a king dies.
-        if let Some(king) = position.king_square() {
-            taken = taken.without(king);
-        }
-        taken
+        crate::rules::Rules::from(*self).shieldwall_captures(position, to)
     }
 
     /// Everything a move takes: custody, then the shieldwall.
     pub fn all_captures(&self, position: &Position, to: Square) -> Bitboard {
-        self.captures(position, to) | self.shieldwall_captures(position, to)
+        crate::rules::Rules::from(*self).all_captures(position, to)
     }
 
     /// Whether the king is captured in this position.
@@ -548,51 +376,12 @@ impl Ruleset {
     /// question about all four sides of him at once — and because under
     /// [`KingCapture::Surrounded`] an edge counts as one of them.
     pub fn king_is_captured(&self, position: &Position) -> bool {
-        let Some(king) = position.king_square() else {
-            // Already gone, taken as an ordinary piece.
-            return true;
-        };
-        if self.king_capture == KingCapture::LikeASoldier {
-            return false; // Handled by the ordinary capture rule.
-        }
-
-        // Always four sides. What varies is whether the board's edge can be one
-        // of them.
-        //
-        // Under Copenhagen it cannot, and that is not a detail: **a king on the
-        // edge cannot be captured at all.** It is what makes an exit fort
-        // possible, and it is the difference between a king running along the
-        // rim towards a corner and a king running into a trap. Under Fetlar's
-        // older reading the edge does the work of a fourth attacker.
-        //
-        // The three-attacker case beside the throne needs no rule of its own:
-        // the throne the king has just left is empty, and an empty throne is
-        // already a hostile square.
-        let mut sides = 0;
-        for direction in Direction::ALL {
-            let counts = match king.step(direction, 1, position.size()) {
-                Some(square) => match position.piece_at(square) {
-                    Some(piece) => piece.side == Side::Attackers,
-                    None => self.is_hostile_square(position, square, Side::Defenders),
-                },
-                None => self.king_capture == KingCapture::SurroundedOrAgainstAnEdge,
-            };
-            if counts {
-                sides += 1;
-            }
-        }
-        sides == 4
+        crate::rules::Rules::from(*self).king_is_captured(position)
     }
 
     /// Whether the king has escaped.
     pub fn king_has_escaped(&self, position: &Position) -> bool {
-        let Some(king) = position.king_square() else {
-            return false;
-        };
-        match self.escape {
-            Escape::Corners => position.corners().contains(&king),
-            Escape::Edges => king.is_edge(position.size()),
-        }
+        crate::rules::Rules::from(*self).king_has_escaped(position)
     }
 }
 
