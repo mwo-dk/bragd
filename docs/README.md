@@ -20,6 +20,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 | [Help (F1) and notices](getting-started/help.md) | F1 → Features, the filter, *Show me*, notices and hints |
 | [What's new](getting-started/whats-new.md) | Tour cards after an upgrade, the list of every version |
 | [Tips](getting-started/tips.md) | One-line suggestions of features you have not used, and how often they come |
+| [Learn the app](getting-started/learn-the-app.md) | Walkthroughs of the longer flows, pointing at each control in turn |
 
 ## [Play](play/README.md)
 

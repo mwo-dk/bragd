@@ -156,7 +156,7 @@
   {#if lib}
     <nav class="tabs">
       {#each ["games", "review", "slice"] as v}
-        <button class:current={view === v} aria-current={view === v ? "page" : undefined} onclick={() => set({ library: lib.path, library_view: v, game: null, ...(v === "slice" ? { slice_name: null } : {}) })}>{t(`lib.tab.${v}`)}</button>
+        <button data-walk="lib-{v}" class:current={view === v} aria-current={view === v ? "page" : undefined} onclick={() => set({ library: lib.path, library_view: v, game: null, ...(v === "slice" ? { slice_name: null } : {}) })}>{t(`lib.tab.${v}`)}</button>
       {/each}
       {#each lib.slices.filter((/** @type {any} */ s) => !s.families.length || s.families.includes(family)) as s}
         <button class:current={view === "slice" && editing?.name === s.name} aria-current={view === "slice" && editing?.name === s.name ? "page" : undefined} onclick={() => set({ library: lib.path, library_view: "slice", slice_name: s.name })}>{s.name}{s.materialised ? " ⧉" : ""}</button>
@@ -187,7 +187,7 @@
       {/if}
     {:else if view === "review"}
       <div class="bar">
-        <button class="primary" onclick={async () => (job = await k.libraryDedupe(lib.path).catch((e) => ((error = k.why(e)), null)))}>{t("lib.dedupe")}</button>
+        <button class="primary" data-walk="lib-dedupe" onclick={async () => (job = await k.libraryDedupe(lib.path).catch((e) => ((error = k.why(e)), null)))}>{t("lib.dedupe")}</button>
         <span class="hint">{t("lib.dedupe_hint")}</span>
       </div>
       {#if job !== null}<JobLine id={job} ondone={load} />{/if}

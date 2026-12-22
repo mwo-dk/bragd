@@ -2,6 +2,14 @@
   // What's new in the sidebar: every version, newest first, with its tour cards (bragd-core tour.rs).
   import * as api from "./api.js";
   import { t } from "./i18n.svelte.js";
+  import { startWalk } from "./guide.svelte.js";
+
+  /** @type {{ snap: any, go: (page: any) => void }} */
+  let { snap, go } = $props();
+  /** A card whose feature has a walkthrough offers it. @type {any[]} */
+  let walks = $state([]);
+  api.walkList().then((w) => (walks = w));
+  const walkOf = (/** @type {string} */ id) => walks.find((w) => w.feature === id);
 
   /** @type {[string, any[]][]} */
   let versions = $state([]);
@@ -16,6 +24,7 @@
       <article class="panel">
         <h3>{c.title}</h3>
         <p>{c.text}</p>
+        {#if walkOf(c.id)}<button onclick={() => startWalk(walkOf(c.id), snap, go)}>{t("walk.walk_me")}</button>{/if}
       </article>
     {/each}
   {/each}
@@ -37,6 +46,6 @@
     font-size: 1.05rem;
   }
   p {
-    margin: 0;
+    margin: 0 0 0.4rem;
   }
 </style>

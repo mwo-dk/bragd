@@ -239,6 +239,17 @@ def help_():
     widths("help", lambda d: (d.keys("F1"), d.wait(1)))
 
 
+def walk():
+    """walk-390.png and walk-1100.png: Learn the app, A first tournament night started from F1,
+    at its first step: the ring on Create Club, the panel at the window's edge."""
+    def night(d):
+        d.keys("F1")
+        d.wait(1)
+        click(d, "A first tournament night", "main")
+        d.wait(1.5)
+    widths("walk", night)
+
+
 def fill(d, label, value):
     """Type `value` into the field inside the label whose text starts with `label`."""
     r = js(d, f"""const l = [...document.querySelectorAll('main label')].find(l => l.textContent.trim().startsWith({json.dumps(label)}));
@@ -1473,7 +1484,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":

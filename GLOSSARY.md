@@ -75,6 +75,10 @@ _Avoid_: daemon, service, worker
 An occasional one-line suggestion of a Feature the user has not used yet. It can be silenced one at a time, or all together.
 _Avoid_: hint (a hint explains something where it applies), nag, notification
 
+**Walkthrough**:
+One of *Learn the app*'s guided runs through a longer flow: it points at one control after another and says what to do there, without covering the page.
+_Avoid_: tour (a tour card shows what is new), tutorial (Learn to play's steps)
+
 **Theme**:
 The app's named appearance, such as Racing green, Nord or Aqua. Racing green dark is the default.
 _Avoid_: mode, skin, dark mode (that is one kind of Theme)

@@ -102,7 +102,7 @@
         <form class="form" onsubmit={(e) => (e.preventDefault(), run(() => api.friendsSignIn(email, password)))}>
           <label class="field">{t("friends.email")} <input type="email" bind:value={email} autocomplete="username" /></label>
           <label class="field">{t("friends.password")} <input type="password" bind:value={password} autocomplete="current-password" /></label>
-          <button class="primary" type="submit" disabled={busy || !email.trim() || !password}>{t("friends.sign_in")}</button>
+          <button class="primary" type="submit" data-walk="friends-sign-in" disabled={busy || !email.trim() || !password}>{t("friends.sign_in")}</button>
           <button type="button" onclick={() => run(() => api.friendsSignUp(email, password))} disabled={busy || !email.trim() || !password}>{t("friends.sign_up")}</button>
         </form>
         {#if view.providers.length}
@@ -167,10 +167,10 @@
         {/if}
         <form class="form" onsubmit={(e) => (e.preventDefault(), act("friends", { name: ask }).then(() => (ask = "")))}>
           <label class="field">{t("friends.add")} <input bind:value={ask} autocomplete="off" spellcheck="false" /></label>
-          <button type="submit" disabled={busy || !ask.trim()}>{t("friends.ask")}</button>
+          <button type="submit" data-walk="friends-ask" disabled={busy || !ask.trim()}>{t("friends.ask")}</button>
         </form>
         <div class="form">
-          <button onclick={() => act("invites")} disabled={busy}>{t("friends.invite")}</button>
+          <button data-walk="friends-invite" onclick={() => act("invites")} disabled={busy}>{t("friends.invite")}</button>
         </div>
         <form class="form" onsubmit={(e) => (e.preventDefault(), act("invites/redeem", { code }).then(() => (code = "")))}>
           <label class="field">{t("friends.redeem")} <input bind:value={code} autocomplete="off" spellcheck="false" /></label>
@@ -215,7 +215,7 @@
 
     <OnlineTournaments />
 
-    <h2>{t("friends.games")}</h2>
+    <h2 data-walk="friends-games">{t("friends.games")}</h2>
     <PlayOnline server="bragd" family={null} {save} embedded />
 
     {@render deleteForm()}

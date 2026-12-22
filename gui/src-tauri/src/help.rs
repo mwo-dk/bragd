@@ -16,6 +16,19 @@ pub fn feature_list(query: String, ctx: tauri::State<'_, Ctx>) -> Vec<features::
     features::list(&ctx.cfg(), &query)
 }
 
+/// Learn the app: the walkthroughs of the features that show, with what was reached of each.
+#[tauri::command]
+pub fn walk_list(ctx: tauri::State<'_, Ctx>) -> Vec<bragd_core::walk::View> {
+    bragd_core::walk::list(&ctx.cfg(), &AppState::load())
+}
+
+/// The walkthrough `id` started over (`n` 0), or its step `n` (from 1) was done; counted in
+/// state.json only.
+#[tauri::command]
+pub fn walk_reach(id: String, n: usize) {
+    let _ = AppState::update(|st| bragd_core::walk::reach(st, &id, n));
+}
+
 /// The hints shown at start, a few times each (`notices::hint_due`).
 const HINTS: [&str; 3] = ["sidebar", "features", "wizard"];
 

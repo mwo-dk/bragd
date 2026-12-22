@@ -11,6 +11,7 @@
   import Learn from "./Learn.svelte";
   import Help from "./Help.svelte";
   import WhatsNew from "./WhatsNew.svelte";
+  import Walk from "./Walk.svelte";
   import Wizard from "./Wizard.svelte";
   import Notices from "./Notices.svelte";
   import Confirm from "./Confirm.svelte";
@@ -93,7 +94,7 @@
   const IDLE = 2 * 60 * 1000;
   const askTip = () => {
     // A Tip waits while a notice or hint is on screen: it is counted as shown when asked for.
-    if (!guide.tip && !guide.notices.length) api.tipNext(guide.wizard || guide.cards.length > 0 || guide.live).then((tip) => (guide.tip = tip));
+    if (!guide.tip && !guide.notices.length) api.tipNext(guide.wizard || guide.cards.length > 0 || guide.live || !!guide.walk).then((tip) => (guide.tip = tip));
   };
   let idle = setTimeout(askTip, IDLE);
   const active = () => {
@@ -163,9 +164,9 @@
       {#if page.kind === "settings"}
         <Settings {snap} {save} />
       {:else if page.kind === "help"}
-        <Help />
+        <Help {snap} {go} />
       {:else if page.kind === "whats_new"}
-        <WhatsNew />
+        <WhatsNew {snap} {go} />
       {:else if page.kind === "clubs"}
         <Clubs {snap} {go} />
       {:else if page.kind === "friends" && snap.friends}
@@ -219,6 +220,7 @@
     <Wizard {snap} {save} only={(id) => api.familiesOnly(id).then(apply)} {go} />
   {/if}
   <Notices {snap} {go} {save} />
+  <Walk {snap} {go} />
 {/if}
 
 <style>
