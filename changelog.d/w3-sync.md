@@ -1,0 +1,1 @@
+| **An Engine container left behind by a Bragd that was killed is removed the next time an Engine starts, so its image can be removed again.** Only Bragd's own containers of runs that are gone. | [A run that was killed](engines/container-images.md#a-run-that-was-killed) |

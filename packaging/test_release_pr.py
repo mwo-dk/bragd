@@ -56,6 +56,14 @@ def main() -> int:
         (root / "crates/bragd-core/src").mkdir(parents=True)
 
         assert run(root, "--next").returncode == 2
+        (root / "changelog.d/b.md").write_text("| **A fix.** Words. | [Rules](rules/README.md) |\n")
+        for word in ("--hepl", "next", "--next --now"):
+            r = run(root, *word.split())
+            assert r.returncode == 64 and "changed nothing" in r.stderr, (word, r)
+        r = run(root, "--help")
+        assert r.returncode == 0 and "--next" in r.stdout, r
+        assert 'version = "0.1.0"' in (root / "Cargo.toml").read_text() and (root / "changelog.d/b.md").exists()
+        (root / "changelog.d/b.md").unlink()
 
         frag = root / "changelog.d/a.md"
         frag.write_text("| **Play chess.** Moves are checked. | [Play](play/README.md#chess) | <!-- feature -->\n")

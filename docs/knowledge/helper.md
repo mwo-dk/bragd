@@ -56,7 +56,7 @@ Everything the Helper keeps is in `<data>/bragd/helper/`:
 | File | What it is |
 |---|---|
 | `helper.lock` | Held while a Helper runs, so a second one leaves at once |
-| `helper.addr` | The address and a token; only you can read it |
+| `helper.addr` | The address and two tokens, one for each side; only you can read it |
 | `helper.log` | What it did and what went wrong, with times in UTC |
 | `state.json` | Its jobs, the Sources' options and Routes with their Strip rules, and what each fetch remembered |
 | `sources/` | The Sources' downloads |

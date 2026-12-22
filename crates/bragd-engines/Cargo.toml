@@ -34,13 +34,15 @@ sha2 = "0.11"
 # Tablebase files are checked against the BLAKE3 sums that come with Bragd.
 blake3 = "1.8"
 
-# The system's word that its network changed (netlink on Linux, the routing socket on macOS).
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+# The system's word that its network changed (netlink on Linux, the routing socket on macOS);
+# when a process started, so a killed run's containers are told from a live one's (leftovers.rs).
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 libc = "0.2"
 
-# A console engine started from the desktop app must not flash a console window; the address table's changes.
+# A console engine started from the desktop app must not flash a console window; the address
+# table's changes; when a process started (leftovers.rs).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_System_Console", "Win32_System_IO"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_System_Console", "Win32_System_IO", "Win32_System_Threading"] }
 
 [dev-dependencies]
 # The stand-in engine of the screenshots (examples/fake-engine.rs) reads a GNU Backgammon board.

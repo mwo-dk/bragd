@@ -39,7 +39,7 @@ In the Flatpak, the XDG folders are the app's own: `~/.var/app/io.github.mwo_dk.
 | data/`helper/` | The Helper's folder |
 | data/`helper/helper.lock` | Held until a Helper's process ends, so only one runs and only one saves `state.json` |
 | data/`helper/helper.sock` | Where windows reach the Helper (Unix). On Windows it listens on a loopback port instead |
-| data/`helper/helper.addr` | The Helper's address and a token, readable by you only |
+| data/`helper/helper.addr` | The Helper's address and two tokens, readable by you only |
 | data/`helper/helper.log` | What the Helper did, with times in UTC |
 | data/`helper/peers/key.pk8` | This machine's key for [Peers](../peers/protocol.md#keys), readable by you only. Made when Peers are first used |
 | data/`helper/peers/peers.json` | The machines paired with this one: each one's key, name and last address |

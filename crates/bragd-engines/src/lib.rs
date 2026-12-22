@@ -10,6 +10,7 @@ pub mod edition;
 pub mod fetch;
 pub mod images;
 pub mod known;
+pub mod leftovers;
 pub mod lichess;
 pub mod local;
 pub mod matches;

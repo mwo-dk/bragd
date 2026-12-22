@@ -1,8 +1,10 @@
 //! The Helper's connection and lifetime. One Helper per user: it holds `helper.lock` in its
 //! folder for as long as it runs, so a second one leaves at once. Windows reach it over a Unix
 //! socket (loopback TCP on Windows), one JSON line per request and per reply. The address and
-//! a token from the system's random source are in `helper.addr`, which only the user can read;
-//! a connection whose first line does not bring the token is dropped.
+//! two tokens from the system's random source are in `helper.addr`, which only the user can
+//! read: a connection whose first line does not bring the first is dropped, and the Helper
+//! answers with the second, so a window knows it talks to its own Helper and not to whatever
+//! else took a dead Helper's port.
 //!
 //! A window that finds no Helper starts one (`connect_or_start`). The Helper leaves ten minutes
 //! after the last window has gone, unless it was started to stay (`--stay`, or
@@ -100,7 +102,13 @@ pub enum Request {
 pub enum Reply {
     /// `same`: the window may use this Helper. Otherwise it is an older one leaving for the
     /// window's, or, with `newer` (its version), a newer one the window cannot talk to.
-    Hello { same: bool, newer: Option<String> },
+    /// `proof`: the second token of `helper.addr`, so the window knows this is that file's Helper.
+    Hello {
+        same: bool,
+        newer: Option<String>,
+        #[serde(default)]
+        proof: String,
+    },
     Status(Status),
     Jobs { jobs: Vec<Job> },
     Started { id: u64 },
@@ -335,9 +343,10 @@ pub fn serve_in(ours: Ours, dir: &Path, stays: bool, linger: Duration, jobs: imp
         std::thread::sleep(Duration::from_millis(100));
     };
     let (listener, addr) = bind(dir)?;
-    let token = token()?;
+    let (token, proof) = (token()?, token()?);
     let addr_file = dir.join("helper.addr");
-    write_private(&addr_file, &format!("{addr}\n{token}\n"))?;
+    write_private(&addr_file, &format!("{addr}\n{token}\n{proof}\n"))?;
+    let keys = Arc::new((token, proof));
 
     let jobs = jobs();
     // Peers listen only from the Helper that holds the lock, and share its jobs.
@@ -369,9 +378,9 @@ pub fn serve_in(ours: Ours, dir: &Path, stays: bool, linger: Duration, jobs: imp
                     pending.fetch_sub(1, Ordering::SeqCst);
                     continue;
                 }
-                let (jobs, token, clients, quit, last, pending) = (jobs.clone(), token.clone(), clients.clone(), quit.clone(), last.clone(), pending.clone());
+                let (jobs, keys, clients, quit, last, pending) = (jobs.clone(), keys.clone(), clients.clone(), quit.clone(), last.clone(), pending.clone());
                 std::thread::spawn(move || {
-                    let _ = answer(ours, stream, &jobs, &token, stays, Hello { clients: &clients, last: &last, pending: &pending, counted: Counted::Waiting }, &quit);
+                    let _ = answer(ours, stream, &jobs, &keys, stays, Hello { clients: &clients, last: &last, pending: &pending, counted: Counted::Waiting }, &quit);
                 });
             }
         });
@@ -470,7 +479,7 @@ impl Read for Timed {
     }
 }
 
-fn answer(ours: Ours, stream: Stream, jobs: &Jobs, token: &str, stays: bool, mut hello: Hello, quit: &AtomicBool) -> io::Result<()> {
+fn answer(ours: Ours, stream: Stream, jobs: &Jobs, (token, proof): &(String, String), stays: bool, mut hello: Hello, quit: &AtomicBool) -> io::Result<()> {
     let clients = hello.clients;
     let mut out = stream.try_clone()?;
     let mut from = BufReader::new(Timed { stream, by: Some(Instant::now() + HELLO_WAIT) });
@@ -494,21 +503,22 @@ fn answer(ours: Ours, stream: Stream, jobs: &Jobs, token: &str, stays: bool, mut
                 // A window keeps its line open for as long as it runs.
                 from.get_mut().by = None;
                 out.set_read_timeout(None)?;
-                match greet(ours, &version, protocol) {
+                let (same, newer) = match greet(ours, &version, protocol) {
                     // A Helper on its way out sends newcomers to the next one.
-                    _ if quit.load(Ordering::SeqCst) => Reply::Hello { same: false, newer: None },
+                    _ if quit.load(Ordering::SeqCst) => (false, None),
                     Greet::Leave => {
                         if !quit.fetch_or(true, Ordering::SeqCst) {
                             note(format_args!("a window of the newer version {version} came: leaving for its Helper"));
                         }
-                        Reply::Hello { same: false, newer: None }
+                        (false, None)
                     }
-                    Greet::Serve => Reply::Hello { same: true, newer: None },
+                    Greet::Serve => (true, None),
                     Greet::Refuse => {
                         note(format_args!("a window of the older version {version} speaks protocol {protocol}, this Helper {}: it stays", ours.1));
-                        Reply::Hello { same: false, newer: Some(ours.0.into()) }
+                        (false, Some(ours.0.into()))
                     }
-                }
+                };
+                Reply::Hello { same, newer, proof: proof.clone() }
             }
             _ if !said_hello => return Ok(()),
             Request::Status => Reply::Status(Status {
@@ -634,13 +644,15 @@ pub enum Dialled {
 pub fn dial_in(dir: &Path, ours: Ours) -> Dialled {
     let Ok(text) = std::fs::read_to_string(dir.join("helper.addr")) else { return Dialled::Nobody };
     let mut lines = text.lines();
-    let (Some(addr), Some(token)) = (lines.next(), lines.next()) else { return Dialled::Nobody };
+    let (Some(addr), Some(token), Some(proof)) = (lines.next(), lines.next(), lines.next()) else { return Dialled::Nobody };
     let Ok(stream) = dial(addr) else { return Dialled::Nobody };
     // A busy Helper answers in milliseconds; one silent this long is stuck.
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let Ok(to) = stream.try_clone() else { return Dialled::Nobody };
     let mut c = Conn { from: BufReader::new(stream), to };
     match c.ask(&Request::Hello { token: token.into(), version: ours.0.into(), protocol: ours.1 }) {
+        // Whatever answers without the proof is not this file's Helper: one that took its port.
+        Ok(Reply::Hello { proof: p, .. }) if !is_token(&p, proof) => Dialled::Nobody,
         Ok(Reply::Hello { same: true, .. }) => Dialled::Line(c),
         Ok(Reply::Hello { newer: Some(v), .. }) => Dialled::Newer(v),
         _ => Dialled::Nobody,
@@ -843,6 +855,27 @@ mod tests {
         drop(c);
         assert_eq!(h.join().unwrap().unwrap(), Ended::Idle);
         assert!(!d.0.join("helper.addr").exists());
+    }
+
+    /// A listener that answers a hello as a Helper would, but without the proof of
+    /// `helper.addr` (another program on a dead Helper's port), is not taken for the Helper.
+    #[test]
+    fn a_helper_without_the_proof_is_nobody() {
+        let d = crate::tests::Dir::new("proof");
+        let (listener, addr) = bind(&d.0).unwrap();
+        write_private(&d.0.join("helper.addr"), &format!("{addr}\n{}\n{}\n", "a".repeat(32), "b".repeat(32))).unwrap();
+        let fake = std::thread::spawn(move || {
+            for proof in ["c".repeat(32), "b".repeat(32)] {
+                let (s, _) = listener.accept().unwrap();
+                let mut out = s.try_clone().unwrap();
+                BufReader::new(s).read_line(&mut String::new()).unwrap();
+                let reply = serde_json::to_string(&Reply::Hello { same: true, newer: None, proof }).unwrap();
+                out.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            }
+        });
+        assert!(matches!(dial_in(&d.0, OURS), Dialled::Nobody), "a wrong proof");
+        assert!(matches!(dial_in(&d.0, OURS), Dialled::Line(_)), "the right one");
+        fake.join().unwrap();
     }
 
     /// Two ends of a connection.

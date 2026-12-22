@@ -9,6 +9,18 @@ Every Engine in the table below has an image. Its card on the Engines page shows
 ![The Engines page of chess: a card for an Engine that is not installed, saying where it stands and what to do next](../screenshots/engines-chess-1100.png)
 *A card on the Engines page says where the Engine stands.*
 
+## Contents
+
+- [How to reach it](#how-to-reach-it)
+- [What it needs](#what-it-needs)
+- [The images](#the-images)
+- [How an image runs](#how-an-image-runs)
+  - [A run that was killed](#a-run-that-was-killed)
+- [Images built on your own machine](#images-built-on-your-own-machine)
+- [Old image versions](#old-image-versions)
+- [Settings and config.toml](#settings-and-configtoml)
+- [Questions](#questions)
+
 ## How to reach it
 
 | Where | What to do |
@@ -56,8 +68,21 @@ Each image holds one Engine, built from its released source, and nothing else: n
 | Pulls | Progress shows on the card. A passing network or registry fault is tried again after 5 s, 30 s and 2 min, then after 5 min, 15 min and every hour, until it works. When the system says its network changed, a pull that failed for no network goes again within seconds on Linux, macOS and Windows. **Retry now** tries at once |
 | Updates | A new Bragd brings new pins. Once a day, an image an Engine ran in is pulled at its new pin, and only Bragd's old copy is removed |
 | Pruning | Once a day, an image of Bragd's that no Engine used for 90 days is removed |
+| Name | `bragd-<engine>-<pid>-<start>-<n>`: which run of Bragd made it, so it is removed by name when its Engine stops, and a later run can tell its leftovers ([A run that was killed](#a-run-that-was-killed)) |
 
 The daily round runs when Bragd starts, and again each day it stays open. It skips when *Pull an Engine that is not installed* is off, when there is no runtime, and with `BRAGD_OFFLINE`. An image built on your own machine is never pruned.
+
+### A run that was killed
+
+`--rm` removes a container when it ends, but only while Bragd lives to see it end. When Bragd is killed or crashes while an Engine runs, podman can keep the container in its storage: `podman ps -a` does not list it, `podman ps -a --external` does, with the status *Storage*. It holds its image, so the image cannot be removed (*image is in use by a container*).
+
+So once a run, before its first container starts, Bragd removes such leftovers (`podman rm --storage <id>`, or `docker rm <id>`). It removes a container only when all of these hold:
+
+- its name is one Bragd gives, `bragd-<engine>-<pid>-<start>-<n>`;
+- it does not run: it is in storage only, created, exited or dead;
+- the Bragd that made it is gone: no process has its process id, or the process that has it started at another time than `<start>` says.
+
+Containers of any other name, images and anything else are never touched. Inside a Flatpak, whose process ids the host does not see, Bragd cannot tell, so it removes nothing there.
 
 ## Images built on your own machine
 
@@ -113,6 +138,10 @@ A new Bragd can pin a newer build of an image. Once a day, each image an Engine 
 #### Will Bragd remove my other images?
 
 No. Bragd removes only its own copies, by their id or old pin. It never runs `image prune`, which would take your other untagged images too.
+
+#### Why does `podman rmi` say an image is in use when nothing runs?
+
+A run that was killed left its container in podman's storage, which holds the image. The next time Bragd starts an Engine in a container it removes those leftovers of its own ([A run that was killed](#a-run-that-was-killed)). To remove them by hand, list them with `podman ps -a --external` and remove each with `podman rm --storage <id>`.
 
 #### What happens when a pull fails?
 
