@@ -37,7 +37,7 @@ Each is a Source of its own on the Sources page (chess's Databases item), off un
 | SSF | the API's list for today's date | 1 MB | SSF ID, name, club, title, standard, rapid and blitz ratings, birth year, FIDE ID |
 | ŠSČR | `lok_sm_cz.xls` | 4.8 MB | ŠSČR ID, name, federation, club, title, national standard rating, birth year, FIDE ID |
 | FCA | the CSV its Elo page links to | 2.1 MB | FCA ID, name, league, title, national rating, FIDE rapid and blitz ratings, birth year, FIDE ID |
-| KNSB | `KLASSIEK.zip` | 0.3 MB | KNSB number, name, title, federation, KNSB standard rating, birth year |
+| KNSB | `KLASSIEK.zip`, `RAPID.zip` and `SNEL.zip` | 0.8 MB | KNSB number, name, title, federation, KNSB standard, rapid and blitz ratings, birth year |
 | JCA | the XLSX its newest rating post links to | 0.1 MB | JCA ID, name, JCA standard and rapid ratings |
 | ΕΣΟ | the zip its newest Elo post links to | 3.9 MB | ΕΣΟ ID, name, federation, club, national rating, birth year, FIDE ID |
 
@@ -232,7 +232,7 @@ The header is `ID`, `FIDE`, `NOMBRE` (`Surname Surname, Given`), `LIGA` (the reg
 | Updated | Monthly (last changed 1 Dec 2026) |
 | Licence | None stated. The download page says: "De actuele ratinglijsten zijn altijd beschikbaar via dezelfde downloadlinks. Softwareprogramma's kunnen hierdoor automatisch de nieuwste lijsten ophalen." (The current lists are always at the same links, so software can fetch the newest lists automatically.) |
 
-The header is `Relatienummer` (KNSB number), `Naam` (`Surname, Given`, a prefix such as `'t` kept in front), `Titel` (FIDE title), `FED`, `Rating` (empty for none), `Nv` (games, capped at 100), `Geboren` (birth year), `S` (`w` for women). There is no FIDE ID. Bragd fetches the classical list; the rapid and blitz lists are not fetched yet.
+The header is `Relatienummer` (KNSB number), `Naam` (`Surname, Given`, a prefix such as `'t` kept in front), `Titel` (FIDE title), `FED`, `Rating` (empty for none), `Nv` (games, capped at 100), `Geboren` (birth year), `S` (`w` for women). There is no FIDE ID. Bragd fetches all three lists, classical, rapid (`RAPID.zip`, 278 KB) and blitz (`SNEL.zip`, 257 KB), written the same way, and joins them by `Relatienummer`: each player has their KNSB standard, rapid and blitz ratings, and one on only the rapid or blitz list comes in too. A fetch that misses one of the three fails and keeps last month's players.
 
 ## Japan (JCA)
 
