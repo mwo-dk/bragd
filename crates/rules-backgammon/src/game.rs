@@ -211,6 +211,10 @@ pub struct Game {
     cube: Cube,
     entries: Vec<Entry>,
     outcome: Option<Outcome>,
+    /// Money play's beavers and raccoons are allowed ([`Game::with_beavers`]).
+    beavers: bool,
+    /// Who took the last double, for a beaver straight after it.
+    taker: Option<Side>,
 }
 
 impl Game {
@@ -231,7 +235,21 @@ impl Game {
             cube,
             entries: Vec::new(),
             outcome: None,
+            beavers: false,
+            taker: None,
         }
+    }
+
+    /// The game with beavers and raccoons allowed, or not: money play's
+    /// option, never a match's. A beaver is written as `take` then `double`,
+    /// both by the player doubled, and a raccoon the same by the doubler.
+    pub fn with_beavers(mut self, on: bool) -> Game {
+        self.beavers = on;
+        self
+    }
+
+    pub fn beavers(&self) -> bool {
+        self.beavers
     }
 
     pub fn position(&self) -> &Position {
@@ -384,7 +402,7 @@ impl Game {
     /// starting array. Its dice are one each, so it is never a double
     /// ([`crate::dice::opening`]).
     pub fn is_opening(&self) -> bool {
-        self.entries.is_empty() && self.initial == Position::starting_with(self.initial.to_move())
+        self.entries.is_empty() && self.initial.is_an_opening_array()
     }
 
     /// Writes a roll into the record.
@@ -442,10 +460,14 @@ impl Game {
             Entry::Turn(turn) => self.play_turn(&turn),
             // The doubler is whoever is to move, and the answer comes from the
             // other player. Both are derivable, which is why neither is stored.
-            Entry::Double => {
-                let side = self.position.to_move();
-                self.offer_double(side)
-            }
+            // Straight after a take, with beavers allowed, the taker's beaver.
+            Entry::Double => match self.taker.filter(|_| self.beavers && self.entries.last() == Some(&Entry::Take)) {
+                Some(taker) => self.beaver(taker),
+                None => {
+                    let side = self.position.to_move();
+                    self.offer_double(side)
+                }
+            },
             Entry::Take => {
                 let side = self.cube.offer().ok_or(PlayError::NoOffer)?.other();
                 self.take(side)
@@ -527,6 +549,21 @@ impl Game {
         }
         self.cube.accept_by(side)?;
         self.entries.push(Entry::Take);
+        self.taker = Some(side);
+        Ok(())
+    }
+
+    /// A beaver, or a raccoon: `side`, who has just taken a double, redoubles
+    /// at once and keeps the cube. Only where [`Game::with_beavers`] allows it.
+    pub fn beaver(&mut self, side: Side) -> Result<(), PlayError> {
+        if self.is_over() {
+            return Err(PlayError::GameOver);
+        }
+        if !self.beavers || self.entries.last() != Some(&Entry::Take) || self.taker != Some(side) {
+            return Err(PlayError::NotYourTurn);
+        }
+        self.cube.beaver_by(side)?;
+        self.entries.push(Entry::Double);
         Ok(())
     }
 
@@ -1218,5 +1255,70 @@ mod tests {
             Game::replay(Position::starting(), &entries),
             Err(PlayError::AlreadyRolled)
         );
+    }
+
+    /// A beaver is `take` then `double` by the player doubled, a raccoon the
+    /// same by the doubler; each must be taken, and the cube stays with
+    /// whoever made it. Without beavers, or in any other place, the same
+    /// `double` is refused.
+    #[test]
+    fn beavers_and_raccoons_redouble_at_once_and_keep_the_cube() {
+        let wire = |game: &mut Game, words: &str| -> Result<(), PlayError> {
+            words.split(',').try_for_each(|w| game.play_wire(w.trim()))
+        };
+        let opened = |beavers| {
+            let mut game = Game::new().with_beavers(beavers);
+            wire(&mut game, "3-1, 8/5 6/5, 4-2, 8/4 6/4").expect("an opening");
+            game
+        };
+        let mut game = opened(true);
+        wire(&mut game, "double, take, double").expect("Black beavers");
+        assert_eq!(game.needs(), Some(Needed::Answer { side: Side::White }));
+        assert!(game.cube().is_beaver());
+        let mut dropped = game.clone();
+        assert_eq!(dropped.play_wire("drop"), Err(PlayError::Cube(CubeError::MustTake)));
+        wire(&mut game, "take").expect("White takes the beaver");
+        assert_eq!((game.cube().value(), game.cube().owner()), (4, Some(Side::Black)));
+        assert_eq!(game.needs(), Some(Needed::Roll { side: Side::White }));
+
+        let mut raccoon = opened(true);
+        wire(&mut raccoon, "double, take, double, take, double, take").expect("a beaver, then a raccoon");
+        assert_eq!((raccoon.cube().value(), raccoon.cube().owner()), (8, Some(Side::White)));
+        // White rolls on: the cube exchange is over.
+        wire(&mut raccoon, "5-2").expect("White's roll");
+        assert_eq!(Game::replay(Position::starting(), raccoon.entries()).map(|g| g.cube().value()), Err(PlayError::Cube(CubeError::NotYours)));
+
+        let mut plain = opened(false);
+        assert_eq!(wire(&mut plain, "double, take, double"), Err(PlayError::Cube(CubeError::NotYours)));
+        let mut late = opened(true);
+        assert_eq!(wire(&mut late, "double, take, 5-2"), Ok(()));
+        assert_eq!(late.beaver(Side::Black), Err(PlayError::NotYourTurn));
+    }
+
+    /// Nackgammon and hypergammon start from their own arrays, whose first roll is
+    /// an opening one; a hypergammon side wins with its three checkers off.
+    #[test]
+    fn nackgammon_and_hypergammon_start_from_their_arrays() {
+        let nack = Game::from_position(Position::nackgammon_with(Side::Black));
+        assert!(nack.is_opening());
+        assert_eq!(nack.position().checkers(Side::White), crate::CHECKERS);
+        assert_eq!(nack.position().point(Side::Black, 23).count(), 2);
+        assert!(Position::hypergammon_with(Side::White, 0).is_none() && Position::hypergammon_with(Side::White, 4).is_none());
+        let mut hyper = Game::from_position(Position::hypergammon_with(Side::White, 3).unwrap());
+        assert!(hyper.is_opening());
+        assert_eq!(hyper.roll(roll("2-2")), Err(PlayError::OpeningDouble));
+        assert_eq!(hyper.position().checkers(Side::Black), 3);
+        let end = Position::from_parts_of(
+            Layout { points: &[(1, 1)], bar: 0, off: 2 },
+            Layout { points: &[(19, 1), (20, 2)], bar: 0, off: 0 },
+            Side::White,
+            3,
+        )
+        .unwrap();
+        let mut game = Game::from_position(end);
+        play(&mut game, "6-5", "1/off").expect("the last checker off");
+        let o = game.outcome().expect("over");
+        assert_eq!((o.winner, o.reason), (Side::White, WinReason::Backgammon));
+        assert!(Position::from_parts_of(Layout { points: &[(1, 1)], bar: 0, off: 2 }, Layout { points: &[(19, 1)], bar: 0, off: 0 }, Side::White, 3).is_none());
     }
 }

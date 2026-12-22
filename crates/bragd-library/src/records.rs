@@ -125,19 +125,21 @@ fn backgammon(m: &bragd_gamefiles::backgammon::Match, g: &bragd_gamefiles::backg
     if g.crawford {
         tags.push((CRAWFORD.into(), "1".into()));
     }
-    let mut stop = match &g.error {
+    let stop = match g.error.as_ref().or(m.error.as_ref()) {
         Some(Error::Unreadable { word, .. } | Error::Refused { word, .. }) => Some(Stop::Word(word.clone())),
         Some(Error::Unsupported(what)) => Some(Stop::Unsupported(what.clone())),
         _ => None,
     };
-    // `bragd_games` starts a Game from the opening array only.
-    let entries = if g.start == Position::starting_with(first) {
-        entries
-    } else {
-        stop = Some(Stop::Unsupported("a set-up position".into()));
-        vec![]
+    // Money play allows beavers; the Crawford game has no cube; a game from another array or set
+    // up part way is a picture.
+    let beavers = m.length == 0;
+    let start = if g.start == Position::starting_with(first) { if first == Side::White { "white" } else { "black" }.to_string() } else { bragd_games::backgammon_setup(&g.start, g.cube, false) };
+    let start = match (beavers, g.crawford) {
+        (true, _) => Some(format!("{start} beavers")),
+        (false, true) => Some(format!("{start} crawford")),
+        (false, false) if start == "white" => None,
+        (false, false) => Some(start),
     };
-    let start = (first == Side::Black).then(|| "black".to_string());
     played("backgammon", start, entries, tags, g.result(), stop)
 }
 
@@ -292,10 +294,20 @@ mod tests {
         while !t.progress().done {
             std::thread::yield_now();
         }
-        assert!(read_at(&t, 1).unwrap().game.headers.iter().any(|(k, _)| k == CRAWFORD));
+        let crawford = read_at(&t, 1).unwrap().game;
+        assert!(crawford.headers.iter().any(|(k, _)| k == CRAWFORD) && crawford.start.as_deref().is_some_and(|s| s.ends_with(" crawford")), "{:?}", crawford.start);
         let sgf = std::fs::read_to_string(src.join("backgammon-test/club.sgf")).unwrap();
         let second = &sgf[sgf.find("\n(;FF").unwrap() + 1..];
-        assert_eq!(read(Format::Backgammon, second).unwrap().stop, Some(Stop::Unsupported("a set-up position".into())));
+        let r = read(Format::Backgammon, second).unwrap();
+        assert!(r.stop.is_none() && !r.game.moves.is_empty() && r.game.start.as_deref().is_some_and(|s| s.contains("cube:")), "{:?} {:?}", r.stop, r.game.start);
+        // A nackgammon money game with a beaver: from its array, beavers allowed.
+        let mat = "; [Variation \"NackGammon\"]\n 0 point match\n\n Game 1\n A : 0   B : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n  2)  Doubles => 2                     Beavers => 4\n  3)  Takes\n";
+        let r = read(Format::Backgammon, mat).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (None, 8));
+        assert!(r.game.start.as_deref().is_some_and(|s| s.ends_with(" beavers") && s.starts_with("B2,B2,")), "{:?}", r.game.start);
+        // In a match, the same beaver is refused on replay.
+        let r = read(Format::Backgammon, &mat.replace(" 0 point", " 5 point")).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Word("double".into())), 6));
         // Rules no ruleset plays: the record's tags, and what it asks for.
         let r = read(Format::Tafl, "[attackers:Anna]\n[rules:dim:7 ks:w start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *").unwrap();
         assert!(matches!(r.stop, Some(Stop::Unsupported(_))) && r.game.moves.is_empty(), "{:?}", r.stop);

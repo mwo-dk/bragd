@@ -385,6 +385,13 @@ pub fn go_handicap(key: &str, stones: u32) -> Result<Option<String>, GameError> 
     go::handicap(variant, stones)
 }
 
+/// The initial position of a backgammon Game set up from `position` with `cube`: a game from
+/// part way through, or from another array (nackgammon, hypergammon). With `beavers`, the money
+/// game allows them.
+pub fn backgammon_setup(position: &rules_backgammon::Position, cube: rules_backgammon::Cube, beavers: bool) -> String {
+    backgammon::setup_picture(position, cube, beavers)
+}
+
 /// Plays `entries` from `initial` (or the Variant's start) and describes the result.
 pub fn replay<S: AsRef<str>>(
     key: &str,

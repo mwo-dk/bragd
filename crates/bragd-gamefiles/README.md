@@ -182,8 +182,10 @@ White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand 
 ```
 
 - `;` and `#` lines before the first game are comments; a `[Name "value"]` comment is a tag.
-  `[Variation]` other than `Backgammon` is refused with `Error::Unsupported`; `[Crawford "Off"]`
-  turns the Crawford rule off.
+  `[Variation]` names the array each game starts from: `Backgammon`, `NackGammon`, or
+  hypergammon with 1 to 3 checkers a side (`Hypergammon1`, `3-chequer hypergammon`; 3 when no
+  number is given). Any other is refused with `Error::Unsupported`. `[Crawford "Off"]` turns the
+  Crawford rule off.
 - `N point match` gives the match length (0, or none, for money play).
 - Each game starts at a `Game N` line. The next line has the players and their scores.
 - Each numbered line has White's entry on the left and Black's on the right. An entry alone on a
@@ -192,6 +194,8 @@ White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand 
   off, `*` for a hit. A checker's steps may be written as one (`24/13` for 6-5) and the same move
   twice as `13/7(2)`: the reader plays the legal turn they name, taking the one that hits least
   when they name several.
+- `Beavers => N` and `Raccoons => N` are read as the player's take and a double at once
+  (`Kind::Take`, then `Kind::Double`), which the other player must take.
 - `Wins N points` must agree with how the game ended. When it has not ended, the other player
   resigned: `N` is the cube times one, two or three.
 - The Crawford game is the first in which one player, not both, is a point from winning the
@@ -202,15 +206,17 @@ White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand 
 As in [the SGF backgammon spec](https://www.red-bean.com/sgf/backgammon.html): points `a` (White's
 1-point, Black's 24-point) to `x`, `y` the bar and `z` borne off. A move is the dice, then each
 checker's from and to. `MI` gives the match length (`length`) and the scores (`ws`, `bs`); `PW`
-and `PB` the players; `RU` the Crawford game (`CrawfordGame`) or no cube (`NoCube`);
-`AE`, `AW`, `AB`, `PL`, `CV` and `CO` (or `CP`) a position and cube set up; `RE` the result,
-checked like `Wins`. Only each game's main line is read; `DI` (dice set without a move) is skipped.
+and `PB` the players; `RU` the Crawford game (`CrawfordGame`), no cube (`NoCube`) or the array
+(`Nackgammon`, `Hypergammon1` to `Hypergammon3`); `AE`, `AW`, `AB`, `PL`, `CV` and `CO` (or `CP`)
+a position and cube set up; `DI` the dice of the next move, or at the game's end dice thrown and
+not played; `RE` the result, checked like `Wins`. A `double` straight after the other player's
+is a beaver or a raccoon. Only each game's main line is read.
 
 ### What stops a game
 
 A word that is not what the format has there stops the game with `Error::Unreadable`; an action
-the rules refuse with `Error::Refused` and the rules' `PlayError`; a beaver, a variant
-(Nackgammon, Hypergammon) or another SGF game with `Error::Unsupported`; a result that is not
+the rules refuse with `Error::Refused` and the rules' `PlayError`; another variant or another
+SGF game with `Error::Unsupported`; a result that is not
 the board's with `Error::Result`. At most `MAX_GAMES` (10,000) games of a match and
 `MAX_ACTIONS` (10,000) actions of a game are read.
 

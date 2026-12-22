@@ -8,8 +8,11 @@
 //! `black`, and `crawford` after it for a match's Crawford game, played with the cube out of
 //! play (`white crawford`, or `crawford` alone before the opening roll); with
 //! none, White moves first. The board has no standard text form,
-//! so [`State::position`] is a picture for reading only:
+//! so [`State::position`] is a picture of Bragd's own:
 //! `B1,-,…,W2 bar:0/0 off:0/0 cube:1- w`, points in White's numbering 1 to 24.
+//! The initial position may be such a picture too, for a game set up part way
+//! through or from another array (nackgammon, hypergammon). Either may end in
+//! `beavers`, for a money game that allows them.
 //!
 //! On the drawn board `x` is the point number in White's numbering (1 to 24),
 //! White's bar is `x = 0` and Black's bar is `x = 25`, and `y` is always 0.
@@ -19,9 +22,10 @@ use crate::{
     LegalMove, Outcome, Placed, Seat, State, Variant,
 };
 use rules_backgammon::board::{index_of, number_at};
+use rules_backgammon::position::Layout;
 use rules_backgammon::{
-    Concession, Continuation, Cube, Destination, Entry, Game, Needed, Origin, POINTS, Play, Position,
-    Side, Turn, WinReason,
+    Concession, Continuation, Cube, Destination, Entry, Game, Needed, Origin, POINTS, Play,
+    Position, Side, Turn, WinReason,
 };
 use std::collections::BTreeMap;
 
@@ -29,24 +33,89 @@ pub(crate) fn start() -> String {
     "white".to_string()
 }
 
-/// Who moves first, and whether it is the Crawford game.
-fn initial_of(text: &str) -> Result<(Side, bool), GameError> {
-    let text = text.trim().to_ascii_lowercase();
-    match text.strip_suffix("crawford").map(str::trim) {
-        Some("") => Ok((Side::White, true)),
-        Some(first) => Ok((first_mover(first)?, true)),
-        None => Ok((first_mover(&text)?, false)),
-    }
-}
-
 fn first_mover(text: &str) -> Result<Side, GameError> {
-    match text {
+    match text.trim().to_ascii_lowercase().as_str() {
         "white" | "w" => Ok(Side::White),
         "black" | "b" => Ok(Side::Black),
         other => Err(GameError::bad_position(format!(
             "{other:?} is not who moves first; say white or black"
         ))),
     }
+}
+
+/// The game an initial position starts: who moves first (White when it is left out), or a
+/// [`picture`]; then `crawford` for the Crawford game, whose cube is out of play, or `beavers`.
+fn set_up(text: &str) -> Result<Game, GameError> {
+    let mut text = text.trim();
+    let (mut beavers, mut crawford) = (false, false);
+    loop {
+        if let Some(rest) = text.strip_suffix("beavers") {
+            (text, beavers) = (rest.trim_end(), true);
+        } else if let Some(rest) = text.strip_suffix("crawford") {
+            (text, crawford) = (rest.trim_end(), true);
+        } else {
+            break;
+        }
+    }
+    let (position, cube) = if text.contains(',') {
+        from_picture(text).ok_or_else(|| GameError::bad_position(format!("{text:?} is not a backgammon position")))?
+    } else {
+        let first = if text.is_empty() { Side::White } else { first_mover(text)? };
+        (Position::starting_with(first), Cube::centred())
+    };
+    let cube = if crawford { Cube::out_of_play() } else { cube };
+    Ok(Game::with_cube(position, cube).with_beavers(beavers))
+}
+
+/// A [`picture`] read back: the position and the cube.
+fn from_picture(text: &str) -> Option<(Position, Cube)> {
+    let [points, bar, off, cube, to_move] = text.split_whitespace().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let points: Vec<&str> = points.split(',').collect();
+    if points.len() != POINTS {
+        return None;
+    }
+    let pair = |field: &str, name: &str| -> Option<[u8; 2]> {
+        let (w, b) = field.strip_prefix(name)?.split_once('/')?;
+        Some([w.parse().ok()?, b.parse().ok()?])
+    };
+    let (bar, off) = (pair(bar, "bar:")?, pair(off, "off:")?);
+    let mut layouts: [Vec<(u8, u8)>; 2] = [vec![], vec![]];
+    for (index, point) in points.iter().enumerate() {
+        if *point == "-" {
+            continue;
+        }
+        let side = match point.as_bytes().first()? {
+            b'W' => Side::White,
+            b'B' => Side::Black,
+            _ => return None,
+        };
+        layouts[side.index()].push((number_at(side, index), point[1..].parse().ok()?));
+    }
+    let layout = |side: Side| Layout { points: &layouts[side.index()], bar: bar[side.index()], off: off[side.index()] };
+    let checkers = layouts[0].iter().map(|p| p.1).try_fold(bar[0].checked_add(off[0])?, u8::checked_add)?;
+    let to_move = match to_move {
+        "w" => Side::White,
+        "b" => Side::Black,
+        _ => return None,
+    };
+    let position = Position::from_parts_of(layout(Side::White), layout(Side::Black), to_move, checkers)?;
+    let cube = cube.strip_prefix("cube:")?;
+    let owner = match cube.as_bytes().last()? {
+        b'w' => Some(Side::White),
+        b'b' => Some(Side::Black),
+        b'-' => None,
+        _ => return None,
+    };
+    Some((position, Cube::new(cube[..cube.len() - 1].parse().ok()?, owner)?))
+}
+
+/// The initial position of a game from `position` with `cube`, a [`picture`]; `beavers` when
+/// they are allowed.
+pub(crate) fn setup_picture(position: &Position, cube: Cube, beavers: bool) -> String {
+    let picture = picture(&Game::with_cube(*position, cube));
+    if beavers { format!("{picture} beavers") } else { picture }
 }
 
 pub(crate) fn replay(initial: Option<&str>, entries: &[&str]) -> Result<State, GameError> {
@@ -58,9 +127,10 @@ pub(crate) fn replay(initial: Option<&str>, entries: &[&str]) -> Result<State, G
 }
 
 fn game(initial: Option<&str>, entries: &[&str]) -> Result<(Game, Option<String>), GameError> {
-    let (first, crawford) = initial.map(initial_of).transpose()?.unwrap_or((Side::White, false));
-    let start = Position::starting_with(first);
-    let mut game = if crawford { Game::with_cube(start, Cube::out_of_play()) } else { Game::from_position(start) };
+    let mut game = match initial {
+        Some(text) => set_up(text)?,
+        None => Game::new(),
+    };
     let mut resigned = None;
     for (index, entry) in entries.iter().enumerate() {
         if let Some(grade) = concession(entry) {
@@ -317,7 +387,7 @@ fn state(game: &Game, part: &[Play]) -> State {
     // the starter plays it.
     let starter = game.initial_position().to_move();
     let opening = match (game.entries(), dice.as_slice()) {
-        ([Entry::Roll(_)], [_, _]) if *game.initial_position() == Position::starting_with(starter) => {
+        ([Entry::Roll(_)], [_, _]) if game.initial_position().is_an_opening_array() => {
             vec![seat(starter).index, seat(starter.other()).index]
         }
         _ => Vec::new(),

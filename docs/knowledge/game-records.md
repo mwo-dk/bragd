@@ -8,7 +8,7 @@ Senet, Ur, backgammon and tafl Games come in files of their own, not PGN. Each o
 |---|---|---|---|
 | Senet | `.senet` | Bragd's own | Kendall's |
 | Ur | `.ur` | Bragd's own | Finkel's, Masters', Blitz and Aseb, from the `Variant` tag (Finkel's without one) |
-| Backgammon | `.mat`, `.sgf` | GNU Backgammon's match text and its SGF (`GM[6]`); Jellyfish and other programs write `.mat` too | Backgammon with the doubling cube |
+| Backgammon | `.mat`, `.sgf` | GNU Backgammon's match text and its SGF (`GM[6]`); Jellyfish and other programs write `.mat` too | Backgammon with the doubling cube, and beavers and raccoons in money play; nackgammon and hypergammon (1 to 3 checkers a side) from their own arrays |
 | Tafl | `.otg` | OpenTafl's game records | Copenhagen and Fetlar hnefatafl, brandubh and tablut, from the rules tag |
 
 Bragd's own formats are described in the [bragd-gamefiles README](../../crates/bragd-gamefiles/README.md). A Senet or Ur turn is a throw and the move played with it.
@@ -62,7 +62,11 @@ At the start of each game's replay, above the move list: the score before the ga
 
 #### Which backgammon games does Bragd not play?
 
-Nackgammon, Hypergammon, and beavers and raccoons in money play ([#572](https://github.com/mwo-dk/bragd/issues/572)). A game that asks for one stops there and says so. A game that starts from a set-up position shows no moves, because Bragd starts a backgammon Game from the opening array only.
+Variants other than nackgammon and hypergammon, such as acey-deucey. A file that names one says so, and its games show no moves. Nackgammon and hypergammon play by backgammon's rules from their own starting arrays, and a game set up part way through replays from its position.
+
+#### What are beavers and raccoons?
+
+A money-play option. A player who is doubled may take and at once double again, keeping the cube: a beaver. The first player must take it, or may answer the same way: a raccoon. The move list shows each as a *take* and a *double* by the same player. A match does not allow them, so a beaver in a match game stops its replay there.
 
 #### Which tafl records does Bragd not play?
 

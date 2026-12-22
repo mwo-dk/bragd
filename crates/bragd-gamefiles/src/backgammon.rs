@@ -12,6 +12,10 @@
 //!   2)  Doubles => 2                     Drops
 //!       Wins 1 point
 //! ```
+//!
+//! Nackgammon and hypergammon (1 to 3 checkers a side) start each game from their own array,
+//! `Game::start`. A beaver or a raccoon is two actions by the player who makes it: a take, then a
+//! double.
 
 use rules_backgammon::{Concession, Cube, Destination, Layout, Origin, Outcome, Play, PlayError, Position, Roll, Side, Turn};
 
@@ -105,6 +109,7 @@ pub enum Kind {
         roll: Roll,
         turn: Option<Turn>,
     },
+    /// A double; straight after the same player's take, a beaver or a raccoon.
     Double,
     Take,
     Drop,
@@ -119,8 +124,8 @@ pub enum Error {
     Unreadable { action: u32, word: String },
     /// The rules refuse the action.
     Refused { action: u32, word: String, why: PlayError },
-    /// What the file asks for is not plain backgammon as `rules_backgammon` plays it: a beaver,
-    /// a variant (Nackgammon, Hypergammon) or another SGF game (`GM`).
+    /// What the file asks for is not backgammon as `rules_backgammon` plays it: a variant other
+    /// than nackgammon and hypergammon, or another SGF game (`GM`).
     Unsupported(String),
     /// The result written (`Wins 2 points`, `RE`) differs from the board's, or is no result.
     Result,
@@ -151,20 +156,66 @@ pub fn is_sgf(head: &[u8]) -> bool {
     false
 }
 
+/// The array each game starts from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Array {
+    Backgammon,
+    Nackgammon,
+    /// With 1 to 3 checkers a side.
+    Hypergammon(u8),
+}
+
+impl Array {
+    /// A variant's name, as `.mat`'s `Variation` tag or SGF's `RU` writes it: `NackGammon`,
+    /// `Hypergammon2`, `3-chequer hypergammon`. `None` for any other variant.
+    fn named(name: &str) -> Option<Array> {
+        let n = name.trim().to_ascii_lowercase();
+        if n.contains("hypergammon") {
+            let digits: Vec<u8> = n.bytes().filter(u8::is_ascii_digit).collect();
+            return match digits[..] {
+                [] => Some(Array::Hypergammon(3)),
+                [d @ b'1'..=b'3'] => Some(Array::Hypergammon(d - b'0')),
+                _ => None,
+            };
+        }
+        match n.as_str() {
+            "backgammon" | "standard" | "standard backgammon" => Some(Array::Backgammon),
+            "nackgammon" => Some(Array::Nackgammon),
+            _ => None,
+        }
+    }
+
+    fn start(self, to_move: Side) -> Position {
+        match self {
+            Array::Backgammon => Position::starting_with(to_move),
+            Array::Nackgammon => Position::nackgammon_with(to_move),
+            Array::Hypergammon(n) => Position::hypergammon_with(to_move, n).expect("1 to 3 checkers"),
+        }
+    }
+}
+
 /// A game being read: the record, and the rules it is played by.
 struct Reading {
     game: Game,
     rules: rules_backgammon::Game,
+    array: Array,
 }
 
 impl Reading {
-    fn new(number: u32, offset: usize, players: [String; 2], score: [u16; 2], crawford: bool) -> Reading {
+    fn new(number: u32, offset: usize, players: [String; 2], score: [u16; 2], crawford: bool, array: Array) -> Reading {
         let cube = if crawford { Cube::out_of_play() } else { Cube::centred() };
-        let start = Position::starting();
+        let start = array.start(Side::White);
         Reading {
             game: Game { number, players, score, crawford, start, cube, actions: vec![], outcome: None, error: None, offset, len: 0 },
-            rules: rules_backgammon::Game::with_cube(start, cube),
+            rules: Reading::rules(start, cube),
+            array,
         }
+    }
+
+    /// The rules a game is read by. Beavers are allowed: a match file has none, and a money
+    /// game's beaver is played as written.
+    fn rules(start: Position, cube: Cube) -> rules_backgammon::Game {
+        rules_backgammon::Game::with_cube(start, cube).with_beavers(true)
     }
 
     /// The game set up again from `start` with `cube`, before its first action or within it.
@@ -172,7 +223,13 @@ impl Reading {
         if self.game.actions.is_empty() {
             (self.game.start, self.game.cube) = (start, cube);
         }
-        self.rules = rules_backgammon::Game::with_cube(start, cube);
+        self.rules = Reading::rules(start, cube);
+    }
+
+    /// Every game starts from `array`'s, from the next action on.
+    fn play_from(&mut self, array: Array) {
+        self.array = array;
+        self.set_up(array.start(self.rules.position().to_move()), self.game.cube);
     }
 
     /// Plays `kind` by `side`, as the file spells it in `word`.
@@ -184,7 +241,16 @@ impl Reading {
         let refused = |why| Error::Refused { action, word: word.into(), why };
         // Who moves first is the first mover: the opening roll is not in the files.
         if self.rules.is_opening() && side != self.rules.position().to_move() {
-            self.set_up(Position::starting_with(side), self.game.cube);
+            self.set_up(self.array.start(side), self.game.cube);
+        }
+        // Doubled again, at once: a beaver or a raccoon, taken and redoubled.
+        if kind == Kind::Double && self.rules.cube().offer() == Some(side.other()) {
+            self.act(side, Kind::Take, word)?;
+            let action = action + 1;
+            self.rules.beaver(side).map_err(|why| Error::Refused { action, word: word.into(), why })?;
+            let r = &self.rules;
+            self.game.actions.push(Action { side, kind, after: *r.position(), cube: r.cube() });
+            return Ok(());
         }
         let r = &mut self.rules;
         let kind = match kind {
@@ -260,6 +326,7 @@ fn mat(text: &str) -> Match {
     let mut m = Match { tags: vec![], length: 0, games: vec![], error: None };
     let mut crawford_rule = true;
     let mut crawford_played = false;
+    let mut array = Array::Backgammon;
     let mut game: Option<(Reading, bool)> = None;
     let mut at = 0;
     for raw in text.split_inclusive('\n') {
@@ -275,7 +342,7 @@ fn mat(text: &str) -> Match {
             if m.games.len() >= MAX_GAMES || m.error.is_some() {
                 return m;
             }
-            let placeholder = Reading::new(n, start, Default::default(), [0, 0], false);
+            let placeholder = Reading::new(n, start, Default::default(), [0, 0], false, array);
             game = Some((placeholder, false));
             continue;
         }
@@ -283,8 +350,11 @@ fn mat(text: &str) -> Match {
             // The header.
             if let Some(c) = t.strip_prefix([';', '#']) {
                 if let Some((k, v)) = pgn::tag_pair(c.trim()) {
-                    if k.eq_ignore_ascii_case("Variation") && !v.trim().eq_ignore_ascii_case("Backgammon") {
-                        m.error = Some(Error::Unsupported(v.clone()));
+                    if k.eq_ignore_ascii_case("Variation") {
+                        match Array::named(&v) {
+                            Some(a) => array = a,
+                            None => m.error = Some(Error::Unsupported(v.clone())),
+                        }
                     }
                     if k.eq_ignore_ascii_case("Crawford") {
                         crawford_rule = !v.trim().eq_ignore_ascii_case("Off");
@@ -311,7 +381,7 @@ fn mat(text: &str) -> Match {
             let l = m.length;
             let crawford = crawford_rule && l > 0 && !crawford_played && ((score[0] + 1 == l) ^ (score[1] + 1 == l));
             crawford_played |= crawford;
-            *r = Reading::new(r.game.number, r.game.offset, players, score, crawford);
+            *r = Reading::new(r.game.number, r.game.offset, players, score, crawford, array);
             continue;
         }
         if let Err(e) = mat_line(r, line) {
@@ -402,13 +472,16 @@ fn mat_entry(r: &mut Reading, side: Side, e: &[&str]) -> Result<(), Error> {
         let turn = if none { None } else { Some(Turn::parse(&moves).ok_or_else(|| bad(r))?) };
         return r.act(side, Kind::Move { roll, turn }, &word);
     }
-    if first.starts_with("beaver") || first.starts_with("raccoon") {
-        return Err(Error::Unsupported(e[0].into()));
-    }
-    if first.starts_with("doubl") {
+    // `Beavers => 4`, `Raccoons => 8`: the double taken and doubled again.
+    let again = first.starts_with("beaver") || first.starts_with("raccoon");
+    if first.starts_with("doubl") || again {
         // `Doubles => 4`: the cube's value once taken.
         let to = e.get(2).map(|n| n.parse::<u16>());
-        if to.is_some_and(|n| n != Ok(r.rules.cube().value().saturating_mul(2))) {
+        let times = if again { 4 } else { 2 };
+        if to.is_some_and(|n| n != Ok(r.rules.cube().value().saturating_mul(times))) {
+            return Err(bad(r));
+        }
+        if again && r.rules.cube().offer() != Some(side.other()) {
             return Err(bad(r));
         }
         return r.act(side, Kind::Double, &word);
@@ -440,7 +513,7 @@ fn sgf(text: &str) -> Match {
                 depth = 1;
                 main = true;
                 let number = m.games.len() as u32 + 1;
-                game = Some(SgfGame { r: Reading::new(number, at, Default::default(), [0, 0], false), result: None, setup: None, charset: String::new() });
+                game = Some(SgfGame { r: Reading::new(number, at, Default::default(), [0, 0], false, Array::Backgammon), result: None, setup: None, dice: None, charset: String::new() });
             }
             Sgf::Open => depth += 1,
             Sgf::Close if depth == 0 => {}
@@ -485,6 +558,8 @@ fn sgf(text: &str) -> Match {
 struct Setup {
     /// Per side, checkers on its own points 1 to 24 and the bar (25).
     board: [[u8; 26]; 2],
+    /// Each side's checkers: 15, or hypergammon's 1 to 3.
+    checkers: u8,
     to_move: Side,
     value: u16,
     owner: Option<Option<Side>>,
@@ -495,6 +570,8 @@ struct SgfGame {
     /// `RE`: settled once the moves are read.
     result: Option<String>,
     setup: Option<Setup>,
+    /// `DI`: dice thrown and not yet played, for the next move or, with none, for the game's end.
+    dice: Option<Roll>,
     charset: String,
 }
 
@@ -512,7 +589,7 @@ impl SgfGame {
                 }
                 board[side.index()][25] = p.bar(side);
             }
-            Setup { board, to_move: p.to_move(), value: c.value(), owner: c.in_play().then_some(c.owner()) }
+            Setup { board, checkers: p.checkers(Side::White), to_move: p.to_move(), value: c.value(), owner: c.in_play().then_some(c.owner()) }
         })
     }
 
@@ -523,10 +600,10 @@ impl SgfGame {
             let b = &s.board[side.index()];
             let points: Vec<(u8, u8)> = (1..=24u8).filter(|&n| b[n as usize] > 0).map(|n| (n, b[n as usize])).collect();
             let on: u16 = b.iter().map(|&c| c as u16).sum();
-            (points, b[25], 15u16.checked_sub(on))
+            (points, b[25], u16::from(s.checkers).checked_sub(on))
         };
         let (w, b) = (layout(Side::White), layout(Side::Black));
-        let position = Position::from_parts(Layout { points: &w.0, bar: w.1, off: w.2? as u8 }, Layout { points: &b.0, bar: b.1, off: b.2? as u8 }, s.to_move)?;
+        let position = Position::from_parts_of(Layout { points: &w.0, bar: w.1, off: w.2? as u8 }, Layout { points: &b.0, bar: b.1, off: b.2? as u8 }, s.to_move, s.checkers)?;
         let cube = match s.owner {
             None => Cube::out_of_play(),
             Some(owner) => Cube::new(s.value, owner)?,
@@ -576,7 +653,10 @@ impl SgfGame {
                         }
                         "nocube" => self.setup().owner = None,
                         "crawford" | "jacoby" | "" => {}
-                        _ => return Err(Error::Unsupported(rule.trim().into())),
+                        r => match Array::named(r) {
+                            Some(array) => self.r.play_from(array),
+                            None => return Err(Error::Unsupported(rule.trim().into())),
+                        },
                     }
                 }
             }
@@ -611,6 +691,14 @@ impl SgfGame {
                     }
                 }
             }
+            "DI" => {
+                let w = v(0);
+                let roll = match w.as_bytes() {
+                    [a, b] => Roll::new(a.wrapping_sub(b'0'), b.wrapping_sub(b'0')),
+                    _ => None,
+                };
+                self.dice = Some(roll.ok_or_else(|| bad(format!("DI[{w}]")))?);
+            }
             "B" | "W" => {
                 if self.setup.is_some() && self.flush().is_none() {
                     return Err(bad("set-up".into()));
@@ -623,6 +711,12 @@ impl SgfGame {
                     "drop" => Kind::Drop,
                     w => sgf_move(side, w).ok_or_else(|| bad(word.clone()))?,
                 };
+                // The dice set before are the ones this move is played with.
+                if let Some(dice) = self.dice.take()
+                    && !matches!(kind, Kind::Move { roll, .. } if roll == dice)
+                {
+                    return Err(bad(format!("DI[{dice}]")));
+                }
                 self.r.act(side, kind, &word)?;
             }
             _ => {}
@@ -634,6 +728,11 @@ impl SgfGame {
         if self.r.game.error.is_none() {
             if self.setup.is_some() && self.flush().is_none() {
                 self.r.game.error = Some(Error::Unreadable { action: self.r.game.actions.len() as u32 + 1, word: "set-up".into() });
+            } else if let Some(roll) = self.dice.take()
+                && let Err(e) = self.r.act(self.r.rules.position().to_move(), Kind::Move { roll, turn: None }, &format!("DI[{roll}]"))
+            {
+                // The game ends on dice thrown and not played.
+                self.r.game.error = Some(e);
             } else if let Some(re) = self.result.take()
                 && let Err(e) = sgf_result(&mut self.r, &re)
             {
@@ -819,9 +918,17 @@ mod tests {
         assert_eq!(game("  1) 31: 8/5 6/5                    Doubles => 4\n").error, unreadable(2, "Doubles => 4"));
         assert_eq!(game("  1) 31: 8/x 6/5\n").error, unreadable(1, "31: 8/x 6/5"));
         assert_eq!(game("  1) Hello\n").error, unreadable(1, "Hello"));
-        // Beavers are not played by the rules.
-        let g = game("  1) 31: 8/5 6/5                    Doubles => 2\n  2)  Beavers => 4\n");
-        assert_eq!(g.error, Some(Error::Unsupported("Beavers".into())));
+        // A beaver is a take and a double by the player doubled, a raccoon the same by the doubler;
+        // either is refused anywhere else, and at the wrong value.
+        let g = game("  1) 31: 8/5 6/5                    42: 8/4 6/4\n  2)  Doubles => 2                     Beavers => 4\n  3)  Raccoons => 8                    Takes\n");
+        let kinds: Vec<_> = g.actions.iter().map(|a| (a.side, a.kind.clone())).collect();
+        let (w, b) = (Side::White, Side::Black);
+        assert_eq!(kinds[2..], [(w, Kind::Double), (b, Kind::Take), (b, Kind::Double), (w, Kind::Take), (w, Kind::Double), (b, Kind::Take)]);
+        assert_eq!((g.error, g.actions[7].cube.value(), g.actions[7].cube.owner()), (None, 8, Some(w)));
+        assert_eq!(game("  1) 31: 8/5 6/5                    Beavers => 4\n").error, unreadable(2, "Beavers => 4"));
+        assert_eq!(game("  1) 31: 8/5 6/5                    Doubles => 2\n  2)                                  Beavers => 8\n").error, unreadable(3, "Beavers => 8"));
+        let g = game("  1) 31: 8/5 6/5                    42: 8/4 6/4\n  2)  Doubles => 2                     Beavers => 4\n  3)  Drops\n");
+        assert_eq!(g.error, refused(6, "Drops", PlayError::Cube(rules_backgammon::CubeError::MustTake)));
         // A result that is not the board's: the drop is worth the cube before the double.
         let g = game("  1) 31: 8/5 6/5                    Doubles => 2\n  2)  Drops\n                                  Wins 2 points\n");
         assert_eq!(g.error, Some(Error::Result));
@@ -830,14 +937,47 @@ mod tests {
         let text = " 3 point match\n\n Game 1\n A : 2   B : 0\n  1) 31: 8/5 6/5                    Doubles => 2\n";
         assert_eq!(parse(text).games[0].error, refused(2, "Doubles => 2", PlayError::Cube(rules_backgammon::CubeError::OutOfPlay)));
         // A variant the rules do not play.
-        assert_eq!(parse("; [Variation \"NackGammon\"]\n 1 point match\n Game 1\n").error, Some(Error::Unsupported("NackGammon".into())));
+        assert_eq!(parse("; [Variation \"Acey-deucey\"]\n 1 point match\n Game 1\n").error, Some(Error::Unsupported("Acey-deucey".into())));
+    }
+
+    /// Nackgammon and hypergammon games start from their own arrays, from the `.mat`
+    /// `Variation` tag or the SGF `RU`; the first mover's is the array with them to move.
+    #[test]
+    fn nackgammon_and_hypergammon_start_from_their_arrays() {
+        let text = "; [Variation \"NackGammon\"]\n 0 point match\n\n Game 1\n A : 0   B : 0\n  1)                                  31: 8/5 6/5\n";
+        let m = parse(text);
+        let g = &m.games[0];
+        assert_eq!((m.error.as_ref(), g.error.as_ref(), g.start), (None, None, Position::nackgammon_with(Side::Black)));
+        let sgf = |ru: &str| parse(&format!("(;GM[6]RU[{ru}];W[21xvwv])")).games.remove(0);
+        let g = sgf("Hypergammon2");
+        assert_eq!((g.start, g.error, g.actions.len()), (Position::hypergammon_with(Side::White, 2).unwrap(), None, 1));
+        assert_eq!(sgf("Hypergammon").start, Position::hypergammon_with(Side::White, 3).unwrap());
+        assert_eq!(sgf("Hypergammon4").error, Some(Error::Unsupported("Hypergammon4".into())));
+        let g = parse("(;GM[6]RU[Nackgammon];W[31hefe])").games.remove(0);
+        assert_eq!((g.start, g.error), (Position::nackgammon_with(Side::White), None));
+    }
+
+    /// SGF's `DI` sets the dice of the next move, or, at the game's end, dice thrown and not
+    /// played; a beaver is a second `double` in a row.
+    #[test]
+    fn sgf_dice_and_a_beaver() {
+        let one = |s: &str| parse(s).games.remove(0);
+        let g = one("(;GM[6]DI[31];W[31hefe])");
+        assert_eq!((g.error, g.actions.len()), (None, 1));
+        assert_eq!(one("(;GM[6]DI[42];W[31hefe])").error, Some(Error::Unreadable { action: 1, word: "DI[4-2]".into() }));
+        let g = one("(;GM[6];W[31hefe];DI[42])");
+        assert_eq!((g.error, g.actions.last().map(|a| (a.side, a.kind.clone()))), (None, Some((Side::Black, Kind::Move { roll: roll(4, 2), turn: None }))));
+        let g = one("(;GM[6];W[31hefe];B[42qusu];W[double];B[double];W[take])");
+        assert_eq!(g.error, None);
+        let last = g.actions.last().unwrap();
+        assert_eq!((g.actions.len(), last.cube.value(), last.cube.owner()), (6, 4, Some(Side::Black)));
     }
 
     #[test]
     fn what_an_sgf_file_has_that_the_rules_refuse() {
         let one = |s: &str| parse(s).games.remove(0).error;
         assert_eq!(one("(;GM[1];B[dd])"), Some(Error::Unsupported("GM[1]".into())));
-        assert_eq!(one("(;GM[6]RU[Nackgammon])"), Some(Error::Unsupported("Nackgammon".into())));
+        assert_eq!(one("(;GM[6]RU[Tapa])"), Some(Error::Unsupported("Tapa".into())));
         assert_eq!(one("(;GM[6];W[31hefe];W[42qusu])"), Some(Error::Refused { action: 2, word: "42qusu".into(), why: PlayError::NotYourTurn }));
         assert_eq!(one("(;GM[6];W[31hefq])"), Some(Error::Refused { action: 1, word: "31hefq".into(), why: PlayError::NotLegal }));
         assert_eq!(one("(;GM[6];W[71hefe])"), Some(Error::Unreadable { action: 1, word: "71hefe".into() }));

@@ -263,3 +263,31 @@ fn the_crawford_game_has_no_cube() {
     assert!(offered(&replay("backgammon", Some("white"), &record).unwrap(), "double"), "after it, the cube is back");
     assert!(replay("backgammon", Some("crawfish"), &record).is_err());
 }
+
+/// A game set up as a picture replays from it, and its picture reads back as the same game:
+/// a nackgammon array, a hypergammon one with three checkers a side, and a money game with
+/// beavers, whose `take`, `double` by the player doubled is a beaver.
+#[test]
+fn a_set_up_game_and_a_beaver_replay_from_their_pictures() {
+    use bragd_games::backgammon_setup;
+    use rules_backgammon::{Cube, Position, Side};
+    let nack = backgammon_setup(&Position::nackgammon_with(Side::Black), Cube::centred(), false);
+    let start = replay("backgammon", Some(&nack), &[] as &[&str]).unwrap();
+    assert_eq!(start.position, nack);
+    assert_eq!(start.to_move.unwrap().name, "Black");
+    assert!(apply("backgammon", Some(&nack), &[] as &[&str], "6-6").is_err(), "nackgammon opens with one die each");
+    let state = replay("backgammon", Some(&nack), &["3-1", "8/5 6/5"]).unwrap();
+    assert_eq!(state.history, ["3-1", "8/5 6/5"]);
+
+    let hyper = backgammon_setup(&Position::hypergammon_with(Side::White, 3).unwrap(), Cube::new(2, Some(Side::Black)).unwrap(), false);
+    assert!(hyper.starts_with("B1,B1,B1,-,") && hyper.contains(",W1,W1,W1 ") && hyper.contains("cube:2b"), "{hyper}");
+    let state = replay("backgammon", Some(&hyper), &["6-5", "24/18 23/18"]).unwrap();
+    assert_eq!(state.history.len(), 2);
+    assert!(replay("backgammon", Some(&hyper), &["double"]).is_err(), "the cube is Black's");
+
+    let opening = ["3-1", "8/5 6/5", "4-2", "8/4 6/4", "double", "take", "double", "take"];
+    let beavers = replay("backgammon", Some("white beavers"), &opening).unwrap();
+    assert!(beavers.position.contains("cube:4b"), "{}", beavers.position);
+    assert!(replay("backgammon", Some("white"), &opening).is_err(), "a beaver only where allowed");
+    assert!(replay("backgammon", Some("W1,- bar:0/0 off:0/0 cube:1- w"), &[] as &[&str]).is_err());
+}
