@@ -2241,7 +2241,7 @@
  "learn.shogi.drop.goal": "Piazza il pedone dalla mano su 5e.",
  "learn.shogi.drop.why": "Un pezzo catturato entra nella tua mano, e puoi piazzarlo su una casella vuota invece di muovere. Non dove non potrebbe più muoversi, non un secondo pedone non promosso sulla stessa colonna, e non un pedone che dà scacco matto.",
  "learn.checkers.move.goal": "Il Nero muove per primo. Muovi la pedina da 11 a 15.",
- "learn.checkers.move.why": "Una pedina avanza di una casella in diagonale in avanti su una casella scura vuota. Quella che raggiunge la fila lontana viene incoronata re e può anche muoversi indietro.",
+ "learn.checkers.move.why": "Una pedina avanza di una casella in diagonale in avanti su una casella scura vuota. Quella che raggiunge la fila lontana viene promossa a dama e può anche muoversi indietro.",
  "learn.checkers.capture.goal": "Fai saltare la pedina bianca.",
  "learn.checkers.capture.why": "Una pedina cattura saltando un pezzo nemico accanto a sé, fino alla casella vuota oltre. La cattura è obbligatoria: quando puoi saltare, devi farlo.",
  "learn.draughts.take-the-most.goal": "Il Nero può catturare in due modi. Fai la cattura che le regole consentono.",
