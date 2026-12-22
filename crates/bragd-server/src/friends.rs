@@ -17,7 +17,7 @@ pub fn player(tx: &mut Transaction, name: &str) -> Result<uuid::Uuid, Error> {
 }
 
 /// A code to hand to someone: 16 random bytes in base64url.
-fn code() -> String {
+pub(crate) fn code() -> String {
     use base64::Engine;
     let mut b = [0u8; 16];
     aws_lc_rs::rand::SecureRandom::fill(&aws_lc_rs::rand::SystemRandom::new(), &mut b).expect("the OS random source");

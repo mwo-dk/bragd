@@ -65,6 +65,22 @@ impl Pool {
     }
 }
 
+impl Pool {
+    /// Runs `f` in one transaction as the game service itself, for work no caller asked for:
+    /// the Tournaments' clocks, and a public watch link.
+    pub fn as_service<T, E: From<postgres::Error>>(&self, f: impl FnOnce(&mut Transaction) -> Result<T, E>) -> Result<T, E> {
+        let mut c = self.get()?;
+        let out = {
+            let mut tx = c.transaction()?;
+            let out = f(&mut tx)?;
+            tx.commit()?;
+            out
+        };
+        self.put(c);
+        Ok(out)
+    }
+}
+
 /// Steps out of the caller's role, for the referee's own writes: what the caller may not do
 /// themselves, such as recording a move the rules found legal.
 pub fn referee(tx: &mut Transaction) -> Result<(), postgres::Error> {

@@ -46,6 +46,13 @@ fn busy_anna(db: &Db) -> (User, User, User) {
     assert_eq!(db.call(&anna, "POST", &format!("/v1/games/{playing}/say"), json!({ "text": "hi" })).0, 200);
     assert_eq!(db.call(&carl, "POST", &format!("/v1/games/{playing}/say"), json!({ "text": "hello" })).0, 200);
     game(&bo, false);
+    // A Tournament she directs, plays in and talks about.
+    let t = bragd_clubs::tournament::Tournament::new("Jul", bragd_clubs::tournament::System::Dutch { baku: false }, 3, "").unwrap();
+    let body = json!({ "club": club["id"], "tournament": serde_json::to_value(&t).unwrap(), "minutes": 5, "roster": [{ "member": 1, "name": "Anna Holm" }] });
+    let tid = db.call(&anna, "POST", "/v1/tournaments", body).1["id"].as_str().unwrap().to_string();
+    assert_eq!(db.call(&anna, "POST", &format!("/v1/tournaments/{tid}/link"), json!({ "member": 1, "name": "Anna" })).0, 200);
+    assert_eq!(db.call(&anna, "POST", &format!("/v1/tournaments/{tid}/join"), json!({ "accept": true })).0, 200);
+    assert_eq!(db.call(&anna, "POST", &format!("/v1/tournaments/{tid}/say"), json!({ "text": "good luck" })).0, 200);
     let (a, b) = (anna.id.min(bo.id), anna.id.max(bo.id));
     db.owner().execute("insert into realtime.messages (topic, extension) values ($1, 'broadcast')", &[&format!("call:{a}:{b}")]).unwrap();
     (anna, bo, carl)
