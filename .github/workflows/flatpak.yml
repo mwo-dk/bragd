@@ -28,10 +28,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels its older run. Called from release.yml, the group is that
-# run's own (github.* is the caller's there), so nothing cancels it.
+# A newer push to a pull request or branch cancels its older run. Called from release.yml or
+# nightly.yml, github.* is the caller's (its workflow is not Flatpak), so the group is that run's own
+# and nothing cancels it.
 concurrency:
-  group: flatpak-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: flatpak-${{ github.workflow == 'Flatpak' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:

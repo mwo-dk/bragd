@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: coxswain-sync-${{ github.event_name == 'pull_request' && github.ref || 'weekly' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # the weekly run files an issue: never cut short
 
 jobs:
   # The script against its fixtures (--dry-run, no network), and the page it reads.

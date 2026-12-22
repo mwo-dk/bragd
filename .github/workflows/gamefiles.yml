@@ -5,10 +5,21 @@ name: Game files
 # BSD's packaged Rust (docs/adr/0008). Each system runs their tests: the BSDs and illumos in a
 # virtual machine with the system's own Rust. Also the oldest Rust they promise (rust-version),
 # and the readers fuzzed for a short while. Called from ci.yml when a pull request touches these
-# crates, Cargo.lock or this file, and on every push to master.
+# crates, Cargo.lock or this file, and on every push to master; macOS on a pull request only when
+# it touches macOS code (ci.yml's changes job).
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: Run the macOS machine
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Run the macOS machine
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,16 +33,18 @@ jobs:
     name: Game files on ${{ matrix.name }}
     strategy:
       fail-fast: false
+      # Each name's machine is picked in runs-on. Exclusions apply before include, so the macOS
+      # entry is an axis value, not an include.
       matrix:
+        name: [Linux, macOS, Windows]
+        exclude:
+          - name: ${{ !inputs.macos && 'macOS' || 'none' }}
         include:
-          - { name: Linux, os: ubuntu-24.04 }
-          - { name: macOS, os: macos-latest }
-          - { name: Windows, os: windows-latest }
           # Static: the musl target links its C library in.
           - { name: musl, os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
           # The oldest Rust the crates promise (rust-version): OpenBSD 7.9 packages 1.94.
           - { name: Rust 1.94, os: ubuntu-24.04, toolchain: "1.94" }
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os || (matrix.name == 'macOS' && 'macos-latest') || (matrix.name == 'Windows' && 'windows-latest') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
