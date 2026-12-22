@@ -2389,7 +2389,6 @@
  "friends.error.playing": "Su partii on käimas: pealtvaatajate vestlus ootab, kuni see on läbi.",
  "friends.error.begun": "Selle vooru partii on alanud, seega paaritus jääb kehtima.",
  "friends.error.why": "Ütle, miks.",
- "friends.error.not_online": "Bragdi server ei saa seda veel käivitada: kasuta handikapikive või backgammoni matše, mis on pikemad kui 1 punkt.",
  "friends.error.format": "Uuem Bragd kirjutas selle turniiri. Uuenda Bragd, et seda lugeda.",
  "friends.error.no_member": "Seda liiget ei ole klubi nimekirjas.",
  "friends.error.no_chat": "Turniiripartii kahel mängijal ei ole vestlust.",

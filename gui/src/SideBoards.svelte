@@ -76,7 +76,7 @@
   <div class="grid">
     {#each tv?.boards.filter((/** @type {any} */ b) => !hidden.includes(b.board)) ?? [] as b (b.game)}
       <section class="card" aria-label={t("online_tournaments.board_n", { n: num(b.board + 1) })}>
-        <p class="who"><span>{b.black}</span> <span class="clock">{clock(b.clock, 1)}</span></p>
+        <p class="who"><span>{b.black}</span> <span class="clock">{clock(b.clock, 1 - b.whiteSeat)}</span></p>
         <div class="board">
           {#if states[b.game]?.state}
             {#if tv.family === "backgammon"}
@@ -86,8 +86,8 @@
             {/if}
           {/if}
         </div>
-        <p class="who"><span>{b.white}</span> <span class="clock">{clock(b.clock, 0)}</span></p>
-        <p class="dim">{num(b.board + 1)} · {b.result || b.statusText}</p>
+        <p class="who"><span>{b.white}</span> <span class="clock">{clock(b.clock, b.whiteSeat)}</span></p>
+        <p class="dim">{num(b.board + 1)} · {#if b.score && !b.result}{num(b.score[0])}–{num(b.score[1])} · {/if}{b.result || b.statusText}</p>
       </section>
     {/each}
   </div>

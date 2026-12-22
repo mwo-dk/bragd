@@ -2402,7 +2402,6 @@
  "friends.error.playing": "Jūsų Partija vyksta: žiūrovų Pokalbis laukia, kol ji baigsis.",
  "friends.error.begun": "Šio Rato Partija jau prasidėjo, todėl jos pora lieka.",
  "friends.error.why": "Nurodykite, kodėl.",
- "friends.error.not_online": "Bragd serveris to dar negali vesti: eikite su handikapo akmenimis arba nardų rungtynėmis, ilgesnėmis nei 1 taškas.",
  "friends.error.format": "Naujesnė Bragd versija parašė šį turnyrą. Atnaujinkite Bragd, kad jį perskaitytumėte.",
  "friends.error.no_member": "Tokio nario nėra Klubo sąraše.",
  "friends.error.no_chat": "Dviejų turnyro Partijos žaidėjų Pokalbio nėra.",

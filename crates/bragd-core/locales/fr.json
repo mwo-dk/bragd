@@ -2402,7 +2402,6 @@
  "friends.error.playing": "Votre Partie est en cours : le Chat des spectateurs attend qu’elle soit finie.",
  "friends.error.begun": "Une Partie de cette Ronde a commencé, donc son appariement reste.",
  "friends.error.why": "Dites pourquoi.",
- "friends.error.not_online": "Le serveur Bragd ne peut pas encore lancer cela : jouez avec des pierres de handicap, ou des matchs de backgammon de plus de 1 point.",
  "friends.error.format": "Un Bragd plus récent a écrit ce tournoi. Mettez Bragd à jour pour le lire.",
  "friends.error.no_member": "Ce membre ne figure pas sur la liste du Club.",
  "friends.error.no_chat": "Les deux joueurs d’une Partie de tournoi n’ont pas de Chat.",

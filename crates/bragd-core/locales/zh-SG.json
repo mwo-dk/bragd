@@ -2376,7 +2376,6 @@
  "friends.error.playing": "你的对局进行中：观众聊天需等其结束。",
  "friends.error.begun": "本轮的一盘对局已开始，因此其编排保持不变。",
  "friends.error.why": "请说明原因。",
- "friends.error.not_online": "Bragd 服务器暂时无法运行此项：请改用让子棋，或超过 1 分的双陆棋对局。",
  "friends.error.format": "更新版 Bragd 写入了此赛事。请更新 Bragd 以读取。",
  "friends.error.no_member": "该成员不在俱乐部名单上。",
  "friends.error.no_chat": "赛事对局的两名选手没有聊天。",

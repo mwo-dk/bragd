@@ -2389,7 +2389,6 @@
  "friends.error.playing": "Pelisi on käynnissä: katsojien chat odottaa, kunnes se on ohi.",
  "friends.error.begun": "Tämän kierroksen peli on alkanut, joten sen paritus pysyy.",
  "friends.error.why": "Kerro miksi.",
- "friends.error.not_online": "Bragd-palvelin ei voi käynnistää tätä vielä: käytä tasoituskiviä tai backgammon-otteluita, jotka ovat yli 1 pisteen.",
  "friends.error.format": "Uudempi Bragd kirjoitti tämän turnauksen. Päivitä Bragd, jotta voit lukea sen.",
  "friends.error.no_member": "Tuo jäsen ei ole klubin listalla.",
  "friends.error.no_chat": "Turnauspelin kahdella pelaajalla ei ole chatia.",

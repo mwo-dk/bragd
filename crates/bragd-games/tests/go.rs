@@ -101,3 +101,33 @@ fn dead_stones_are_written_in_one_spelling() {
     assert_eq!(dead_stones::<&str>(&[]).unwrap(), "dead:", "none dead");
     assert!(matches!(dead_stones(&["z99x"]), Err(GameError::BadPosition { .. })));
 }
+
+#[test]
+fn handicap_stones_stand_on_the_star_points_and_white_moves_first() {
+    use bragd_games::go_handicap;
+    assert_eq!(go_handicap("go-19", 0).unwrap(), None, "an even game starts empty");
+    // One stone: Black moves first, with half a point of komi and no stones.
+    let one = go_handicap("go-19", 1).unwrap().unwrap();
+    let s = replay("go-19", Some(&one), &[] as &[&str]).unwrap();
+    assert_eq!(s.to_move.unwrap().name, "Black");
+    assert!(s.board.pieces.is_empty());
+    for (key, n, points) in [
+        ("go-19", 2, vec!["d4", "q16"]),
+        ("go-19", 5, vec!["d4", "q16", "q4", "d16", "k10"]),
+        ("go-19", 9, vec!["d4", "q16", "q4", "d16", "k10", "d10", "q10", "k4", "k16"]),
+        ("go-13", 4, vec!["d4", "k10", "k4", "d10"]),
+        ("go-9", 3, vec!["c3", "g7", "g3"]),
+    ] {
+        let text = go_handicap(key, n).unwrap().unwrap();
+        let s = replay(key, Some(&text), &[] as &[&str]).unwrap();
+        assert_eq!(s.to_move.unwrap().name, "White", "{key} {n}");
+        let mut on: Vec<&str> = s.board.pieces.iter().map(|p| p.square.as_str()).collect();
+        let mut want = points.clone();
+        on.sort();
+        want.sort();
+        assert_eq!(on, want, "{key} {n}");
+        assert!(text.ends_with(" w 1"), "half a point of komi: {text}");
+    }
+    assert!(go_handicap("go-19", 10).is_err());
+    assert!(go_handicap("chess", 2).is_err());
+}

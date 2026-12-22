@@ -2376,7 +2376,6 @@
  "friends.error.playing": "내 대국이 진행 중입니다. 관전자 채팅은 끝날 때까지 기다립니다.",
  "friends.error.begun": "이 라운드의 대국이 이미 시작되어 대진은 그대로 유지됩니다.",
  "friends.error.why": "이유를 말해 주세요.",
- "friends.error.not_online": "Bragd 서버는 아직 이것을 진행할 수 없습니다. 접바둑(핸디캡 돌)을 쓰거나, 1점보다 긴 백가먼 매치를 선택하세요.",
  "friends.error.format": "이 대회는 더 새로운 Bragd가 작성했습니다. 읽으려면 Bragd를 업데이트하세요.",
  "friends.error.no_member": "그 회원은 클럽 명단에 없습니다.",
  "friends.error.no_chat": "대회 대국의 두 선수에게는 채팅이 없습니다.",

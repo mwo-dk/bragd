@@ -17,7 +17,9 @@ pub const CASES: &[crate::Case] = &[
     ("spectators_watch_and_talk_where_players_cannot_hear", spectators_watch_and_talk_where_players_cannot_hear),
     ("the_public_watch_link_is_the_directors_to_make", the_public_watch_link_is_the_directors_to_make),
     ("the_service_moves_tournaments_on_while_nobody_looks", the_service_moves_tournaments_on_while_nobody_looks),
-    ("only_single_games_are_run_online", only_single_games_are_run_online),
+    ("go_handicap_games_start_with_the_stones_and_black_is_the_weaker", go_handicap_games_start_with_the_stones_and_black_is_the_weaker),
+    ("a_backgammon_match_is_played_game_by_game_with_the_crawford_rule", a_backgammon_match_is_played_game_by_game_with_the_crawford_rule),
+    ("a_tournament_needs_a_club_and_a_clock", a_tournament_needs_a_club_and_a_clock),
 ];
 
 /// A Club with Anna directing, members Bo, Carl and Dan linked to Club members 2, 3 and 4, Eve
@@ -417,13 +419,107 @@ fn the_service_moves_tournaments_on_while_nobody_looks(pg: &Pg) {
     assert_eq!(state["played"].as_array().unwrap().len(), 1, "nobody is there to pair");
 }
 
-fn only_single_games_are_run_online(pg: &Pg) {
+/// A Tournament of `variant` with `handicap` and `match_to` set as the Club file has them, run
+/// with Bo, Carl, Dan and Eve.
+fn four_of(db: &Db, c: &Club, variant: &str, handicap: Option<bragd_clubs::tournament::Handicap>, match_to: Option<u32>) -> String {
+    let mut t = Tournament::new("Juleturnering", System::Dutch { baku: false }, 1, "2026-12-22").unwrap();
+    t.set_game(variant, handicap, match_to).unwrap();
+    four(db, c, 1, json!({ "tournament": serde_json::to_value(&t).unwrap() }))
+}
+
+/// The state of `u`'s Game on, and whether `u` is to move in it.
+fn on(db: &Db, u: &User) -> (Value, bragd_games::State, bool) {
+    let g = my_game(db, u);
+    let entries: Vec<String> = serde_json::from_value(g["moves"].clone()).unwrap();
+    let state = bragd_games::replay(g["variant"].as_str().unwrap(), g["initial"].as_str(), &entries).unwrap();
+    let mine = (state.to_move.unwrap().index == 0) == (g["first"] == true);
+    (g, state, mine)
+}
+
+fn go_handicap_games_start_with_the_stones_and_black_is_the_weaker(pg: &Pg) {
     let db = pg.fresh();
     let c = club(&db);
-    let mut t = Tournament::new("Go", System::Dutch { baku: false }, 3, "").unwrap();
-    t.set_game("go-19", Some(Default::default()), None).unwrap();
-    let body = json!({ "club": c.club, "tournament": serde_json::to_value(&t).unwrap(), "minutes": 30 });
-    assert_eq!(db.call(&c.anna, "POST", "/v1/tournaments", body), (409, json!({ "error": "not_online" })));
+    let id = four_of(&db, &c, "go-19", Some(Default::default()), None);
+    all_ready(&db, &c, &id);
+    let v = view(&db, &c.anna, &id);
+    let games = v["tournament"]["played"][0]["games"].as_array().unwrap().clone();
+    let players = v["tournament"]["players"].as_array().unwrap().clone();
+    let mut stones = 0;
+    for (b, g) in games.iter().enumerate() {
+        let (white, black) = (&players[g["white"].as_u64().unwrap() as usize], &players[g["black"].as_u64().unwrap() as usize]);
+        let n = g["handicap"].as_u64().unwrap() as u32;
+        if n > 0 {
+            assert!(black["rating"].as_u64() <= white["rating"].as_u64(), "the weaker player takes Black: {g}");
+        }
+        stones += n;
+        let board = &v["boards"][b];
+        assert_eq!(board["initial"].as_str().map(str::to_string), bragd_games::go_handicap("go-19", n).unwrap(), "{board}");
+        assert_eq!(board["white_seat"], 1, "go seats Black first");
+        // The board's Black plays Black: the Game's first seat.
+        let u = users(&c).into_iter().find(|(name, _)| *name == black["name"]).unwrap().1;
+        let (game, state, _) = on(&db, u);
+        assert_eq!(game["first"], true, "{game}");
+        let to_move = if n >= 2 { "White" } else { "Black" };
+        assert_eq!(state.to_move.unwrap().name, to_move, "{n} stones");
+        assert_eq!(state.board.pieces.len(), if n >= 2 { n as usize } else { 0 });
+    }
+    assert!(stones > 0, "the roster's ratings give stones: {games:?}");
+    // Each board's White resigns: the board is Black's, not the Game's first seat's opponent.
+    black_wins_all(&db, &c, &id);
+    let v = view(&db, &c.anna, &id);
+    assert!(round(&v).iter().all(|(_, _, r)| r == "black"), "{v}");
+}
+
+fn a_backgammon_match_is_played_game_by_game_with_the_crawford_rule(pg: &Pg) {
+    let db = pg.fresh();
+    let c = club(&db);
+    let id = four_of(&db, &c, "backgammon", None, Some(3));
+    all_ready(&db, &c, &id);
+    let (white, black) = {
+        let r = round(&view(&db, &c.anna, &id));
+        (r[0].0.clone(), r[0].1.clone())
+    };
+    let user = |name: &str| users(&c).into_iter().find(|(n, _)| *n == name).unwrap().1;
+    // Whoever is to move resigns, a gammon (2 points) the first time, then a single game.
+    let resign = |grade: &str| -> String {
+        let (g, state, mine) = on(&db, user(&white));
+        let (who, loser) = if mine { (user(&white), white.clone()) } else { (user(&black), black.clone()) };
+        assert!(state.moves.iter().any(|m| m.wire == grade), "{grade} in {:?}", state.moves);
+        let ply = state.history.len();
+        let (s, v) = db.call(who, "POST", &format!("/v1/games/{}/move", g["id"].as_str().unwrap()), json!({ "ply": ply, "entry": grade }));
+        assert_eq!(s, 200, "{v}");
+        loser
+    };
+    let first_loser = resign("resign_gammon");
+    let v = view(&db, &c.anna, &id);
+    assert!(round(&v)[0].2.is_null(), "2 points of 3: the match goes on: {v}");
+    let leader = if first_loser == white { 1 } else { 0 };
+    let mut score = [0, 0];
+    score[leader] = 2;
+    assert_eq!(v["boards"][0]["score"], json!(score), "{v}");
+    assert_eq!(v["boards"][0]["status"], "playing", "the next game starts at once");
+    // A point short: the Crawford game, with no cube.
+    let initial = v["boards"][0]["initial"].as_str().unwrap();
+    assert!(initial.ends_with("crawford"), "{initial}");
+    let (_, state, _) = on(&db, user(&white));
+    assert!(!state.moves.iter().any(|m| m.wire == "double"));
+    let second_loser = resign("resign");
+    let v = view(&db, &c.anna, &id);
+    let r = &round(&v)[0];
+    if second_loser == first_loser {
+        assert_eq!(r.2, if first_loser == white { "black" } else { "white" }, "3 points: the match is won: {v}");
+    } else {
+        // 2-1 after the Crawford game: the next one has the cube again.
+        assert!(r.2.is_null(), "{v}");
+        assert!(!v["boards"][0]["initial"].as_str().unwrap_or("").ends_with("crawford"), "{v}");
+        let games: i64 = db.owner().query_one("select count(*) from public.games where board = 0 and tournament_id::text = $1", &[&id]).unwrap().get(0);
+        assert_eq!(games, 3);
+    }
+}
+
+fn a_tournament_needs_a_club_and_a_clock(pg: &Pg) {
+    let db = pg.fresh();
+    let c = club(&db);
     // Not a member of the server's Club: no Tournament for it.
     let t = Tournament::new("T", System::Dutch { baku: false }, 3, "").unwrap();
     let body = json!({ "club": c.club, "tournament": serde_json::to_value(&t).unwrap(), "minutes": 30 });

@@ -249,3 +249,17 @@ fn the_opening_throw_says_whose_die_is_whose() {
     assert!(after.board.opening.is_empty());
     assert!(replay::<&str>("backgammon", None, &[]).unwrap().board.opening.is_empty(), "nothing thrown yet");
 }
+
+#[test]
+fn the_crawford_game_has_no_cube() {
+    let record = ["3-1", "8/5 6/5", "6-5", "24/18 18/13"];
+    for initial in ["crawford", "white crawford"] {
+        let state = replay("backgammon", Some(initial), &record).unwrap();
+        assert_eq!(state.awaiting, Awaiting::Throw);
+        assert!(!offered(&state, "double"), "{initial}: nobody doubles in the Crawford game");
+    }
+    let black = replay("backgammon", Some("black crawford"), &[] as &[&str]).unwrap();
+    assert_eq!(black.to_move.unwrap().name, "Black");
+    assert!(offered(&replay("backgammon", Some("white"), &record).unwrap(), "double"), "after it, the cube is back");
+    assert!(replay("backgammon", Some("crawfish"), &record).is_err());
+}

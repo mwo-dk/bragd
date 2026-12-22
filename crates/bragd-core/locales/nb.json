@@ -2389,7 +2389,6 @@
  "friends.error.playing": "Partiet ditt pågår: tilskuerchatten venter til det er over.",
  "friends.error.begun": "Et parti i denne runden har startet, så paringen står.",
  "friends.error.why": "Skriv hvorfor.",
- "friends.error.not_online": "Bragd-serveren kan ikke kjøre dette ennå: velg handikapsteiner, eller backgammonkamper lengre enn 1 poeng.",
  "friends.error.format": "En nyere Bragd skrev denne turneringen. Oppdater Bragd for å lese den.",
  "friends.error.no_member": "Det medlemmet står ikke på klubbens liste.",
  "friends.error.no_chat": "De to spillerne i et turneringsparti har ingen chat.",

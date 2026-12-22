@@ -2402,7 +2402,6 @@
  "friends.error.playing": "La tua partita è in corso: la Chat degli spettatori aspetta che finisca.",
  "friends.error.begun": "Una partita di questo Turno è iniziata, quindi il suo accoppiamento resta.",
  "friends.error.why": "Dì perché.",
- "friends.error.not_online": "Il server di Bragd non può ancora gestirlo: usa le pietre di handicap, oppure i match di backgammon più lunghi di 1 punto.",
  "friends.error.format": "Questo Torneo è stato scritto da una versione più recente di Bragd. Aggiorna Bragd per leggerlo.",
  "friends.error.no_member": "Quel socio non è nell'elenco del Club.",
  "friends.error.no_chat": "I due giocatori di una partita di Torneo non hanno Chat.",

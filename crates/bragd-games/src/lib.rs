@@ -375,6 +375,16 @@ pub fn backgammon_opening(white: u8, black: u8) -> Option<(String, String)> {
     backgammon::opening(white, black)
 }
 
+/// A go Game's start with `stones` handicap stones, as an initial position, or `None` for an
+/// even Game (`go::handicap`).
+pub fn go_handicap(key: &str, stones: u32) -> Result<Option<String>, GameError> {
+    let variant = variant(key)?;
+    if variant.family() != Family::Go {
+        return Err(GameError::bad_position("handicap stones are go's"));
+    }
+    go::handicap(variant, stones)
+}
+
 /// Plays `entries` from `initial` (or the Variant's start) and describes the result.
 pub fn replay<S: AsRef<str>>(
     key: &str,

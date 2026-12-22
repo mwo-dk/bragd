@@ -2389,7 +2389,6 @@
  "friends.error.playing": "Ditt parti pågår: åskådarnas chatt väntar tills det är slut.",
  "friends.error.begun": "Ett parti i den här ronden har startat, så lottningen står fast.",
  "friends.error.why": "Skriv varför.",
- "friends.error.not_online": "Bragd-servern kan inte köra detta ännu: spela med handikappstenar, eller backgammonmatcher längre än 1 poäng.",
  "friends.error.format": "En nyare Bragd skrev den här turneringen. Uppdatera Bragd för att läsa den.",
  "friends.error.no_member": "Medlemmen finns inte på klubbens lista.",
  "friends.error.no_chat": "De två spelarna i ett turneringsparti har ingen chatt.",

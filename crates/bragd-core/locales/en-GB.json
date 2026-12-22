@@ -2389,7 +2389,6 @@
  "friends.error.playing": "Your Game is on: the spectators' Chat waits until it is over.",
  "friends.error.begun": "A Game of this Round has begun, so its pairing stays.",
  "friends.error.why": "Say why.",
- "friends.error.not_online": "The Bragd server cannot run this yet: go with handicap stones, or backgammon matches longer than 1 point.",
  "friends.error.format": "A newer Bragd wrote this Tournament. Update Bragd to read it.",
  "friends.error.no_member": "That member is not on the Club's list.",
  "friends.error.no_chat": "The two players of a Tournament Game have no Chat.",

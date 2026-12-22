@@ -2402,7 +2402,6 @@
  "friends.error.playing": "La teva partida és en curs: el xat dels espectadors espera que acabi.",
  "friends.error.begun": "Una partida d'aquesta ronda ja ha començat, així que el seu aparellament es manté.",
  "friends.error.why": "Digues el motiu.",
- "friends.error.not_online": "El servidor de Bragd encara no pot executar-ho: fes-ho amb pedres de handicap, o amb partides de backgammon de més d'1 punt.",
  "friends.error.format": "Un Bragd més nou ha escrit aquest torneig. Actualitza Bragd per llegir-lo.",
  "friends.error.no_member": "Aquest membre no és a la llista del Club.",
  "friends.error.no_chat": "Els dos jugadors d'una partida de torneig no tenen xat.",

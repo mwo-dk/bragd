@@ -2415,7 +2415,6 @@
  "friends.error.playing": "Twoja Partia trwa: Czat widzów czeka, aż się skończy.",
  "friends.error.begun": "Partia tej Rundy już się zaczęła, więc jej parowanie zostaje.",
  "friends.error.why": "Napisz powód.",
- "friends.error.not_online": "Serwer Bragd jeszcze tego nie uruchomi: zagraj partie handicapowe w go albo mecze tryktraka dłuższe niż 1 punkt.",
  "friends.error.format": "Nowszy Bragd zapisał ten Turniej. Zaktualizuj Bragda, aby go odczytać.",
  "friends.error.no_member": "Tego członka nie ma na liście Klubu.",
  "friends.error.no_chat": "Dwaj gracze Partii Turnieju nie mają Czatu.",

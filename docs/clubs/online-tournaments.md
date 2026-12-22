@@ -14,6 +14,7 @@ A Club can run a Tournament on the Bragd server. The director sets it up in the 
 
 - [How to reach it](#how-to-reach-it)
 - [Running a Tournament online](#running-a-tournament-online)
+- [Go handicaps and backgammon matches](#go-handicaps-and-backgammon-matches)
 - [Joining](#joining)
 - [The rules](#the-rules)
 - [Director in the loop](#director-in-the-loop)
@@ -55,7 +56,20 @@ The section shows once a Bragd server address is set and you are signed in, as f
 5. Give guests the invite code shown under **Director**.
 6. Click **Start: pair Round 1** when everyone has joined.
 
-Every Family the Bragd server plays can run online. Go with handicap stones and backgammon matches longer than 1 point cannot yet, because the server plays single Games from the start position. The server refuses them, and [#631](https://github.com/mwo-dk/bragd/issues/631) is the work to add them.
+Every Family the Bragd server plays can run online, with the options set when the Tournament was made: go's handicap games and backgammon's matches too. See [Go handicaps and backgammon matches](#go-handicaps-and-backgammon-matches).
+
+## Go handicaps and backgammon matches
+
+| Option | How the server plays it |
+|---|---|
+| Go, **Handicap games** | The pairing gives each board its stones, as [over the board](tournaments.md). The weaker player takes Black. With 2 to 9 stones, the Game starts with Black's stones on the star points and White moves first. With 1 stone, Black moves first on an empty board. Either way White's komi is half a point |
+| Backgammon, **Matches to (points)** | Each board is a match. The server starts the next game as soon as one ends, until a player has the match's points. The board's result is the match's winner. The game after a player first comes within 1 point of winning is the Crawford game, played with no doubling cube |
+
+The stones go on the star points in the usual order: two opposite corners, the other corners, then the sides, with the centre stone on an odd count from 5.
+
+In a match, each game has the Tournament's full time on both clocks. The board shows the match score, White's first, while the match is on. A player who loses on time, withdraws or forfeits loses the whole match. A director's **Result…** decides the whole match too.
+
+In a rated Tournament each game of a match changes the players' server ratings, as any rated Game.
 
 ## Joining
 
@@ -183,6 +197,14 @@ Yes. Link your own account to your member, and join as anyone else.
 #### Why does the Side boards window open somewhere else each time?
 
 On Wayland the compositor decides where windows go, and Bragd cannot place its own. Use a window rule that matches the title `Bragd – Side boards`, as shown in [Side boards](#side-boards).
+
+#### Why does White move first in my go Game?
+
+It is a handicap Game. Black, the weaker player, already has stones on the board, so White plays next. With only one stone of handicap there are no stones: Black moves first and White gets half a point of komi.
+
+#### Why is there no doubling cube in this backgammon game?
+
+It is the Crawford game. When a player first comes within 1 point of winning the match, the next game is played without the cube, as in the usual match rules. The cube is back in the game after it.
 
 #### Who sees the spectators' Chat?
 

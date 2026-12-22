@@ -2376,7 +2376,6 @@
  "friends.error.playing": "あなたの対局中は、観戦者のチャットは終わるまで待ちます。",
  "friends.error.begun": "このラウンドの対局がすでに始まっているため、その組み合わせは変わりません。",
  "friends.error.why": "理由を書いてください。",
- "friends.error.not_online": "Bragd サーバーはまだこれを運営できません。置き石による対局か、1 点より長いバックギャモンの対局を選んでください。",
  "friends.error.format": "この大会は、より新しい Bragd で書かれています。読むには Bragd を更新してください。",
  "friends.error.no_member": "その会員はクラブの一覧にいません。",
  "friends.error.no_chat": "大会の対局の二人の対局者には、チャットがありません。",
