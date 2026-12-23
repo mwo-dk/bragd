@@ -385,6 +385,13 @@ pub fn go_handicap(key: &str, stones: u32) -> Result<Option<String>, GameError> 
     go::handicap(variant, stones)
 }
 
+/// The initial position of a backgammon Game set up from `position` with `cube`: a game from
+/// part way through, or from another array (nackgammon, hypergammon). With `beavers`, the money
+/// game allows them.
+pub fn backgammon_setup(position: &rules_backgammon::Position, cube: rules_backgammon::Cube, beavers: bool) -> String {
+    backgammon::setup_picture(position, cube, beavers)
+}
+
 /// Plays `entries` from `initial` (or the Variant's start) and describes the result.
 pub fn replay<S: AsRef<str>>(
     key: &str,
@@ -473,9 +480,11 @@ pub fn bot_move<S: AsRef<str>>(key: &str, initial: Option<&str>, entries: &[S]) 
     }
 }
 
-/// A tafl position as the tafl Variants' `initial` takes it: rows top first, joined by `/`.
-pub fn tafl_picture(position: &rules_tafl::Position) -> String {
-    tafl::picture(position)
+/// A tafl Game's initial position as the tafl Variants take it: the picture of `position`, rows
+/// top first joined by `/`, then where `rules` differs from the ruleset of its key (OpenTafl's
+/// `esc:e`, `ks:w`…) and `atkf:n` when the defenders move first.
+pub fn tafl_setup(position: &rules_tafl::Position, rules: &rules_tafl::Ruleset) -> String {
+    tafl::setup(position, rules)
 }
 
 /// The rule set of an Ur Variant, for the solved tables; None for any other Variant.

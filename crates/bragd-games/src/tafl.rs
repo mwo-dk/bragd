@@ -2,7 +2,16 @@
 //!
 //! A move is its two squares run together, `f6f9`. A position is a picture of
 //! the board, top rank first, rows joined by `/`: `X` attacker, `O` defender,
-//! `K` king, `.` empty. The attackers always move first from it.
+//! `K` king, `.` empty. The attackers move first from it.
+//!
+//! An initial position may follow its picture with OpenTafl's spelling of the
+//! rules where they differ from the Variant's, as a game record from elsewhere
+//! has them: `esc:e` (edge escape), `ks:w` (a king taken like a soldier) or
+//! `ks:m` (three and an edge), `ka:n` (an unarmed king), `sw:n`/`w`/`s` (the
+//! shieldwall), `efe:y` (the exit fort), `surf:n` (no encirclement), and
+//! `cenp`, `cenhe` and `cenh` (the soldiers, `t` and `T`, that may pass the
+//! empty throne, that it is hostile to empty, and always), and `atkf:n` for the
+//! defenders moving first. The Variant gives the board and everything else.
 
 use crate::{
     Awaiting, Board, GameError, Highlight, HighlightKind, LegalMove, Outcome, Placed, Seat, State,
@@ -24,10 +33,13 @@ pub(crate) fn replay(
     initial: Option<&str>,
     entries: &[&str],
 ) -> Result<State, GameError> {
-    let rules = rules(variant);
     let mut game = match initial {
-        Some(text) => Game::from_position(rules, parse_picture(text, rules.size)?),
-        None => Game::new(rules),
+        Some(text) => {
+            let (rules, first) = set_up(rules(variant), text)?;
+            let picture = text.split_whitespace().next().unwrap_or_default();
+            Game::from_position(rules, parse_picture(picture, rules.size, first)?)
+        }
+        None => Game::new(rules(variant)),
     };
     for (index, entry) in entries.iter().enumerate() {
         game.play_wire(entry)
@@ -57,8 +69,111 @@ pub(crate) fn picture(position: &Position) -> String {
         .join("/")
 }
 
+/// `rules` as the words after an initial position's picture change them, and the side that
+/// moves first.
+fn set_up(mut rules: Ruleset, text: &str) -> Result<(Ruleset, Side), GameError> {
+    use rules_tafl::ruleset::{Escape, KingCapture, Shieldwall};
+    let mut first = Side::Attackers;
+    for word in text.split_whitespace().skip(1) {
+        let bad = || GameError::bad_position(format!("{word:?} is not a tafl rule"));
+        let yes = |v: &str| match v {
+            "y" => Ok(true),
+            "n" => Ok(false),
+            _ => Err(bad()),
+        };
+        let (k, v) = word.split_once(':').ok_or_else(bad)?;
+        match k {
+            "esc" => rules.escape = match v {
+                "c" => Escape::Corners,
+                "e" => Escape::Edges,
+                _ => return Err(bad()),
+            },
+            "ks" => rules.king_capture = match v {
+                "s" => KingCapture::Surrounded,
+                "m" => KingCapture::SurroundedOrAgainstAnEdge,
+                "w" => KingCapture::LikeASoldier,
+                _ => return Err(bad()),
+            },
+            "ka" => rules.armed_king = yes(v)?,
+            "sw" => rules.shieldwall = match v {
+                "n" => Shieldwall::None,
+                "w" => Shieldwall::Weak,
+                "s" => Shieldwall::WithCorners,
+                _ => return Err(bad()),
+            },
+            "efe" => rules.exit_fort = yes(v)?,
+            "surf" => rules.encirclement = yes(v)?,
+            "atkf" => first = if yes(v)? { Side::Attackers } else { Side::Defenders },
+            // The throne: soldiers that may pass it, empty (`cenp`); that it is hostile to, empty
+            // (`cenhe`) and always (`cenh`). `t` is the attackers', `T` the defenders'.
+            "cenp" => rules.soldiers_pass_the_empty_throne = v.contains('t'),
+            "cenhe" => rules.empty_throne_is_hostile_to = [v.contains('t'), v.contains('T')],
+            "cenh" => rules.occupied_throne_is_hostile_to_attackers = v.contains('t'),
+            _ => return Err(bad()),
+        }
+    }
+    Ok((rules, first))
+}
+
+/// The words [`set_up`] reads: where `rules` differs from the ruleset of its key, and
+/// `atkf:n` when the defenders move first.
+fn rule_words(rules: &Ruleset, first: Side) -> Vec<String> {
+    use rules_tafl::ruleset::{Escape, KingCapture, Shieldwall};
+    let base = Ruleset::from_key(rules.key).unwrap_or(*rules);
+    let yes = |b: bool| if b { "y" } else { "n" };
+    let mut words = Vec::new();
+    if rules.escape != base.escape {
+        words.push(format!("esc:{}", if rules.escape == Escape::Edges { "e" } else { "c" }));
+    }
+    if rules.king_capture != base.king_capture {
+        words.push(format!("ks:{}", match rules.king_capture {
+            KingCapture::Surrounded => "s",
+            KingCapture::SurroundedOrAgainstAnEdge => "m",
+            KingCapture::LikeASoldier => "w",
+        }));
+    }
+    if rules.armed_king != base.armed_king {
+        words.push(format!("ka:{}", yes(rules.armed_king)));
+    }
+    if rules.shieldwall != base.shieldwall {
+        words.push(format!("sw:{}", match rules.shieldwall {
+            Shieldwall::None => "n",
+            Shieldwall::Weak => "w",
+            Shieldwall::WithCorners => "s",
+        }));
+    }
+    if rules.exit_fort != base.exit_fort {
+        words.push(format!("efe:{}", yes(rules.exit_fort)));
+    }
+    if rules.encirclement != base.encirclement {
+        words.push(format!("surf:{}", yes(rules.encirclement)));
+    }
+    let soldiers = |a: bool, d: bool| format!("{}{}", if a { "t" } else { "" }, if d { "T" } else { "" });
+    if rules.soldiers_pass_the_empty_throne != base.soldiers_pass_the_empty_throne {
+        let pass = rules.soldiers_pass_the_empty_throne;
+        words.push(format!("cenp:{}", soldiers(pass, pass)));
+    }
+    if rules.empty_throne_is_hostile_to != base.empty_throne_is_hostile_to {
+        let [a, d] = rules.empty_throne_is_hostile_to;
+        words.push(format!("cenhe:{}", soldiers(a, d)));
+    }
+    if rules.occupied_throne_is_hostile_to_attackers != base.occupied_throne_is_hostile_to_attackers {
+        words.push(format!("cenh:{}", soldiers(rules.occupied_throne_is_hostile_to_attackers, false)));
+    }
+    if first == Side::Defenders {
+        words.push("atkf:n".into());
+    }
+    words
+}
+
+/// The initial position of a game under `rules` from `position`: its picture, then the rules'
+/// words.
+pub(crate) fn setup(position: &Position, rules: &Ruleset) -> String {
+    std::iter::once(picture(position)).chain(rule_words(rules, position.to_move())).collect::<Vec<_>>().join(" ")
+}
+
 /// Checks a stored picture before the crate reads it, because the crate panics on a bad one.
-fn parse_picture(text: &str, size: u8) -> Result<Position, GameError> {
+fn parse_picture(text: &str, size: u8, first: Side) -> Result<Position, GameError> {
     let rows: Vec<&str> = text.split('/').collect();
     if rows.len() != size as usize {
         return Err(GameError::bad_position(format!(
@@ -88,7 +203,7 @@ fn parse_picture(text: &str, size: u8) -> Result<Position, GameError> {
             "a board has one king, not {kings}"
         )));
     }
-    Ok(Position::from_picture(&rows, Side::Attackers))
+    Ok(Position::from_picture(&rows, first))
 }
 
 fn seat(variant: Variant, side: Side) -> Seat {

@@ -125,19 +125,21 @@ fn backgammon(m: &bragd_gamefiles::backgammon::Match, g: &bragd_gamefiles::backg
     if g.crawford {
         tags.push((CRAWFORD.into(), "1".into()));
     }
-    let mut stop = match &g.error {
+    let stop = match g.error.as_ref().or(m.error.as_ref()) {
         Some(Error::Unreadable { word, .. } | Error::Refused { word, .. }) => Some(Stop::Word(word.clone())),
         Some(Error::Unsupported(what)) => Some(Stop::Unsupported(what.clone())),
         _ => None,
     };
-    // `bragd_games` starts a Game from the opening array only.
-    let entries = if g.start == Position::starting_with(first) {
-        entries
-    } else {
-        stop = Some(Stop::Unsupported("a set-up position".into()));
-        vec![]
+    // Money play allows beavers; the Crawford game has no cube; a game from another array or set
+    // up part way is a picture.
+    let beavers = m.length == 0;
+    let start = if g.start == Position::starting_with(first) { if first == Side::White { "white" } else { "black" }.to_string() } else { bragd_games::backgammon_setup(&g.start, g.cube, false) };
+    let start = match (beavers, g.crawford) {
+        (true, _) => Some(format!("{start} beavers")),
+        (false, true) => Some(format!("{start} crawford")),
+        (false, false) if start == "white" => None,
+        (false, false) => Some(start),
     };
-    let start = (first == Side::Black).then(|| "black".to_string());
     played("backgammon", start, entries, tags, g.result(), stop)
 }
 
@@ -169,15 +171,12 @@ fn tafl(text: &str) -> Read {
         // A Variant `bragd_games` does not have: kept with its tags, replayed with no board.
         return Read { game: NewGame::played("tafl", "tafl", None, vec![], &[], tags, g.result()), stop };
     };
-    let start = g.start.filter(|p| *p != rules.starting_position());
-    if let Some(p) = start.filter(|p| p.to_move() == rules_tafl::Side::Defenders) {
-        // `bragd_games` has the attackers move first from any position: the record's position
-        // is shown, and none of its moves.
-        let picture = bragd_games::tafl_picture(&p);
-        return Read { game: NewGame::played("tafl", rules.key, Some(picture.clone()), vec![], &[picture], tags, g.result()), stop: Some(Stop::Unsupported("the defenders moving first".into())) };
-    }
+    // The Variant's own start under its own rules needs no initial position; any other is the
+    // position, then where the record's rules differ from the Variant's.
+    let own = rules_tafl::Ruleset::from_key(rules.key) == Some(rules);
+    let start = g.start.filter(|p| !own || *p != rules.starting_position()).map(|p| bragd_games::tafl_setup(&p, &rules));
     let entries = g.plies.iter().map(|p| p.mv.to_wire()).collect();
-    played(rules.key, start.map(|p| bragd_games::tafl_picture(&p)), entries, tags, g.result(), stop)
+    played(rules.key, start, entries, tags, g.result(), stop)
 }
 
 /// A Game of `variant` from `start` (`None`: its usual one) through `entries`, as far as
@@ -232,7 +231,8 @@ mod tests {
     fn an_imported_file_replays_to_its_end() {
         use crate::library::{Library, tests::Dir};
         let d = Dir::new("records");
-        for (name, variant) in [("senet-test/full.senet", "senet"), ("ur-test/masters.ur", "ur-masters")] {
+        // A backgammon turn is several stored words, one entry; the hypergammon game has a beaver.
+        for (name, variant, entries) in [("senet-test/full.senet", "senet", None), ("ur-test/masters.ur", "ur-masters", None), ("backgammon-test/hypergammon.sgf", "backgammon", Some(16)), ("tafl-test/copenhagen-escape.otg", "hnefatafl", None)] {
             let mut lib = Library::open(&d.0.join(format!("{variant}.bragd"))).unwrap();
             let file = d.0.join(Path::new(name).file_name().unwrap());
             std::fs::write(&file, test_file(name)).unwrap();
@@ -240,9 +240,11 @@ mod tests {
             assert_eq!((got.read, got.added), (1, 1), "{name}");
             let s = lib.stored(1).unwrap();
             let keys = lib.keys(1, usize::MAX).unwrap();
-            assert_eq!((s.family.as_str(), s.variant.as_str()), (variant.split('-').next().unwrap(), variant));
+            let family = bragd_games::variant(variant).unwrap().family().key();
+            assert_eq!((s.family.as_str(), s.variant.as_str()), (family, variant));
             let p = crate::replay::steps(&s, &keys).unwrap();
-            assert_eq!((p.variant.as_str(), p.steps.len(), p.entries.len()), (variant, s.moves.len() + 1, s.moves.len()), "{name}");
+            let entries = entries.unwrap_or(s.moves.len());
+            assert_eq!((p.variant.as_str(), p.steps.len(), p.entries.len()), (variant, entries + 1, entries), "{name}");
             if variant == "senet" {
                 // A throw has its turn's number, the move made with it none: `1. 1:`, `4-5`.
                 let labels: Vec<&str> = p.steps[1..5].iter().map(|s| s.1.as_str()).collect();
@@ -256,7 +258,7 @@ mod tests {
     #[test]
     fn backgammon_matches_and_tafl_records_play_to_their_end() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src");
-        for (name, games) in [("backgammon-test/club.mat", 3), ("backgammon-test/club.sgf", 2), ("tafl-test/brandubh.otg", 1), ("tafl-test/copenhagen-escape.otg", 1)] {
+        for (name, games) in [("backgammon-test/club.mat", 3), ("backgammon-test/club.sgf", 2), ("backgammon-test/hypergammon.sgf", 1), ("tafl-test/brandubh.otg", 1), ("tafl-test/copenhagen-escape.otg", 1)] {
             let t = Table::open(&src.join(name)).unwrap();
             while !t.progress().done {
                 std::thread::yield_now();
@@ -280,9 +282,7 @@ mod tests {
                     }
                 } else {
                     let want = bragd_gamefiles::tafl::parse(&text);
-                    let first = want.start.map_or(rules_tafl::Side::Attackers, |p| p.to_move());
-                    let (plies, stop) = if first == rules_tafl::Side::Attackers { (want.plies.len(), None) } else { (0, Some(Stop::Unsupported("the defenders moving first".into()))) };
-                    assert_eq!((g.family.as_str(), g.variant.as_str(), g.moves.len(), r.stop), ("tafl", want.rules.unwrap().key, plies, stop), "{name}");
+                    assert_eq!((g.family.as_str(), g.variant.as_str(), g.moves.len(), r.stop), ("tafl", want.rules.unwrap().key, want.plies.len(), None), "{name}");
                     assert_eq!(header("White"), want.tag("attackers"));
                 }
             }
@@ -292,13 +292,29 @@ mod tests {
         while !t.progress().done {
             std::thread::yield_now();
         }
-        assert!(read_at(&t, 1).unwrap().game.headers.iter().any(|(k, _)| k == CRAWFORD));
+        let crawford = read_at(&t, 1).unwrap().game;
+        assert!(crawford.headers.iter().any(|(k, _)| k == CRAWFORD) && crawford.start.as_deref().is_some_and(|s| s.ends_with(" crawford")), "{:?}", crawford.start);
         let sgf = std::fs::read_to_string(src.join("backgammon-test/club.sgf")).unwrap();
         let second = &sgf[sgf.find("\n(;FF").unwrap() + 1..];
-        assert_eq!(read(Format::Backgammon, second).unwrap().stop, Some(Stop::Unsupported("a set-up position".into())));
-        // Rules no ruleset plays: the record's tags, and what it asks for.
-        let r = read(Format::Tafl, "[attackers:Anna]\n[rules:dim:7 ks:w start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *").unwrap();
-        assert!(matches!(r.stop, Some(Stop::Unsupported(_))) && r.game.moves.is_empty(), "{:?}", r.stop);
+        let r = read(Format::Backgammon, second).unwrap();
+        assert!(r.stop.is_none() && !r.game.moves.is_empty() && r.game.start.as_deref().is_some_and(|s| s.contains("cube:")), "{:?} {:?}", r.stop, r.game.start);
+        // A nackgammon money game with a beaver: from its array, beavers allowed.
+        let mat = "; [Variation \"NackGammon\"]\n 0 point match\n\n Game 1\n A : 0   B : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n  2)  Doubles => 2                     Beavers => 4\n  3)  Takes\n";
+        let r = read(Format::Backgammon, mat).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (None, 8));
+        assert!(r.game.start.as_deref().is_some_and(|s| s.ends_with(" beavers") && s.starts_with("B2,B2,")), "{:?}", r.game.start);
+        // In a match, the same beaver is refused on replay.
+        let r = read(Format::Backgammon, &mat.replace(" 0 point", " 5 point")).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Word("double".into())), 6));
+        // OpenTafl's own brandubh, a weak king and a throne hostile to nobody: under brandubh,
+        // with its rules after its start.
+        let otg = "[attackers:Anna]\n[rules:dim:7 ks:n cenhe: cenh: start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6";
+        let r = read(Format::Tafl, otg).unwrap();
+        assert_eq!((r.stop, r.game.variant.as_str(), r.game.moves.len()), (None, "brandubh", 1));
+        assert_eq!(r.game.start.as_deref(), Some("...X.../...X.../...O.../XXOKOXX/...O.../...X.../...X... ks:w cenhe: cenh:"));
+        // Rules no ruleset can be made to play: the record's tags, and what it asks for.
+        let r = read(Format::Tafl, &otg.replace("ks:n", "ks:c")).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Unsupported("ks:c".into())), 0));
     }
 
     fn format_family(f: Format) -> &'static str {
