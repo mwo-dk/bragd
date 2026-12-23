@@ -58,6 +58,7 @@ pub struct Cube {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum CubeError {
     /// The cube belongs to the other player, so this one may not double.
     NotYours,

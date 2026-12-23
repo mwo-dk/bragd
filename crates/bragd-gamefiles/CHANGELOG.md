@@ -4,6 +4,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- Needs rules-backgammon 0.2.
 - SCID and ChessBase: how many games a database says it holds and whether its names file was cut short (`stated`, `names_cut`, `missing`, `has_moves`).
 
 ## 0.2.2 (2026-12-15)

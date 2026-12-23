@@ -26,7 +26,7 @@ rules-chess = { path = "../rules-chess", version = "0.1.1" }
 # as the file writes them.
 rules-draughts = { path = "../rules-draughts", version = "0.1.2" }
 # Backgammon matches (`.mat`, SGF): dice, turns and the cube played as the file writes them.
-rules-backgammon = { path = "../rules-backgammon", version = "0.1.0" }
+rules-backgammon = { path = "../rules-backgammon", version = "0.2.0" }
 # A Go game record's board, any size SGF allows, with stones played as written and captured.
 rules-go = { path = "../rules-go", version = "0.1.0" }
 # Senet games (`.senet`): throws and moves played as the file writes them.
