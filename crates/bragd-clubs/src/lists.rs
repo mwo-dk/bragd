@@ -99,6 +99,9 @@ pub struct List {
     /// When not empty, `url` is a page and the list is the first file it links to whose address
     /// holds `link` and ends in `file`'s extension: for a list whose name changes each month.
     pub link: &'static str,
+    /// The addresses of the same federation's rapid and then blitz list, written as this one
+    /// is: their ratings join this list's players by ID. Empty for a list that holds all three.
+    pub also: &'static [&'static str],
 }
 
 impl List {
@@ -124,27 +127,27 @@ impl List {
 /// Every rating list Bragd can fetch, in the order the Sources page lists them. Where each comes
 /// from, its terms and why others are missing: `docs/reference/rating-lists.md`.
 pub const LISTS: &[List] = &[
-    List { id: "fide-ratings", name: "FIDE", url: "https://ratings.fide.com/download/players_list.zip", file: "players_list.zip", size: 45_000_000, format: Format::FideTxt, region: "", language: "", federation: "", link: "" },
-    List { id: "dsu-ratings", name: "DSU", url: "https://turnering.skak.dk/ClubAndMembers/AllMemberReport?memType=ActiveMembersAjax&format=csv", file: "dsu-members.csv", size: 550_000, format: Format::DsuCsv, region: "dk", language: "da", federation: "DEN", link: "" },
-    List { id: "ecf-ratings", name: "ECF", url: "https://rating.englishchess.org.uk/api/rating-list/csv", file: "ecf-ratings.csv", size: 4_500_000, format: Format::EcfCsv, region: "gb", language: "", federation: "ENG", link: "" },
-    List { id: "cfc-ratings", name: "CFC", url: "https://files.chess.ca/data/cfc-ratings.csv", file: "cfc-ratings.csv", size: 5_400_000, format: Format::CfcCsv, region: "ca", language: "", federation: "CAN", link: "" },
-    List { id: "sshl-ratings", name: "SShL", url: "https://www.shakki.net/selo/selolista.csv", file: "sshl-ratings.csv", size: 750_000, format: Format::FinCsv, region: "fi", language: "fi", federation: "FIN", link: "" },
-    List { id: "nzcf-ratings", name: "NZCF", url: "https://compete.newzealandchess.co.nz/wp-content/uploads/2024/10/nz_ratings.json", file: "nzcf-ratings.json", size: 900_000, format: Format::NzJson, region: "nz", language: "", federation: "NZL", link: "" },
+    List { id: "fide-ratings", name: "FIDE", url: "https://ratings.fide.com/download/players_list.zip", file: "players_list.zip", size: 45_000_000, format: Format::FideTxt, region: "", language: "", federation: "", link: "", also: &[] },
+    List { id: "dsu-ratings", name: "DSU", url: "https://turnering.skak.dk/ClubAndMembers/AllMemberReport?memType=ActiveMembersAjax&format=csv", file: "dsu-members.csv", size: 550_000, format: Format::DsuCsv, region: "dk", language: "da", federation: "DEN", link: "", also: &[] },
+    List { id: "ecf-ratings", name: "ECF", url: "https://rating.englishchess.org.uk/api/rating-list/csv", file: "ecf-ratings.csv", size: 4_500_000, format: Format::EcfCsv, region: "gb", language: "", federation: "ENG", link: "", also: &[] },
+    List { id: "cfc-ratings", name: "CFC", url: "https://files.chess.ca/data/cfc-ratings.csv", file: "cfc-ratings.csv", size: 5_400_000, format: Format::CfcCsv, region: "ca", language: "", federation: "CAN", link: "", also: &[] },
+    List { id: "sshl-ratings", name: "SShL", url: "https://www.shakki.net/selo/selolista.csv", file: "sshl-ratings.csv", size: 750_000, format: Format::FinCsv, region: "fi", language: "fi", federation: "FIN", link: "", also: &[] },
+    List { id: "nzcf-ratings", name: "NZCF", url: "https://compete.newzealandchess.co.nz/wp-content/uploads/2024/10/nz_ratings.json", file: "nzcf-ratings.json", size: 900_000, format: Format::NzJson, region: "nz", language: "", federation: "NZL", link: "", also: &[] },
     // The list in force on a date: `{date}` is today's, YYYY-MM-DD. By region only: Swedish is
     // also Finland's.
-    List { id: "ssf-ratings", name: "SSF", url: "https://member.schack.se/public/api/v1/ratinglist/federation/date/{date}/ratingtype/1/category/0", file: "ssf-ratings.json", size: 1_000_000, format: Format::SsfJson, region: "se", language: "", federation: "SWE", link: "" },
-    List { id: "lok-ratings", name: "ŠSČR", url: "https://elo.miramal.com/download/lok_sm_cz.xls", file: "lok-ratings.xls", size: 4_800_000, format: Format::LokXls, region: "cz", language: "cs", federation: "CZE", link: "" },
+    List { id: "ssf-ratings", name: "SSF", url: "https://member.schack.se/public/api/v1/ratinglist/federation/date/{date}/ratingtype/1/category/0", file: "ssf-ratings.json", size: 1_000_000, format: Format::SsfJson, region: "se", language: "", federation: "SWE", link: "", also: &[] },
+    List { id: "lok-ratings", name: "ŠSČR", url: "https://elo.miramal.com/download/lok_sm_cz.xls", file: "lok-ratings.xls", size: 4_800_000, format: Format::LokXls, region: "cz", language: "cs", federation: "CZE", link: "", also: &[] },
     // A new file name each month (`EloNov.csv`), linked from the federation's Elo page.
-    List { id: "fca-ratings", name: "FCA", url: "https://federacioncolombianadeajedrez.com/elo-2/", file: "fca-ratings.csv", size: 2_100_000, format: Format::FcaCsv, region: "co", language: "", federation: "COL", link: "/ELO/" },
+    List { id: "fca-ratings", name: "FCA", url: "https://federacioncolombianadeajedrez.com/elo-2/", file: "fca-ratings.csv", size: 2_100_000, format: Format::FcaCsv, region: "co", language: "", federation: "COL", link: "/ELO/", also: &[] },
     // The same address each month: the KNSB asks software to fetch it there. By region only:
     // Dutch is also Belgium's.
-    List { id: "knsb-ratings", name: "KNSB", url: "https://www.schaakbond.nl/files/KLASSIEK.zip", file: "knsb-ratings.zip", size: 300_000, format: Format::KnsbCsv, region: "nl", language: "", federation: "NED", link: "" },
+    List { id: "knsb-ratings", name: "KNSB", url: "https://www.schaakbond.nl/files/KLASSIEK.zip", file: "knsb-ratings.zip", size: 840_000, format: Format::KnsbCsv, region: "nl", language: "", federation: "NED", link: "", also: &["https://www.schaakbond.nl/files/RAPID.zip", "https://www.schaakbond.nl/files/SNEL.zip"] },
     // A new file each month (`2026-12-01.xlsx`), linked from the newest post of the rating
     // category's feed.
-    List { id: "jca-ratings", name: "JCA", url: "https://japanchess.org/category/rating/feed/", file: "jca-ratings.xlsx", size: 100_000, format: Format::JcaXlsx, region: "jp", language: "ja", federation: "JPN", link: "/wp-content/uploads/" },
+    List { id: "jca-ratings", name: "JCA", url: "https://japanchess.org/category/rating/feed/", file: "jca-ratings.xlsx", size: 100_000, format: Format::JcaXlsx, region: "jp", language: "ja", federation: "JPN", link: "/wp-content/uploads/", also: &[] },
     // A new file each half year (`ratings2026b.zip`), linked from the newest post of the Elo
     // category's feed.
-    List { id: "eso-ratings", name: "ΕΣΟ", url: "https://www.chessfed.gr/archives/category/elo/feed", file: "eso-ratings.zip", size: 3_900_000, format: Format::LokXls, region: "gr", language: "el", federation: "GRE", link: "/files/elo/" },
+    List { id: "eso-ratings", name: "ΕΣΟ", url: "https://www.chessfed.gr/archives/category/elo/feed", file: "eso-ratings.zip", size: 3_900_000, format: Format::LokXls, region: "gr", language: "el", federation: "GRE", link: "/files/elo/", also: &[] },
 ];
 
 /// The address of the first file `html` links to whose address holds `link` and ends in
@@ -649,6 +652,35 @@ pub fn read(list: &List, file: &Path, each: Each) -> io::Result<()> {
     parse(list.format, &mut BufReader::new(Limited { inner: entry, left: max }), each)
 }
 
+/// The players in the downloaded files of `list`: its own first, then one for each of
+/// `List::also`, whose ratings become each player's rapid and blitz ones. A player on only a
+/// later file comes too, with no standard rating.
+pub fn read_all(list: &List, files: &[PathBuf], each: Each) -> io::Result<()> {
+    let [first, rest @ ..] = files else { return Ok(()) };
+    if rest.is_empty() {
+        return read(list, first, each);
+    }
+    let mut players: Vec<Player> = vec![];
+    let mut at = std::collections::HashMap::new();
+    read(list, first, &mut |p| {
+        at.insert(p.id.clone(), players.len());
+        players.push(p);
+        Ok(())
+    })?;
+    for (i, file) in rest.iter().enumerate() {
+        read(list, file, &mut |p| {
+            let rating = p.rating;
+            let n = *at.entry(p.id.clone()).or_insert_with(|| {
+                players.push(Player { rating: None, ..p });
+                players.len() - 1
+            });
+            *if i == 0 { &mut players[n].rapid } else { &mut players[n].blitz } = rating;
+            Ok(())
+        })?;
+    }
+    players.into_iter().try_for_each(each)
+}
+
 /// The rating lists file: in the data folder.
 pub fn path() -> Option<PathBuf> {
     Some(bragd_core::dirs::app_data()?.join("rating-lists.sqlite"))
@@ -1120,6 +1152,33 @@ mod tests {
         assert_eq!((p.id.as_str(), p.name.as_str(), p.title.as_str(), p.federation.as_str(), p.fide_id.as_str()), ("8123456", "Daniëls, Johan", "FM", "NED", ""));
         assert_eq!((p.rating, p.born), (Some(2287), Some(1979)));
         assert_eq!((ps[1].name.as_str(), ps[1].rating, ps[1].born), ("'t Hart, Anna", None, Some(2012)));
+    }
+
+    #[test]
+    fn the_dutch_rapid_and_blitz_lists_join_the_classical_one_by_knsb_number() {
+        let d = std::env::temp_dir().join(format!("bragd-lists-knsb-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let files: Vec<PathBuf> = [&include_bytes!("../tests/fixtures/knsb-klassiek.csv")[..], include_bytes!("../tests/fixtures/knsb-rapid.csv"), include_bytes!("../tests/fixtures/knsb-snel.csv")]
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                let f = d.join(format!("{i}.csv"));
+                std::fs::write(&f, b).unwrap();
+                f
+            })
+            .collect();
+        let knsb = LISTS.iter().find(|l| l.id == "knsb-ratings").unwrap();
+        assert_eq!(knsb.also.len() + 1, files.len());
+        let mut ps = vec![];
+        read_all(knsb, &files, &mut |p| {
+            ps.push(p);
+            Ok(())
+        })
+        .unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+        let got: Vec<_> = ps.iter().map(|p| (p.id.as_str(), p.rating, p.rapid, p.blitz)).collect();
+        assert_eq!(got, [("8123456", Some(2287), Some(2201), Some(2150)), ("8000001", None, None, Some(1210)), ("8000002", None, Some(1650), None)]);
+        assert_eq!(ps[2].name, "Jansen, Piet", "a player on the rapid list only comes too");
     }
 
     #[test]

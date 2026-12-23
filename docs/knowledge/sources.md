@@ -48,7 +48,7 @@ The install wizard's Knowledge step offers TWIC too, ticked ([The install wizard
 | `ssf-ratings` | Swedish Chess Federation (SSF) | chess | 1 MB | Monthly |
 | `lok-ratings` | Czech Chess Federation (ŠSČR) | chess | 4.8 MB | Monthly |
 | `fca-ratings` | Colombian Chess Federation (FCA) | chess | 2.1 MB | Monthly |
-| `knsb-ratings` | Royal Dutch Chess Federation (KNSB) | chess | 0.3 MB | Monthly |
+| `knsb-ratings` | Royal Dutch Chess Federation (KNSB) | chess | 0.8 MB | Monthly |
 | `jca-ratings` | Japan Chess Association (JCA) | chess | 0.1 MB | Monthly |
 | `eso-ratings` | Hellenic Chess Federation (ΕΣΟ) | chess | 3.9 MB | Monthly |
 

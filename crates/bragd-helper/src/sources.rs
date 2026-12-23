@@ -603,7 +603,18 @@ impl Source for RatingList {
         if !net::download(cx.net, &url, &to, cap, cx.stop, cx.progress)? {
             return Err(io::Error::other(format!("{url} is not there")));
         }
-        Ok(vec![to])
+        let mut files = vec![to];
+        // The same federation's rapid and blitz lists, kept beside it: `knsb-ratings-RAPID.zip`.
+        for url in self.0.also {
+            let to = cx.dir.join(format!("{}-{}", self.0.id, url.rsplit('/').next().unwrap_or(url)));
+            let _ = std::fs::remove_file(&to);
+            let _ = std::fs::remove_file(net::part_of(&to));
+            if !net::download(cx.net, url, &to, cap, cx.stop, cx.progress)? {
+                return Err(io::Error::other(format!("{url} is not there")));
+            }
+            files.push(to);
+        }
+        Ok(files)
     }
 }
 
@@ -802,6 +813,20 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read(&got[0]).unwrap(), b"ID,FIDE\r\n");
         // A page that links to no list file is an error, not an empty list.
         let net = Recorded { files: [(list.url.to_string(), b"<p>soon</p>".to_vec())].into(), ..Default::default() };
+        assert!(RatingList(list).fetch(&mut Cx { net: &net, dir: &d.0, cap: MAX_DOWNLOAD, memo: &mut Memo::default(), options: &o, stop: &|| false, progress: &mut |_| {} }).is_err());
+    }
+
+    #[test]
+    fn a_list_with_rapid_and_blitz_lists_beside_it_fetches_all_three() {
+        let d = crate::tests::Dir::new("knsb");
+        let list = bragd_clubs::lists::LISTS.iter().find(|l| l.id == "knsb-ratings").unwrap();
+        let net = Recorded { files: [list.url, list.also[0], list.also[1]].map(|u| (u.to_string(), u.as_bytes().to_vec())).into(), ..Default::default() };
+        let o = Twic.about().defaults();
+        let got = RatingList(list).fetch(&mut Cx { net: &net, dir: &d.0, cap: MAX_DOWNLOAD, memo: &mut Memo::default(), options: &o, stop: &|| false, progress: &mut |_| {} }).unwrap();
+        assert_eq!(got, [d.0.join("knsb-ratings.zip"), d.0.join("knsb-ratings-RAPID.zip"), d.0.join("knsb-ratings-SNEL.zip")]);
+        assert_eq!(std::fs::read(&got[2]).unwrap(), list.also[1].as_bytes());
+        // A missing rapid or blitz list is an error, not a list without those ratings.
+        let net = Recorded { files: [(list.url.to_string(), vec![])].into(), ..Default::default() };
         assert!(RatingList(list).fetch(&mut Cx { net: &net, dir: &d.0, cap: MAX_DOWNLOAD, memo: &mut Memo::default(), options: &o, stop: &|| false, progress: &mut |_| {} }).is_err());
     }
 
