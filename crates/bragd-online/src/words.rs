@@ -4,12 +4,14 @@
 //! lower case, without accents, with full-width letters made plain and with the common digit and
 //! symbol stand-ins (`sh1t`, `$hit`) read as letters. Whole words only, so a town such as
 //! Scunthorpe keeps its name, except in scripts written without spaces (Chinese, Japanese, Korean
-//! syllables), where a listed word is found inside a longer run. It runs where the line is shown,
+//! syllables), where a listed word is found inside a longer run. A letter written three times
+//! or more where the listed word has it fewer times still matches (`fuuuck`). Doubled letters
+//! do not: `slutt` (Norwegian "end") is not `slut`, nor `as` `ass`. It runs where the line is shown,
 //! on the reader's machine, and the reader can turn it off in Settings → Online.
 //!
 //! shortcut: no speaker has read the lists yet (#337); a list that masks an everyday word is fixed in its file.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
@@ -47,17 +49,21 @@ const LISTS: &[(&str, &str)] = &[
 struct Words {
     /// Folded words matched against a whole word.
     whole: HashSet<String>,
+    /// The same words by their runs (`runs`): each run's letter, then each run's length.
+    stretched: HashMap<String, Vec<Vec<usize>>>,
     /// Folded words in a script without spaces, matched inside a word.
     inside: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
-    let mut words = Words { whole: HashSet::new(), inside: Vec::new() };
+    let mut words = Words { whole: HashSet::new(), stretched: HashMap::new(), inside: Vec::new() };
     for word in LISTS.iter().flat_map(|(_, list)| entries(list)) {
         let folded: String = fold(&word.chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect();
         if word.chars().any(unspaced) {
             words.inside.push(folded);
         } else {
+            let (letters, lengths) = runs(&folded);
+            words.stretched.entry(letters).or_default().push(lengths);
             words.whole.insert(folded);
         }
     }
@@ -102,6 +108,30 @@ fn fold(word: &[char]) -> Vec<(char, usize)> {
     out
 }
 
+/// A folded word as its runs of one letter: the letters once each (`fuuuck` gives `fuck`) and
+/// how many times each is written.
+fn runs(word: &str) -> (String, Vec<usize>) {
+    let (mut letters, mut lengths) = (String::new(), Vec::new());
+    let mut last = None;
+    for c in word.chars() {
+        if last == Some(c) {
+            *lengths.last_mut().unwrap() += 1;
+        } else {
+            letters.push(c);
+            lengths.push(1);
+        }
+        last = Some(c);
+    }
+    (letters, lengths)
+}
+
+/// Whether the folded word `s` is a listed word with some of its letters written three times or
+/// more: a run of two is a letter of many everyday words.
+fn stretched(s: &str) -> bool {
+    let (letters, lengths) = runs(s);
+    WORDS.stretched.get(&letters).is_some_and(|listed| listed.iter().any(|l| l.iter().zip(&lengths).all(|(l, n)| n == l || (*n >= 3 && n > l))))
+}
+
 /// `text` with every listed word masked.
 pub fn mask(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -118,7 +148,7 @@ pub fn mask(text: &str) -> String {
         }
         let folded = fold(&chars[start..i]);
         let s: String = folded.iter().map(|(c, _)| c).collect();
-        if WORDS.whole.contains(&s) {
+        if WORDS.whole.contains(&s) || stretched(&s) {
             hide[start..i].fill(true);
             continue;
         }
@@ -135,7 +165,7 @@ pub fn mask(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LISTS, entries, in_word, mask};
+    use super::{LISTS, WORDS, entries, fold, in_word, mask, stretched};
 
     #[test]
     fn words_masks_listed_words_whatever_their_case() {
@@ -169,6 +199,55 @@ mod tests {
         assert_eq!(mask("cabron y cabrón"), "****** y ******");
         // Decomposed accents count as one character with their letter.
         assert_eq!(mask("encule\u{301}!"), "*******!");
+    }
+
+    #[test]
+    fn words_sees_through_letters_written_more_than_once() {
+        assert_eq!(mask("fuuuck, FUUUUCK"), "******, *******");
+        assert_eq!(mask("shiiit happens"), "****** happens");
+        assert_eq!(mask("kuuurwa"), "*******");
+        // A letter written twice, or fewer times than the listed word has it, is another word.
+        assert_eq!(mask("slutt, kunna, mosse"), "slutt, kunna, mosse");
+        assert_eq!(mask("as good as it gets"), "as good as it gets");
+        assert_eq!(mask("asshole, asssshole"), "*******, *********");
+    }
+
+    /// Every word of Bragd's own texts in every language: what its translators wrote, so
+    /// everyday words of each language Bragd speaks.
+    fn translated_words() -> Vec<(String, String)> {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../bragd-core/locales");
+        let mut out = vec![];
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            let Some(locale) = path.file_name().unwrap().to_str().unwrap().strip_suffix(".json").map(str::to_string) else { continue };
+            let mut texts = vec![serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&path).unwrap()).unwrap()];
+            while let Some(v) = texts.pop() {
+                match v {
+                    serde_json::Value::String(text) => out.extend(text.split(|c| !in_word(c)).filter(|w| !w.is_empty()).map(|w| (locale.clone(), w.to_string()))),
+                    serde_json::Value::Object(m) => texts.extend(m.into_iter().map(|(_, v)| v)),
+                    serde_json::Value::Array(a) => texts.extend(a),
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn words_folding_repeated_letters_masks_no_word_of_bragds_own_texts() {
+        let words = translated_words();
+        assert!(words.len() > 100_000, "the texts were read: {}", words.len());
+        let mut caught: Vec<_> = words
+            .iter()
+            .filter(|(_, w)| {
+                let s: String = fold(&w.chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect();
+                !WORDS.whole.contains(&s) && stretched(&s)
+            })
+            .map(|(l, w)| format!("{l}: {w}"))
+            .collect();
+        caught.sort();
+        caught.dedup();
+        assert!(caught.is_empty(), "everyday words caught only by the folding: {caught:?}");
     }
 
     #[test]
