@@ -832,9 +832,9 @@ mod tests {
         assert_eq!(sides("tafl"), [t!("side.attackers"), t!("side.defenders")]);
         let d = std::env::temp_dir().join(format!("bragd-otg-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        let strong = d.join("strong.otg");
-        std::fs::write(&strong, "[attackers:Anna]\n[rules:dim:7 ks:c start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *\n").unwrap();
-        let r = open(&strong).game(0).unwrap();
+        let unsupported = d.join("unsupported.otg");
+        std::fs::write(&unsupported, "[attackers:Anna]\n[rules:dim:7 cenp:t start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *\n").unwrap();
+        let r = open(&unsupported).game(0).unwrap();
         let _ = std::fs::remove_dir_all(&d);
         assert!(r.error.starts_with(&t!("db.unsupported", "what" => "").replace(".", "")), "{}", r.error);
     }
