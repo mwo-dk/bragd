@@ -680,6 +680,7 @@ impl Default for Game {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum PlayError {
     /// The turn is not one of the legal ones. In backgammon that very often
     /// means the turn was legal *as far as it went* and stopped short of a die
