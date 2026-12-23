@@ -38,6 +38,9 @@ pub struct Game {
     pub keep_mine: bool,
     /// (mine, text)
     pub lines: Vec<(bool, String)>,
+    /// A Club arena's Game, where a player may go berserk; and who did, first seat first.
+    pub arena: bool,
+    pub berserk: [bool; 2],
 }
 
 /// What the fake holds; tests read and change it.
@@ -91,6 +94,8 @@ impl Default for World {
                 chat_theirs: false,
                 keep_mine: false,
                 lines: vec![],
+                arena: false,
+                berserk: [false; 2],
             }],
             reports: vec![],
             deleted: None,
@@ -113,7 +118,9 @@ impl World {
                     "status": g.status, "result": g.result, "reason": g.reason, "moves": g.moves, "initial": g.initial, "rated": g.rated, "clock": g.clock, "draw_offered": g.draw_offered, "draw_asked": false,
                     "friend": g.friend, "opponent_id": format!("id-{}", g.opponent.to_lowercase()),
                     "chat": { "mine": g.chat_mine, "theirs": g.chat_theirs, "keep_mine": g.keep_mine, "keep_theirs": false,
-                        "lines": g.lines.iter().map(|(m, t)| json!({ "mine": m, "text": t })).collect::<Vec<_>>() } })
+                        "lines": g.lines.iter().map(|(m, t)| json!({ "mine": m, "text": t })).collect::<Vec<_>>() },
+                    "tournament": if g.arena { json!({ "id": "arena-1", "round": 1, "name": "Julearena", "arena": true }) } else { Value::Null },
+                    "berserk": { "sides": g.berserk, "may": g.arena && g.status == "playing" && !g.berserk[usize::from(!g.first)] && g.moves.len() < usize::from(!g.first) + 1 } })
             })
             .collect();
         let clubs = json!([{ "id": "club-1", "name": "Skakklubben", "code": "", "members": 12 }]);
@@ -314,6 +321,8 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                 chat_theirs: false,
                 keep_mine: false,
                 lines: vec![],
+                arena: false,
+                berserk: [false; 2],
             });
             return ok(json!({ "id": id }));
         }
@@ -354,6 +363,8 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                 chat_theirs: false,
                 keep_mine: false,
                 lines: vec![],
+                arena: false,
+                berserk: [false; 2],
             });
             return ok(json!({ "id": id }));
         }
@@ -376,6 +387,14 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                     g.reason = "resign".into();
                 }
                 "draw" => g.draw_offered = false,
+                "berserk" => {
+                    let mine = usize::from(!g.first);
+                    if !g.arena || g.berserk[mine] {
+                        return err(409, "not_now");
+                    }
+                    g.berserk[mine] = true;
+                    g.clock["left"][mine] = json!(g.clock["left"][mine].as_u64().unwrap_or(0) / 2);
+                }
                 "chat" if body["on"] == true => {
                     g.chat_mine = true;
                     if agree {

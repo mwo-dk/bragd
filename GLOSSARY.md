@@ -127,6 +127,10 @@ _Avoid_: event, competition (alone), league (a League is between Teams)
 A Tournament run on the Bragd server for a fixed time, with no Rounds: whoever is free is paired at once, and two wins in a row start a streak, on which each win counts double. In the Club file each of its games is a Round of its own.
 _Avoid_: blitz tournament, marathon
 
+**Berserk**:
+In an Arena's game, halving one's own clock before one's first move and playing on without the increment, for one point more if the game is won. The referee on the Bragd server does it and refuses it anywhere else.
+_Avoid_: handicap (that is Go's stones), time odds
+
 **Round**:
 One set of games of a Tournament, all paired at once. A player not paired in a Round has a bye or is away.
 _Avoid_: game day, match (a match is between two Teams or two Engines)

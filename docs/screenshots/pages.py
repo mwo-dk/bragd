@@ -1178,6 +1178,29 @@ def friends():
             p.wait(5)
 
 
+def berserk():
+    """A Club arena's Game on Play with Friends against the fake Bragd server (`fake-online
+    bragd-arena`), before the user's first move: berserk-390.png and berserk-1100.png with the
+    Berserk button and its key H under the board."""
+    import subprocess
+    fake = HERE.parent.parent / "target/release/examples/fake-online"
+    for w, h in WIDTHS.items():
+        p = subprocess.Popen([str(fake), "bragd-arena"], stdout=subprocess.PIPE, text=True)
+        try:
+            url = p.stdout.readline().strip()
+            with Desktop(size=(w, h), env={"BRAGD_FRIENDS_URL": url, "BRAGD_FRIENDS_TOKEN": "fake-refresh"}, reach=[urlparse(url).port]) as d:
+                js(d, "const f = document.querySelector('nav button.fold'); if (f && f.textContent.trim() === '»') f.click();")
+                d.wait(0.4)
+                click(d, "Play with Friends", "nav")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .game .actions')?.scrollIntoView({block: 'center'});")
+                d.wait(0.5)
+                d.shot(HERE / f"berserk-{w}.png")
+        finally:
+            p.terminate()
+            p.wait(5)
+
+
 def online_tournaments():
     """Online Tournaments against the fake Bragd server (`fake-online bragd`): the director's view
     of Julehygge in Round 2, with a forfeit waiting, three boards, the standings and the
@@ -1544,7 +1567,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "families": families, "sources": sources, "databases": databases, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "berserk": berserk, "families": families, "sources": sources, "databases": databases, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":

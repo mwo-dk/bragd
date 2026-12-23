@@ -253,7 +253,7 @@ impl Row {
             .collect();
         let apart = |a: usize, b: usize| blocks.iter().any(|&(x, y)| (x, y) == (account(a), account(b)) || (y, x) == (account(a), account(b)));
         for (w, b) in pairing::arena::pair(&queue, apart) {
-            self.state.played.push(Round { games: vec![Board { white: w, black: b, result: None, handicap: 0, playoff: None }], ..Round::default() });
+            self.state.played.push(Round { games: vec![Board { white: w, black: b, result: None, handicap: 0, playoff: None, berserk: [false; 2] }], ..Round::default() });
             let r = self.state.played.len() as i32;
             let id = self.board_game(tx, r, 0, 0, [account(w), account(b)], None)?;
             Game::load(tx, id)?.start(tx)?;
@@ -268,7 +268,7 @@ impl Row {
         let seats = self.seats(tx)?;
         let games = tx.query(
             "select distinct on (board) board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial, match_game, \
-             extract(epoch from now() - created_at)::bigint \
+             extract(epoch from now() - created_at)::bigint, berserk_first, berserk_second \
              from public.games where tournament_id = $1 and round = $2 order by board, match_game desc",
             &[&self.id, &round],
         )?;
@@ -339,6 +339,14 @@ impl Row {
                     }
                 }
             };
+            // Who went berserk in an arena's Game, by colour, for its score.
+            if let Some(r) = row.filter(|_| arena) {
+                let mut berserk = [r.get::<_, bool>(9), r.get(10)];
+                if swap {
+                    berserk.swap(0, 1);
+                }
+                self.state.played[last].games[b].berserk = berserk;
+            }
             self.state.set_result(SERVER, last, b, Some(outcome), "")?;
         }
         Ok(())

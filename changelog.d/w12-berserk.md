@@ -1,0 +1,1 @@
+| **Go berserk in a Club arena.** Before your first move, press **Berserk** or **H**: your own clock is halved and the increment dropped, and a win then scores one point more, 3, or 5 on a streak. The server enforces it, in arenas only. | [Berserk](clubs/arenas.md#berserk) | <!-- feature --> <!-- tour: berserk -->
