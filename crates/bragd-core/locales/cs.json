@@ -2397,6 +2397,7 @@
  "online_tournaments.arena.streak": "v sérii",
  "online_tournaments.arena.starts_at": "Začátek",
  "online_tournaments.arena.length": "Délka v minutách",
+ "online_tournaments.rules.rated_open": "Hodnocené: každá partie se počítá do vašeho hodnocení na serveru Bragd.",
  "online_tournaments.open_arena": "Otevřená aréna: kdokoli přihlášený",
  "online_tournaments.rules.open": "Je otevřená každému přihlášenému na serveru Bragd. Moderátoři serveru mohou hráče odebrat a zrušit jeho výsledky.",
  "online_tournaments.rules.rating_between": "Kdo se může připojit: hodnocení na serveru od {min} do {max} v této herní rodině.",

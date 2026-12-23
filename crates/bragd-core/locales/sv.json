@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "i vinstsvit",
  "online_tournaments.arena.starts_at": "Startar",
  "online_tournaments.arena.length": "Längd i minuter",
+ "online_tournaments.rules.rated_open": "Rankad: varje parti räknas för din rating på Bragd-servern.",
  "online_tournaments.open_arena": "Öppen arena: alla som är inloggade",
  "online_tournaments.rules.open": "Den är öppen för alla som är inloggade på Bragd-servern. Moderatorerna på servern kan ta bort en spelare och ogiltigförklara hens resultat.",
  "online_tournaments.rules.rating_between": "Vem som får gå med: ett serverrating från {min} till {max} i denna spelfamilj.",

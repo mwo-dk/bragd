@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "σε σερί",
  "online_tournaments.arena.starts_at": "Έναρξη",
  "online_tournaments.arena.length": "Διάρκεια σε λεπτά",
+ "online_tournaments.rules.rated_open": "Βαθμολογούμενη: κάθε παρτίδα μετράει για τη βαθμολογία σας στον διακομιστή του Bragd.",
  "online_tournaments.open_arena": "Ανοιχτή αρένα: όποιος έχει συνδεθεί",
  "online_tournaments.rules.open": "Είναι ανοιχτή σε όποιον έχει συνδεθεί στον διακομιστή του Bragd. Οι διαχειριστές του διακομιστή μπορούν να αφαιρέσουν έναν παίκτη και να ακυρώσουν τα αποτελέσματά του.",
  "online_tournaments.rules.rating_between": "Ποιος μπορεί να συμμετάσχει: βαθμολογία διακομιστή από {min} έως {max} σε αυτή την οικογένεια παιχνιδιών.",

@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "on a streak",
  "online_tournaments.arena.starts_at": "Starts",
  "online_tournaments.arena.length": "Length in minutes",
+ "online_tournaments.rules.rated_open": "Rated: each Game counts for your rating on the Bragd server.",
  "online_tournaments.open_arena": "Open arena: anyone signed in",
  "online_tournaments.rules.open": "It is open to anyone signed in on the Bragd server. The server's moderators can remove a player and void their results.",
  "online_tournaments.rules.rating_between": "Who may join: a server rating from {min} to {max} in this Game family.",

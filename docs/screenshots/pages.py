@@ -1262,7 +1262,7 @@ def arenas():
 def open_arenas():
     """open-arenas-390.png and -1100.png: a moderator's view of the open arena Weekend arena
     against the fake Bragd server (`fake-online bragd`): its rules with the rating limits, the
-    Report a player button, the Moderator panel with one report, and the Games on."""
+    Report a player button, and the Moderator panel with one report."""
     import subprocess
     fake = HERE.parent.parent / "target/release/examples/fake-online"
     for w, h in WIDTHS.items():
@@ -1276,7 +1276,7 @@ def open_arenas():
                 d.wait(2.5)
                 js(d, "document.querySelector('main .ot button[aria-describedby=\"ot-t-open\"]')?.click();")
                 d.wait(2.5)
-                js(d, "document.querySelector('main .ot details')?.setAttribute('open', ''); document.querySelector('#ot-moderator')?.scrollIntoView({block: 'start'});")
+                js(d, "document.querySelector('main .ot details')?.setAttribute('open', ''); document.querySelector('main .ot details')?.scrollIntoView({block: 'start'});")
                 d.wait(0.5)
                 d.shot(HERE / f"open-arenas-{w}.png")
         finally:

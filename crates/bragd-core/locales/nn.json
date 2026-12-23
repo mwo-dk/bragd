@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "på ei rekkje",
  "online_tournaments.arena.starts_at": "Startar",
  "online_tournaments.arena.length": "Lengd i minutt",
+ "online_tournaments.rules.rated_open": "Med rating: kvart parti tel for rating-en din på Bragd-tenaren.",
  "online_tournaments.open_arena": "Open arena: alle som er innlogga",
  "online_tournaments.rules.open": "Han er open for alle som er innlogga på Bragd-tenaren. Moderatorane på tenaren kan fjerne ein spelar og annullere resultata hans.",
  "online_tournaments.rules.rating_between": "Kven kan bli med: ein tenarrating frå {min} til {max} i denne spelfamilien.",

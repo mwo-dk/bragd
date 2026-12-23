@@ -2371,6 +2371,7 @@
  "online_tournaments.arena.streak": "연승 중",
  "online_tournaments.arena.starts_at": "시작",
  "online_tournaments.arena.length": "길이(분)",
+ "online_tournaments.rules.rated_open": "레이팅 대국: 각 대국은 Bragd 서버의 레이팅에 반영됩니다.",
  "online_tournaments.open_arena": "열린 아레나: 로그인한 모든 사람",
  "online_tournaments.rules.open": "Bragd 서버에 로그인한 모든 사람이 참여할 수 있습니다. 서버 모더레이터는 선수를 제외하고 그 선수의 결과를 무효로 할 수 있습니다.",
  "online_tournaments.rules.rating_between": "참여 조건: 이 게임 계열에서 서버 레이팅 {min}~{max}.",

@@ -2394,6 +2394,7 @@
  "online_tournaments.arena.streak": "en racha",
  "online_tournaments.arena.starts_at": "Empieza",
  "online_tournaments.arena.length": "Duración en minutos",
+ "online_tournaments.rules.rated_open": "Puntuada: cada partida cuenta para tu puntuación en el servidor de Bragd.",
  "online_tournaments.open_arena": "Arena abierta: cualquiera que haya iniciado sesión",
  "online_tournaments.rules.open": "Está abierta a cualquiera que haya iniciado sesión en el servidor de Bragd. Los moderadores del servidor pueden quitar a un jugador y anular sus resultados.",
  "online_tournaments.rules.rating_between": "Quién puede unirse: una puntuación en el servidor entre {min} y {max} en esta familia de juegos.",

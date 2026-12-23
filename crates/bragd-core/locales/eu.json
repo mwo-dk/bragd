@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "rachan",
  "online_tournaments.arena.starts_at": "Hasiera",
  "online_tournaments.arena.length": "Iraupena minutuetan",
+ "online_tournaments.rules.rated_open": "Puntuatua: partida bakoitzak zure puntuazioa zenbatzen du Bragd zerbitzarian.",
  "online_tournaments.open_arena": "Arena irekia: edonor saioa hasita",
  "online_tournaments.rules.open": "Bragd zerbitzariko edonork saioa hasita parte har dezake. Zerbitzariko moderatzaileek jokalari bat kendu eta haren emaitzak baliogabetu ditzakete.",
  "online_tournaments.rules.rating_between": "Nork parte har dezake: zerbitzariko puntuazioa {min} eta {max} artean Jokoen familia honetan.",

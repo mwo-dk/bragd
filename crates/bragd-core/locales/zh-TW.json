@@ -2371,6 +2371,7 @@
  "online_tournaments.arena.streak": "連勝中",
  "online_tournaments.arena.starts_at": "開始於",
  "online_tournaments.arena.length": "時長（分鐘）",
+ "online_tournaments.rules.rated_open": "計分：每盤對局計入你在 Bragd 伺服器上的等級分。",
  "online_tournaments.open_arena": "開放賽場：所有已登入者",
  "online_tournaments.rules.open": "向所有已在 Bragd 伺服器上登入的人開放。伺服器的版主可移除選手並作廢其成績。",
  "online_tournaments.rules.rating_between": "參賽資格：本遊戲系列的伺服器等級分在 {min} 至 {max} 之間。",

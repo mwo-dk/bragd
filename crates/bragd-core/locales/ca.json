@@ -2397,6 +2397,7 @@
  "online_tournaments.arena.streak": "en ratxa",
  "online_tournaments.arena.starts_at": "Comença",
  "online_tournaments.arena.length": "Durada en minuts",
+ "online_tournaments.rules.rated_open": "Puntuada: cada partida compta per a la teva puntuació al servidor de Bragd.",
  "online_tournaments.open_arena": "Arena oberta: qualsevol que hagi iniciat sessió",
  "online_tournaments.rules.open": "Hi pot entrar qualsevol que hagi iniciat sessió al servidor de Bragd. Els moderadors del servidor poden treure un jugador i anul·lar-ne els resultats.",
  "online_tournaments.rules.rating_between": "Qui hi pot entrar: una puntuació al servidor d'entre {min} i {max} en aquesta família de jocs.",

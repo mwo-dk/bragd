@@ -295,7 +295,8 @@
           {#if tv.pairingDue !== null || tv.forfeitDue !== null}<button class="primary" onclick={() => act("approve")} disabled={busy}>{t("online_tournaments.approve")}</button>{/if}
           {#if !tv.arena && tv.boards.length && tv.boards.every((/** @type {any} */ b) => b.status === "waiting") && !edit}<button onclick={startEdit} disabled={busy}>{t("online_tournaments.change_pairing")}</button>{/if}
         </div>
-        <p class="hint">{t("online_tournaments.invite_is", { code: tv.invite ?? "" })}</p>
+        <!-- An open arena has no Club members to link, and needs no invite. -->
+        {#if !tv.open}<p class="hint">{t("online_tournaments.invite_is", { code: tv.invite ?? "" })}</p>{/if}
         <div class="form">
           <label class="check"><input type="checkbox" checked={tv.watch !== null} onchange={(e) => act("watch", { on: e.currentTarget.checked })} disabled={busy} /> {t("online_tournaments.public_watch")}</label>
           {#if tv.watch}<code>{tv.watch}</code>{/if}
@@ -321,7 +322,7 @@
             </div>
           </form>
         {/if}
-        <details>
+        {#if !tv.open}<details>
           <summary id="ot-members">{t("online_tournaments.members")}</summary>
           <p class="hint">{t("online_tournaments.members_hint")}</p>
           <Scroll by="ot-members">
@@ -341,7 +342,7 @@
               </tbody>
             </table>
           </Scroll>
-        </details>
+        </details>{/if}
       </div>
     {/if}
 

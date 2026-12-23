@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "in einer Serie",
  "online_tournaments.arena.starts_at": "Start",
  "online_tournaments.arena.length": "Dauer in Minuten",
+ "online_tournaments.rules.rated_open": "Gewertet: jede Partie zählt für Ihre Wertung auf dem Bragd-Server.",
  "online_tournaments.open_arena": "Offene Arena: alle angemeldeten Spieler",
  "online_tournaments.rules.open": "Sie steht allen offen, die auf dem Bragd-Server angemeldet sind. Die Moderatoren des Servers können einen Spieler entfernen und dessen Ergebnisse ungültig machen.",
  "online_tournaments.rules.rating_between": "Zugelassen: eine Serverwertung von {min} bis {max} in dieser Spielfamilie.",

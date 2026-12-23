@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "op een reeks",
  "online_tournaments.arena.starts_at": "Start",
  "online_tournaments.arena.length": "Lengte in minuten",
+ "online_tournaments.rules.rated_open": "Met rating: elke Partij telt mee voor je rating op de Bragd-server.",
  "online_tournaments.open_arena": "Open arena: iedereen die is ingelogd",
  "online_tournaments.rules.open": "Iedereen die is ingelogd op de Bragd-server kan meedoen. De moderators van de server kunnen een speler verwijderen en hun resultaten ongeldig maken.",
  "online_tournaments.rules.rating_between": "Wie mag meedoen: een serverrating van {min} tot {max} in deze spelfamilie.",

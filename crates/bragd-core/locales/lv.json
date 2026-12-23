@@ -2397,6 +2397,7 @@
  "online_tournaments.arena.streak": "sērijā",
  "online_tournaments.arena.starts_at": "Sākas",
  "online_tournaments.arena.length": "Ilgums minūtēs",
+ "online_tournaments.rules.rated_open": "Ar reitingu: katra partija skaitās jūsu reitingā Bragd serverī.",
  "online_tournaments.open_arena": "Atvērta arēna: visi pierakstījušies",
  "online_tournaments.rules.open": "Tā ir atvērta ikvienam, kas pierakstījies Bragd serverī. Servera moderatori var noņemt spēlētāju un anulēt viņa rezultātus.",
  "online_tournaments.rules.rating_between": "Kas var pievienoties: servera reitings no {min} līdz {max} šajā spēļu saimē.",

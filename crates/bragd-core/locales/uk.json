@@ -2410,6 +2410,7 @@
  "online_tournaments.arena.streak": "у серії",
  "online_tournaments.arena.starts_at": "Початок",
  "online_tournaments.arena.length": "Тривалість у хвилинах",
+ "online_tournaments.rules.rated_open": "Рейтингова: кожна партія зараховується до вашого рейтингу на сервері Bragd.",
  "online_tournaments.open_arena": "Відкрита арена: кожен, хто увійшов",
  "online_tournaments.rules.open": "Вона відкрита для кожного, хто увійшов на сервер Bragd. Модератори сервера можуть вилучити гравця та анулювати його результати.",
  "online_tournaments.rules.rating_between": "Хто може долучитися: серверний рейтинг від {min} до {max} у цій родині ігор.",

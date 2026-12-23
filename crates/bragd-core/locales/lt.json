@@ -2397,6 +2397,7 @@
  "online_tournaments.arena.streak": "serijoje",
  "online_tournaments.arena.starts_at": "Pradžia",
  "online_tournaments.arena.length": "Trukmė minutėmis",
+ "online_tournaments.rules.rated_open": "Su reitingu: kiekviena Partija skaičiuojama jūsų reitingui Bragd serveryje.",
  "online_tournaments.open_arena": "Atvira arena: visi prisijungę",
  "online_tournaments.rules.open": "Ja gali dalyvauti visi, prisijungę prie Bragd serverio. Serverio moderatoriai gali pašalinti žaidėją ir anuliuoti jo rezultatus.",
  "online_tournaments.rules.rating_between": "Kas gali dalyvauti: serverio reitingas nuo {min} iki {max} šioje žaidimų šeimoje.",

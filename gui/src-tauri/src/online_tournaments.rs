@@ -98,7 +98,12 @@ fn rules(r: &Value) -> Vec<String> {
     }
     out.extend([
         t!("online_tournaments.rules.time", "minutes" => n("minutes"), "increment" => n("increment")),
-        t!(if r["rated"] == true { "online_tournaments.rules.rated" } else { "online_tournaments.rules.casual" }),
+        // An open arena has no Club rating to change.
+        t!(match (r["rated"] == true, r["open"] == true) {
+            (true, false) => "online_tournaments.rules.rated",
+            (true, true) => "online_tournaments.rules.rated_open",
+            _ => "online_tournaments.rules.casual",
+        }),
         t!("online_tournaments.rules.absent", "minutes" => n("absent_minutes")),
         t!("online_tournaments.rules.disconnected"),
         t!("online_tournaments.rules.withdraw"),

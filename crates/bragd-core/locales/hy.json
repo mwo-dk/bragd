@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "շարքում",
  "online_tournaments.arena.starts_at": "Սկիզբ",
  "online_tournaments.arena.length": "Տևողությունը՝ րոպեներով",
+ "online_tournaments.rules.rated_open": "Վարկանիշային: յուրաքանչյուր պարտիա հաշվվում է Bragd սերվերի վարկանիշի մեջ։",
  "online_tournaments.open_arena": "Բաց արենա՝ ով որ մուտք է գործել",
  "online_tournaments.rules.open": "Այն բաց է Bragd սերվերում մուտք գործած բոլորի համար։ Սերվերի մոդերատորները կարող են հեռացնել խաղացողին և անվավեր համարել նրա արդյունքները։",
  "online_tournaments.rules.rating_between": "Ով կարող է մասնակցել. սերվերի վարկանիշը {min}-ից մինչև {max} այս խաղերի ընտանիքում։",

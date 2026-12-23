@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "در رشته‌ی برد",
  "online_tournaments.arena.starts_at": "شروع",
  "online_tournaments.arena.length": "مدت به دقیقه",
+ "online_tournaments.rules.rated_open": "امتیازی: هر بازی روی امتیاز شما در سرور Bragd حساب می‌شود.",
  "online_tournaments.open_arena": "آرنای باز: هر کسی که وارد شده باشد",
  "online_tournaments.rules.open": "برای هر کسی که روی سرور Bragd وارد شده باشد باز است. ناظمان سرور می‌توانند بازیکنی را حذف کنند و نتیجه‌هایش را باطل کنند.",
  "online_tournaments.rules.rating_between": "چه کسی می‌تواند بپیوندد: امتیاز سرور بین {min} و {max} در این خانواده‌ی بازی.",

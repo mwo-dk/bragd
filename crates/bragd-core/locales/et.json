@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "sarjas",
  "online_tournaments.arena.starts_at": "Algus",
  "online_tournaments.arena.length": "Kestus minutites",
+ "online_tournaments.rules.rated_open": "Hinnatud: iga partii loeb sinu reitingusse Bragdi serveris.",
  "online_tournaments.open_arena": "Avatud areen: kõik sisselogitud",
  "online_tournaments.rules.open": "See on avatud kõigile Bragdi serveris sisselogitud kasutajatele. Serveri moderaatorid võivad mängija eemaldada ja tema tulemused tühistada.",
  "online_tournaments.rules.rating_between": "Kes võib liituda: serveri reiting {min} kuni {max} selles mängupere.",

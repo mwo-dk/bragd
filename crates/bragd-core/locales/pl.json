@@ -2410,6 +2410,7 @@
  "online_tournaments.arena.streak": "w serii",
  "online_tournaments.arena.starts_at": "Start",
  "online_tournaments.arena.length": "Długość w minutach",
+ "online_tournaments.rules.rated_open": "Oceniane: każda Partia liczy się do twojego rankingu na serwerze Bragd.",
  "online_tournaments.open_arena": "Otwarta arena: każdy zalogowany",
  "online_tournaments.rules.open": "Jest otwarta dla każdego zalogowanego na serwerze Bragd. Moderatorzy serwera mogą usunąć gracza i unieważnić jego wyniki.",
  "online_tournaments.rules.rating_between": "Kto może dołączyć: ranking na serwerze od {min} do {max} w tej rodzinie gier.",

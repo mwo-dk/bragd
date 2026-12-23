@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "voittoputkessa",
  "online_tournaments.arena.starts_at": "Alkaa",
  "online_tournaments.arena.length": "Kesto minuutteina",
+ "online_tournaments.rules.rated_open": "Rankattu: jokainen peli vaikuttaa rankinguusi Bragd-palvelimella.",
  "online_tournaments.open_arena": "Avoin areena: kuka tahansa kirjautunut",
  "online_tournaments.rules.open": "Se on avoin kaikille Bragd-palvelimella kirjautuneille. Palvelimen moderaattorit voivat poistaa pelaajan ja mitätöidä hänen tuloksensa.",
  "online_tournaments.rules.rating_between": "Kuka voi osallistua: palvelimen rankingu välillä {min} ja {max} tässä pelilajissa.",

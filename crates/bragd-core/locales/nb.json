@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "på en serie",
  "online_tournaments.arena.starts_at": "Starter",
  "online_tournaments.arena.length": "Lengde i minutter",
+ "online_tournaments.rules.rated_open": "Rangert: hvert parti teller for ratingen din på Bragd-serveren.",
  "online_tournaments.open_arena": "Åpen arena: alle som er logget inn",
  "online_tournaments.rules.open": "Den er åpen for alle som er logget inn på Bragd-serveren. Serverens moderatorer kan fjerne en spiller og annullere resultatene hens.",
  "online_tournaments.rules.rating_between": "Hvem som kan delta: serverrating fra {min} til {max} i denne spillfamilien.",

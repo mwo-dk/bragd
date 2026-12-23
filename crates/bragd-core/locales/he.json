@@ -2397,6 +2397,7 @@
  "online_tournaments.arena.streak": "ברצף",
  "online_tournaments.arena.starts_at": "התחלה",
  "online_tournaments.arena.length": "אורך בדקות",
+ "online_tournaments.rules.rated_open": "מדורג: כל משחק נספר לדירוג שלכם בשרת Bragd.",
  "online_tournaments.open_arena": "ארנה פתוחה: כל מי שמחובר",
  "online_tournaments.rules.open": "היא פתוחה לכל מי שמחובר בשרת Bragd. מנחי השרת יכולים להסיר שחקן ולבטל את תוצאותיו.",
  "online_tournaments.rules.rating_between": "מי יכול להצטרף: דירוג בשרת בין {min} ל-{max} במשפחת המשחקים הזו.",

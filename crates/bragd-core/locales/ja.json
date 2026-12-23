@@ -2371,6 +2371,7 @@
  "online_tournaments.arena.streak": "連勝中",
  "online_tournaments.arena.starts_at": "開始",
  "online_tournaments.arena.length": "長さ（分）",
+ "online_tournaments.rules.rated_open": "レーティングあり: 各対局は、Bragd サーバーでのレーティングに反映されます。",
  "online_tournaments.open_arena": "オープンアリーナ: サインインしている全員",
  "online_tournaments.rules.open": "サインインしている Bragd サーバーの全員が参加できます。サーバーのモデレーターは選手を除外し、その結果を無効にできます。",
  "online_tournaments.rules.rating_between": "参加条件: このゲーム系統でのサーバーレーティングが {min} から {max} まで。",

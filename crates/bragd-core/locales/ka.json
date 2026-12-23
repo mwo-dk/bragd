@@ -2384,6 +2384,7 @@
  "online_tournaments.arena.streak": "სერიაზე",
  "online_tournaments.arena.starts_at": "დაწყება",
  "online_tournaments.arena.length": "ხანგრძლივობა წუთებში",
+ "online_tournaments.rules.rated_open": "რეიტინგული: თითო პარტია ჩაითვლება თქვენს რეიტინგში Bragd სერვერზე.",
  "online_tournaments.open_arena": "ღია არენა: შესული ყველა მოთამაშე",
  "online_tournaments.rules.open": "ღიაა Bragd სერვერზე შესული ყველა მოთამაშისთვის. სერვერის მოდერატორებს შეუძლიათ მოთამაშის მოხსნა და მისი შედეგების გაუქმება.",
  "online_tournaments.rules.rating_between": "ვინ შეუერთდება: სერვერის რეიტინგი {min}-დან {max}-მდე ამ თამაშის ოჯახში.",
