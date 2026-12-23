@@ -1,6 +1,6 @@
 PORTNAME=	bragd
 DISTVERSIONPREFIX=	v
-DISTVERSION=	0.1.0
+DISTVERSION=	1.0.0
 CATEGORIES=	games
 MASTER_SITES=	https://github.com/mwo-dk/bragd/releases/download/v${DISTVERSION}/:frontend
 DISTFILES=	bragd-frontend-v${DISTVERSION}.tar.gz:frontend
