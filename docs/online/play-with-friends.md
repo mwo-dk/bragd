@@ -48,7 +48,7 @@ A Friend is another player you both accepted.
 | **Use code** | Enters an invite code you were given |
 | **Remove** | Ends a friendship |
 | **Block** | Ends the friendship, cancels open challenges between you, and hides you from each other. Their requests and challenges are refused. **Unblock** lifts it |
-| **Report** | Sends what happened to the Bragd server's operator. The player is not told, and no player can read a report |
+| **Report** | Sends what happened to the Bragd server's operator. The player is not told, and no player can read a report. A report from an [open arena](../clubs/open-arenas.md#reporting-a-player) is also read by its moderators |
 
 ### Clubs
 

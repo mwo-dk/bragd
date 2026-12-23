@@ -135,11 +135,11 @@ An arena runs for a fixed time, and its Games are on while it does. A director c
 
 #### Can an arena be open to everyone on the server?
 
-Not yet. An arena is for a Club's members and its invited guests. An open arena needs a moderator on the server first.
+Yes, when a moderator of the server makes it: see [Open arenas](open-arenas.md). An arena a Club director makes is for the Club's members and its invited guests.
 
 #### Can I play an arena over the board?
 
 No. An arena needs the server to pair players as they come free. In the Club file the Round tab says so, and **Run online…** is the way to play it.
 
 ---
-[← Previous: Online Tournaments](online-tournaments.md) · [Next: Reporting results to your federation →](reporting-results.md)
+[← Previous: Online Tournaments](online-tournaments.md) · [Next: Open arenas →](open-arenas.md)

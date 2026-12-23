@@ -159,7 +159,9 @@ impl Service {
                     }
                 };
                 let game = body["game"].as_str().and_then(|g| uuid::Uuid::parse_str(g).ok());
-                tx.execute("insert into public.reports (reported, game_id, reason) values ($1, $2, $3)", &[&them, &game, &reason])?;
+                // The arena it is from, for its moderators.
+                let tournament = body["tournament"].as_str().and_then(|g| uuid::Uuid::parse_str(g).ok());
+                tx.execute("insert into public.reports (reported, game_id, reason, tournament_id) values ($1, $2, $3, $4)", &[&them, &game, &reason, &tournament])?;
                 Ok(json!({}))
             }
             ["clubs"] => {

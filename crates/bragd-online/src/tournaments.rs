@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::bragd_server::BragdServer;
 
 /// What a player or the director may ask of a Tournament.
-const ACTIONS: [&str; 15] = ["join", "ready", "withdraw", "say", "start", "pause", "resume", "approve", "pairing", "result", "playoff", "status", "link", "unlink", "watch"];
+const ACTIONS: [&str; 16] = ["join", "ready", "withdraw", "say", "start", "pause", "resume", "approve", "pairing", "result", "playoff", "status", "link", "unlink", "watch", "remove"];
 
 /// A Tournament id as the server writes it: nothing else goes into a path.
 fn id_ok(id: &str) -> Result<(), String> {

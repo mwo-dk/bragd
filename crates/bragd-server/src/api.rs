@@ -265,6 +265,9 @@ impl Service {
             out["me"] = json!(me);
             out["id"] = json!(caller.id.to_string());
             out["games"] = json!(games);
+            // Whether the operator made the caller a moderator, who may make open arenas.
+            db::referee(tx)?;
+            out["moderator"] = json!(tx.query_opt("select 1 from public.moderators where player = $1", &[&caller.id])?.is_some());
             Ok(out)
         })
     }

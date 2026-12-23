@@ -1259,6 +1259,31 @@ def arenas():
             p.wait(5)
 
 
+def open_arenas():
+    """open-arenas-390.png and -1100.png: a moderator's view of the open arena Weekend arena
+    against the fake Bragd server (`fake-online bragd`): its rules with the rating limits, the
+    Report a player button, the Moderator panel with one report, and the Games on."""
+    import subprocess
+    fake = HERE.parent.parent / "target/release/examples/fake-online"
+    for w, h in WIDTHS.items():
+        p = subprocess.Popen([str(fake), "bragd"], stdout=subprocess.PIPE, text=True)
+        try:
+            url = p.stdout.readline().strip()
+            with Desktop(size=(w, h), env={"BRAGD_FRIENDS_URL": url, "BRAGD_FRIENDS_TOKEN": "fake-refresh"}, reach=[urlparse(url).port]) as d:
+                js(d, "const f = document.querySelector('nav button.fold'); if (f && f.textContent.trim() === '»') f.click();")
+                d.wait(0.4)
+                click(d, "Play with Friends", "nav")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .ot button[aria-describedby=\"ot-t-open\"]')?.click();")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .ot details')?.setAttribute('open', ''); document.querySelector('#ot-moderator')?.scrollIntoView({block: 'start'});")
+                d.wait(0.5)
+                d.shot(HERE / f"open-arenas-{w}.png")
+        finally:
+            p.terminate()
+            p.wait(5)
+
+
 def sources():
     """databases-sources-390.png and -1100.png: Chess → Databases → Sources, TWIC first, then the
     rating lists and Add a custom URL. databases-sources-go-*.png: Go's, OGS and the KGS archive. databases-sources-shogi-*.png: Shogi's, Lishogi."""
@@ -1567,7 +1592,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "berserk": berserk, "families": families, "sources": sources, "databases": databases, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "berserk": berserk, "open-arenas": open_arenas, "families": families, "sources": sources, "databases": databases, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":
