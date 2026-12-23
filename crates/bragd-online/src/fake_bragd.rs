@@ -127,7 +127,7 @@ impl World {
         json!({
             "me": self.me, "id": "id-bragdtester", "games": games, "asked": self.asked, "asking": self.asking, "blocked": self.blocked,
             "friends": self.friends.iter().map(|(n, c)| json!({ "name": n, "club": c })).collect::<Vec<_>>(),
-            "clubs": clubs, "club_friends": self.club_friends, "seeks": self.seeks, "ratings": self.ratings,
+            "clubs": clubs, "club_friends": self.club_friends, "moderator": true, "seeks": self.seeks, "ratings": self.ratings,
         })
     }
 }
@@ -213,7 +213,7 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
             let list: Vec<Value> = w
                 .tournaments
                 .iter()
-                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": "Skakklubben", "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"], "arena": !t["arena"].is_null() }))
+                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": if t["rules"]["open"] == true { Value::Null } else { json!("Skakklubben") }, "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"], "arena": !t["arena"].is_null(), "open": t["rules"]["open"] == true }))
                 .collect();
             return ok(json!({ "tournaments": list }));
         }
@@ -244,6 +244,11 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                 }
                 "start" | "resume" => t["status"] = json!("running"),
                 "pause" => t["status"] = json!("paused"),
+                "remove" if t["moderator"] != true => return err(403, "not_moderator"),
+                "remove" => {
+                    let p = body["seat"].as_u64().unwrap_or(0) as usize;
+                    t["tournament"]["players"][p]["status"] = json!("withdrawn");
+                }
                 "watch" => t["watch"] = if body["on"] == true { json!("fake-watch-code") } else { Value::Null },
                 _ => {}
             }
@@ -500,7 +505,23 @@ pub fn tournaments() -> Vec<Value> {
         "links": [{ "member": 1, "name": "Anna" }, { "member": 2, "name": "Bo" }, { "member": 3, "name": "Carl" }, { "member": 5, "name": "Eva" }],
         "accounts": ["Anna", "Bo", "BragdTester", "Carl", "Eva", "Finn"],
     });
-    vec![jul, ny, arena]
+    // Weekend arena: open to anyone signed in from 1400 to 2000 with 10 rated Games, run by
+    // BragdTester as a moderator, with a player reported.
+    let mut open = arena.clone();
+    open["id"] = json!("t-open");
+    open["invite"] = json!("fake-open");
+    open["tournament"]["name"] = json!("Weekend arena");
+    open["member"] = json!(false);
+    open["moderator"] = json!(true);
+    open["rules"]["open"] = json!(true);
+    open["rules"]["min_rating"] = json!(1400);
+    open["rules"]["max_rating"] = json!(2000);
+    open["rules"]["min_games"] = json!(10);
+    open["reports"] = json!([{ "name": "Carl Dahl", "seat": 2, "reason": "Played every move in two seconds, all of them the engine's first choice." }]);
+    for k in ["roster", "links", "accounts"] {
+        open[k] = json!([]);
+    }
+    vec![jul, ny, arena, open]
 }
 
 /// The clock of a Game with `body`'s time control, before it starts; null without one.

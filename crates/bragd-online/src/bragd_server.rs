@@ -174,6 +174,8 @@ pub struct FriendsView {
     pub blocked: Vec<String>,
     pub clubs: Vec<Club>,
     pub club_friends: bool,
+    /// The server's operator made the user a moderator: they may make open arenas.
+    pub moderator: bool,
     pub error: Option<String>,
     pub notice: Option<String>,
 }
@@ -612,6 +614,7 @@ impl BragdServer {
                 .map(|a| a.iter().map(|c| Club { id: s(&c["id"]), name: s(&c["name"]), code: s(&c["code"]), members: c["members"].as_u64().unwrap_or(0) }).collect())
                 .unwrap_or_default(),
             club_friends: st["club_friends"].as_bool().unwrap_or(false),
+            moderator: st["moderator"].as_bool().unwrap_or(false),
             error: i.error.clone(),
             notice: i.notice.clone(),
         }

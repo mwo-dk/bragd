@@ -41,7 +41,7 @@ An Engine Bragd runs from an image has no network at all. An installed Engine is
 
 The Bragd server is run by Bragd's makers. It is Supabase, hosted on Supabase's free plan in an EU region, and Bragd's own game service on a server in Germany. Supabase Inc processes the data on the makers' behalf: your account (email, and the sign-in provider's name for you if you use one), your name, your Friends, blocks, reports and Clubs, your seeks, your Games and your ratings. It is used for nothing else.
 
-A report goes to the operator alone. A player may make 20 reports a day.
+A report goes to the operator alone; a report made from an [open arena](../clubs/open-arenas.md#reporting-a-player) is also read by the server's moderators, accounts the operator named. A player may make 20 reports a day.
 
 **Deleting your account.** *Delete my account* at the foot of *Play with Friends* deletes your account on the Bragd server at once ([Deleting your account](../online/play-with-friends.md#deleting-your-account)). Nothing is left with your account's id. Three things stay with the other players and the operator, without your id, because they are theirs as much as yours:
 

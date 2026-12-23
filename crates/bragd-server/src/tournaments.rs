@@ -52,7 +52,8 @@ impl From<bragd_clubs::club::Error> for Error {
 /// A Tournament as the service acts on it, locked until the transaction ends.
 struct Row {
     id: uuid::Uuid,
-    club: uuid::Uuid,
+    /// None for an open arena, which anyone signed in may join.
+    club: Option<uuid::Uuid>,
     director: Option<uuid::Uuid>,
     state: Tournament,
     roster: Value,
@@ -72,6 +73,10 @@ struct Row {
     arena_s: Option<i32>,
     /// Seconds since an arena's start, less than 0 before it.
     since_start: Option<i64>,
+    /// Who may join: the server rating in the Variant's Family, and rated Games played there.
+    min_rating: Option<i32>,
+    max_rating: Option<i32>,
+    min_games: i32,
 }
 
 fn parse(mut v: Value) -> Result<Tournament, Error> {
@@ -95,7 +100,7 @@ impl Row {
             .query_opt(
                 "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
                  extract(epoch from now() - round_started)::bigint, extract(epoch from now() - proposed_at)::bigint, invite, watch, \
-                 arena_s, extract(epoch from now() - starts_at)::bigint \
+                 arena_s, extract(epoch from now() - starts_at)::bigint, min_rating, max_rating, min_games \
                  from public.tournaments where id = $1 for update",
                 &[&id],
             )?
@@ -119,6 +124,9 @@ impl Row {
             watch: r.get(14),
             arena_s: r.get(15),
             since_start: r.get(16),
+            min_rating: r.get(17),
+            max_rating: r.get(18),
+            min_games: r.get(19),
         })
     }
 
@@ -534,6 +542,8 @@ struct Seen {
     member: bool,
     /// Through the public watch link only.
     public: bool,
+    /// One of the server's moderators, whom the operator names in `public.moderators`.
+    moderator: bool,
 }
 
 impl Seen {
@@ -542,12 +552,20 @@ impl Seen {
             .query_opt("select seat from public.tournament_players where tournament_id = $1 and player = $2", &[&t.id, &who])?
             .map(|r| r.get::<_, i32>(0) as usize);
         let member = tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&t.club, &who])?.is_some();
-        let seen = Seen { director: t.director == Some(who), seat, member, public: false };
-        if !(seen.director || seen.member || seen.seat.is_some()) {
+        let moderator = moderator(tx, who)?;
+        // An open arena is anyone's to see, and its moderators run it.
+        let open = t.club.is_none();
+        let seen = Seen { director: t.director == Some(who) || (open && moderator), seat, member, public: false, moderator };
+        if !(open || seen.director || seen.member || seen.seat.is_some()) {
             return Err(Error(404, "no_tournament"));
         }
         Ok(seen)
     }
+}
+
+/// Whether `who` is one of the server's moderators. Only the operator writes that table.
+fn moderator(tx: &mut Transaction, who: uuid::Uuid) -> Result<bool, Error> {
+    Ok(tx.query_opt("select 1 from public.moderators where player = $1", &[&who])?.is_some())
 }
 
 pub(crate) fn route(svc: &Service, caller: &Caller, method: &str, rest: &[&str], body: &Value) -> Res {
@@ -595,7 +613,7 @@ pub(crate) fn watch(svc: &Service, code: &str) -> Res {
         let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where watch = $1", &[&code])?.ok_or(Error(404, "no_tournament"))?.get(0);
         let mut t = Row::load(tx, id)?;
         t.advance(tx, false)?;
-        view(tx, &t, Seen { director: false, seat: None, member: false, public: true }, None)
+        view(tx, &t, Seen { director: false, seat: None, member: false, public: true, moderator: false }, None)
     })
 }
 
@@ -617,8 +635,8 @@ fn list(tx: &mut Transaction, me: uuid::Uuid) -> Res {
     let rows = tx.query(
         "select t.id, t.state ->> 'name', t.status, c.name, t.state ->> 'variant', \
          exists (select 1 from public.tournament_players p where p.tournament_id = t.id and p.player = $1), coalesce(t.director = $1, false), t.arena_s is not null \
-         from public.tournaments t join public.clubs c on c.id = t.club_id \
-         where t.director = $1 or exists (select 1 from public.club_members m where m.club_id = t.club_id and m.member = $1) \
+         from public.tournaments t left join public.clubs c on c.id = t.club_id \
+         where t.club_id is null or t.director = $1 or exists (select 1 from public.club_members m where m.club_id = t.club_id and m.member = $1) \
          or exists (select 1 from public.tournament_players p where p.tournament_id = t.id and p.player = $1) \
          order by t.status = 'over', t.created_at desc limit 50",
         &[&me],
@@ -627,7 +645,7 @@ fn list(tx: &mut Transaction, me: uuid::Uuid) -> Res {
         .iter()
         .map(|r| {
             json!({ "id": r.get::<_, uuid::Uuid>(0).to_string(), "name": r.get::<_, Option<String>>(1), "status": r.get::<_, String>(2),
-                "club": r.get::<_, String>(3), "variant": r.get::<_, Option<String>>(4), "joined": r.get::<_, bool>(5), "director": r.get::<_, bool>(6), "arena": r.get::<_, bool>(7) })
+                "club": r.get::<_, Option<String>>(3), "open": r.get::<_, Option<String>>(3).is_none(), "variant": r.get::<_, Option<String>>(4), "joined": r.get::<_, bool>(5), "director": r.get::<_, bool>(6), "arena": r.get::<_, bool>(7) })
         })
         .collect();
     Ok(json!({ "tournaments": list }))
@@ -646,10 +664,27 @@ fn minutes(body: &Value, field: &str, default: i64, range: std::ops::RangeInclus
 /// the members of the server's Club `club`. Only what the Tournament is (its name, system, Rounds,
 /// tiebreaks, Variant) is taken: the players join themselves.
 fn create(tx: &mut Transaction, me: uuid::Uuid, body: &Value) -> Res {
-    let club = uuid::Uuid::parse_str(text(body, "club")?).map_err(|_| Error(404, "no_club"))?;
-    tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&club, &me])?.ok_or(Error(404, "no_club"))?;
+    // An open arena, of no Club: only a moderator makes one.
+    let open = body["open"].as_bool().unwrap_or(false);
+    let club = if open {
+        if !moderator(tx, me)? {
+            return Err(Error(403, "not_moderator"));
+        }
+        None
+    } else {
+        let club = uuid::Uuid::parse_str(text(body, "club")?).map_err(|_| Error(404, "no_club"))?;
+        tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&club, &me])?.ok_or(Error(404, "no_club"))?;
+        Some(club)
+    };
     let given = parse(body["tournament"].clone())?;
     let arena = given.system == System::Arena;
+    if open && !arena {
+        return Err(Error(400, "bad_request"));
+    }
+    // Who may join, by server rating; the table's checks keep them in range.
+    let limit = |field: &str| body.get(field).and_then(Value::as_i64).map(|v| i32::try_from(v).map_err(|_| Error(400, "bad_request"))).transpose();
+    let (min_rating, max_rating) = (limit("min_rating")?, limit("max_rating")?);
+    let min_games = limit("min_games")?.unwrap_or(0);
     let mut t = Tournament::new(&given.name, given.system, given.rounds, &given.date)?;
     // An arena pairs as players are free: go's handicaps go by a pairing's Round, so not there.
     t.set_game(&given.variant, given.handicap.filter(|_| !arena), given.match_to)?;
@@ -661,6 +696,7 @@ fn create(tx: &mut Transaction, me: uuid::Uuid, body: &Value) -> Res {
     t.arbiter = Row::name(tx, me)?;
     let roster: Vec<Value> = body["roster"]
         .as_array()
+        .filter(|_| !open)
         .map(|a| a.as_slice())
         .unwrap_or_default()
         .iter()
@@ -693,8 +729,8 @@ fn create(tx: &mut Transaction, me: uuid::Uuid, body: &Value) -> Res {
     let invite = crate::friends::code();
     let id: uuid::Uuid = tx
         .query_one(
-            "insert into public.tournaments (club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, invite, arena_s, starts_at) \
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, to_timestamp($13::bigint)) returning id",
+            "insert into public.tournaments (club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, invite, arena_s, starts_at, min_rating, max_rating, min_games) \
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, to_timestamp($13::bigint), $14, $15, $16) returning id",
             &[
                 &club,
                 &me,
@@ -709,6 +745,9 @@ fn create(tx: &mut Transaction, me: uuid::Uuid, body: &Value) -> Res {
                 &invite,
                 &arena_s,
                 &starts_at,
+                &min_rating,
+                &max_rating,
+                &min_games,
             ],
         )?
         .get(0);
@@ -723,6 +762,7 @@ fn rules(t: &Row) -> Value {
         "minutes": t.clock_ms / 60_000, "increment": t.increment_ms / 1000, "rated": t.rated,
         "in_loop": t.in_loop, "loop_minutes": t.loop_s / 60, "absent_minutes": t.absent_s / 60,
         "arena_minutes": t.arena_s.map(|s| s / 60),
+        "open": t.club.is_none(), "min_rating": t.min_rating, "max_rating": t.max_rating, "min_games": t.min_games,
     })
 }
 
@@ -742,15 +782,30 @@ fn join(tx: &mut Transaction, t: &mut Row, me: uuid::Uuid, body: &Value) -> Resu
     let in_club = tx.query_opt("select 1 from public.club_members where club_id = $1 and member = $2", &[&t.club, &me])?.is_some();
     let member = linked.filter(|_| in_club);
     let invited = body["invite"].as_str().is_some_and(|c| c == t.invite);
-    if member.is_none() && !invited {
+    let open = t.club.is_none();
+    if member.is_none() && !invited && !open {
         return Err(Error(403, if in_club { "not_linked" } else { "refused" }));
+    }
+    // The server rating in the Variant's Family, and the rated Games played there.
+    let family = bragd_games::variant(&t.state.variant).map_err(|_| Error(500, "server"))?.family().key();
+    let (server_rating, games) = tx
+        .query_opt("select rating, games from public.ratings where player = $1 and family = $2", &[&me, &family])?
+        .map_or((bragd_clubs::rating::Rating::default().rating, 0), |r| (r.get::<_, f64>(0), r.get::<_, i32>(1)));
+    if games < t.min_games {
+        return Err(Error(403, "few_games"));
+    }
+    if t.min_rating.is_some_and(|m| server_rating < f64::from(m)) {
+        return Err(Error(403, "rating_below"));
+    }
+    if t.max_rating.is_some_and(|m| server_rating > f64::from(m)) {
+        return Err(Error(403, "rating_above"));
     }
     let listed = member.and_then(|m| t.roster.as_array()?.iter().find(|r| r["member"].as_i64() == Some(m)).cloned());
     let name = match &listed {
         Some(r) => r["name"].as_str().unwrap_or_default().to_string(),
         None => Row::name(tx, me)?,
     };
-    let rating = listed.as_ref().and_then(|r| r["rating"].as_u64()).unwrap_or(0) as u32;
+    let rating = if open { server_rating.round().max(0.0) as u32 } else { listed.as_ref().and_then(|r| r["rating"].as_u64()).unwrap_or(0) as u32 };
     let seat = t.state.register(Player { name, rating, member, ..Player::default() })?;
     // Checked in, and paired from the next Round; there for a Round once they say so then.
     t.state.set_status(SERVER, seat, Status::Here)?;
@@ -772,6 +827,27 @@ fn act(tx: &mut Transaction, t: &mut Row, seen: Seen, me: uuid::Uuid, what: &str
         return Err(Error(409, "not_now"));
     }
     match what {
+        // A moderator takes a player out of an arena and voids their results: each of their
+        // Games is the other player's, won by forfeit.
+        "remove" => {
+            if !seen.moderator {
+                return Err(Error(403, "not_moderator"));
+            }
+            if !t.arena() {
+                return Err(Error(409, "not_now"));
+            }
+            let why = why()?;
+            let p = body["seat"].as_u64().map(|p| p as usize).filter(|&p| p < t.state.players.len()).ok_or(Error(400, "bad_request"))?;
+            let who = Row::name(tx, me)?;
+            withdraw(tx, t, p, &who)?;
+            for r in 0..t.state.played.len() {
+                let g = t.state.played[r].games[0];
+                if g.white == p || g.black == p {
+                    let o = if g.white == p { Outcome::BlackForfeit } else { Outcome::WhiteForfeit };
+                    t.state.set_result(&who, r, 0, Some(o), why)?;
+                }
+            }
+        }
         // The player is there: checked in again after an absence, and there for the Round.
         "ready" => {
             let p = seen.seat.ok_or(Error(403, "not_joined"))?;
@@ -1025,11 +1101,25 @@ fn view(tx: &mut Transaction, t: &Row, seen: Seen, me: Option<uuid::Uuid>) -> Re
     let mut out = json!({
         "id": t.id.to_string(), "status": t.status, "tournament": stamped(&t.state), "rules": rules(t),
         "boards": boards, "chat": chat, "seat": seen.seat, "ready": ready, "playing": mine,
-        "director": seen.director, "member": seen.member,
+        "director": seen.director, "member": seen.member, "moderator": seen.moderator,
         "pairing_due": pairing_due, "forfeit_due": forfeit_due,
         "arena": arena,
         "blocked": t.state.can_pair().err().filter(|_| !t.arena()).map(|e| match e { bragd_clubs::club::Error::Invalid(k) => k, _ => "server" }),
     });
+    // What players reported from this arena, for its moderators: the same reports as the Chat's.
+    if seen.moderator {
+        let reports: Vec<Value> = tx
+            .query(
+                "select coalesce(p.name, r.reported_name), s.seat, r.reason from public.reports r left join public.profiles p on p.id = r.reported \
+                 left join public.tournament_players s on s.tournament_id = r.tournament_id and s.player = r.reported \
+                 where r.tournament_id = $1 order by r.id desc limit 100",
+                &[&t.id],
+            )?
+            .iter()
+            .map(|r| json!({ "name": r.get::<_, Option<String>>(0), "seat": r.get::<_, Option<i32>>(1), "reason": r.get::<_, String>(2) }))
+            .collect();
+        out["reports"] = json!(reports);
+    }
     if seen.director {
         let links: Vec<Value> = tx
             .query("select l.member, p.name from public.club_links l join public.profiles p on p.id = l.player where l.club_id = $1 order by l.member", &[&t.club])?

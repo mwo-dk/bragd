@@ -37,11 +37,13 @@ pub struct Listed {
     name: String,
     /// How it stands, in words.
     status: String,
+    /// Its Club, or for an open arena words saying it is open to anyone.
     club: String,
     variant: String,
     joined: bool,
     director: bool,
     arena: bool,
+    open: bool,
 }
 
 /// `open`, `running`, `paused` or `over`, in words.
@@ -62,7 +64,8 @@ pub fn ot_list(ctx: State<'_, Ctx>) -> Res<Vec<Listed>> {
             id: s(&t["id"]),
             name: s(&t["name"]),
             status: status_text(t["status"].as_str().unwrap_or_default()),
-            club: s(&t["club"]),
+            club: t["club"].as_str().map_or_else(|| t!("online_tournaments.open_arena"), str::to_string),
+            open: t["open"] == true,
             variant: t!(&format!("variant.{}", s(&t["variant"]))),
             joined: t["joined"].as_bool().unwrap_or(false),
             director: t["director"].as_bool().unwrap_or(false),
@@ -76,13 +79,31 @@ pub fn ot_list(ctx: State<'_, Ctx>) -> Res<Vec<Listed>> {
 fn rules(r: &Value) -> Vec<String> {
     let n = |k: &str| r[k].as_u64().unwrap_or(0).to_string();
     let mut out = vec![];
+    if r["open"] == true {
+        out.push(t!("online_tournaments.rules.open"));
+    }
+    // Who may join, by server rating in the Variant's Family.
+    match (r["min_rating"].as_u64(), r["max_rating"].as_u64()) {
+        (Some(lo), Some(hi)) => out.push(t!("online_tournaments.rules.rating_between", "min" => lo.to_string(), "max" => hi.to_string())),
+        (Some(lo), None) => out.push(t!("online_tournaments.rules.rating_min", "min" => lo.to_string())),
+        (None, Some(hi)) => out.push(t!("online_tournaments.rules.rating_max", "max" => hi.to_string())),
+        (None, None) => {}
+    }
+    if let Some(n) = r["min_games"].as_u64().filter(|&n| n > 0) {
+        out.push(t!("online_tournaments.rules.min_games", "games" => n.to_string()));
+    }
     if let Some(m) = r["arena_minutes"].as_u64() {
         out.push(t!("online_tournaments.rules.arena", "minutes" => m.to_string()));
         out.push(t!("online_tournaments.rules.arena_score"));
     }
     out.extend([
         t!("online_tournaments.rules.time", "minutes" => n("minutes"), "increment" => n("increment")),
-        t!(if r["rated"] == true { "online_tournaments.rules.rated" } else { "online_tournaments.rules.casual" }),
+        // An open arena has no Club rating to change.
+        t!(match (r["rated"] == true, r["open"] == true) {
+            (true, false) => "online_tournaments.rules.rated",
+            (true, true) => "online_tournaments.rules.rated_open",
+            _ => "online_tournaments.rules.casual",
+        }),
         t!("online_tournaments.rules.absent", "minutes" => n("absent_minutes")),
         t!("online_tournaments.rules.disconnected"),
         t!("online_tournaments.rules.withdraw"),
@@ -156,6 +177,11 @@ pub struct View {
     ready: bool,
     playing: bool,
     director: bool,
+    /// An open arena, which anyone signed in may join and report from.
+    open: bool,
+    /// One of the server's moderators, and what players reported from this arena.
+    moderator: bool,
+    reports: Vec<Report>,
     /// Spectators' Chat; none while the user's own Game is on, or through a watch code.
     chat: Option<Vec<Line>>,
     /// Seconds until the server goes ahead without the director.
@@ -169,6 +195,14 @@ pub struct View {
     watch: Option<String>,
     members: Vec<Linked>,
     accounts: Vec<String>,
+}
+
+/// A player reported from an arena: their name, their seat when they play in it, and why.
+#[derive(Serialize, serde::Deserialize)]
+pub struct Report {
+    name: Option<String>,
+    seat: Option<usize>,
+    reason: String,
 }
 
 /// An arena's length in minutes, and the seconds until it starts and until its last pairing.
@@ -247,6 +281,9 @@ fn view_of(v: &Value) -> Res<View> {
         ready: v["ready"].as_bool().unwrap_or(false),
         playing: v["playing"].as_bool().unwrap_or(false),
         director: v["director"].as_bool().unwrap_or(false),
+        open: v["rules"]["open"] == true,
+        moderator: v["moderator"] == true,
+        reports: serde_json::from_value(v["reports"].clone()).unwrap_or_default(),
         chat: v["chat"].as_array().map(|a| {
             a.iter()
                 .map(|l| Line { name: l["name"].as_str().map_or_else(|| t!("friends.deleted_player"), str::to_string), mine: l["mine"] == true, text: s(&l["text"]) })
@@ -303,7 +340,9 @@ pub fn ot_invite(code: String) -> Res<Invite> {
 #[tauri::command(async)]
 pub fn ot_join(id: String, invite: Option<String>) -> Res<View> {
     let v = server().tournament_act(&id, "join", &json!({ "accept": true, "invite": invite }))?;
-    if v["arena"].is_null() {
+    if v["rules"]["open"] == true {
+        bragd_core::tips::used("open_arenas");
+    } else if v["arena"].is_null() {
         bragd_core::tips::used("online_tournaments");
     } else {
         bragd_core::tips::used("arenas");
@@ -334,6 +373,10 @@ pub fn ot_create(
     absent_minutes: u32,
     arena_minutes: Option<u32>,
     starts_at: Option<i64>,
+    open: bool,
+    min_rating: Option<u32>,
+    max_rating: Option<u32>,
+    min_games: Option<u32>,
     held: State<'_, Held>,
 ) -> Res<String> {
     let (t, roster) = on(&held, |c| {
@@ -352,6 +395,7 @@ pub fn ot_create(
         "club": club, "tournament": body, "roster": roster, "minutes": minutes, "increment": increment, "rated": rated,
         "in_loop": in_loop, "loop_minutes": loop_minutes, "absent_minutes": absent_minutes,
         "arena_minutes": arena_minutes, "starts_at": starts_at,
+        "open": open, "min_rating": min_rating, "max_rating": max_rating, "min_games": min_games,
     }))?;
     let online = s(&v["id"]);
     on(&held, |c| {
@@ -360,7 +404,9 @@ pub fn ot_create(
             Ok(())
         })
     })?;
-    if arena_minutes.is_some() {
+    if open {
+        bragd_core::tips::used("open_arenas");
+    } else if arena_minutes.is_some() {
         bragd_core::tips::used("arenas");
     } else {
         bragd_core::tips::used("online_tournaments");

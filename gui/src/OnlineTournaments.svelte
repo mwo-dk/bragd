@@ -29,6 +29,11 @@
   let fix = $state(null);
   /** The director's pairing by hand: [white, black] by player, and why. @type {any} */
   let edit = $state(null);
+  /** A report from an open arena: the player's seat and what happened. @type {any} */
+  let report = $state(null);
+  /** A moderator's removal: the player's seat and why. @type {any} */
+  let removing = $state(null);
+  let notice = $state("");
 
   const run = async (/** @type {() => Promise<any>} */ f) => {
     busy = true;
@@ -56,7 +61,7 @@
     if (v) [tv, openId, watchCode, watchInput] = [v, null, watchInput.trim(), ""];
   }
   function close() {
-    [tv, openId, watchCode, joining, fix, edit, error] = [null, null, null, false, null, null, ""];
+    [tv, openId, watchCode, joining, fix, edit, error, report, removing, notice] = [null, null, null, false, null, null, "", null, null, ""];
     refreshList();
   }
   async function readInvite(/** @type {SubmitEvent} */ e) {
@@ -75,6 +80,17 @@
   };
   async function withdraw() {
     if (await ask(t("online_tournaments.withdraw_confirm", { name: tv.name }), t("online_tournaments.withdraw"))) act("withdraw");
+  }
+  async function sendReport(/** @type {SubmitEvent} */ e) {
+    e.preventDefault();
+    const name = T.players[report.seat]?.name;
+    if (await run(() => api.friendsAct("reports", { name, reason: report.reason, tournament: tv.id }))) [report, notice] = [null, t("online_tournaments.reported")];
+  }
+  async function remove(/** @type {SubmitEvent} */ e) {
+    e.preventDefault();
+    const name = T.players[removing.seat]?.name ?? "";
+    if (!(await ask(t("online_tournaments.remove_confirm", { name }), t("online_tournaments.remove")))) return;
+    if (await act("remove", { seat: removing.seat, why: removing.why })) removing = null;
   }
   async function say(/** @type {SubmitEvent} */ e) {
     e.preventDefault();
@@ -217,6 +233,55 @@
       {@render rules(tv.rules)}
     </details>
 
+    {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+    {#if tv.open && !watchCode}
+      {#if report}
+        <form class="panel edit" onsubmit={sendReport} aria-labelledby="ot-report">
+          <h4 id="ot-report">{t("online_tournaments.report")}</h4>
+          <label class="field">{t("tournaments.player")} <select bind:value={report.seat}>{#each T.players as p, k}{#if k !== tv.seat}<option value={k}>{p.name}</option>{/if}{/each}</select></label>
+          <label class="field">{t("friends.report_reason")} <textarea bind:value={report.reason} maxlength="2000" rows="3"></textarea></label>
+          <p class="hint">{t("online_tournaments.report_hint")}</p>
+          <div class="form">
+            <button class="primary" type="submit" disabled={busy || report.seat === null || !report.reason.trim()}>{t("friends.send_report")}</button>
+            <button type="button" onclick={() => (report = null)}>{t("common.cancel")}</button>
+          </div>
+        </form>
+      {:else}
+        <div class="form"><button onclick={() => ([report, notice] = [{ seat: null, reason: "" }, ""])} disabled={busy || T.players.length < (tv.seat === null ? 1 : 2)}>{t("online_tournaments.report")}</button></div>
+      {/if}
+    {/if}
+
+    {#if tv.moderator}
+      <div class="panel director" role="region" aria-labelledby="ot-moderator">
+        <h4 id="ot-moderator">{t("online_tournaments.moderator")}</h4>
+        {#if tv.reports.length}
+          <ul class="reports">
+            {#each tv.reports as r}
+              <li>
+                <strong>{r.name ?? t("friends.deleted_player")}</strong> · {r.reason}
+                {#if r.seat !== null && T.players[r.seat]?.status !== "withdrawn"}<button onclick={() => (removing = { seat: r.seat, why: r.reason.slice(0, 200) })} disabled={busy}>{t("online_tournaments.remove")}</button>{/if}
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="hint">{t("online_tournaments.no_reports")}</p>
+        {/if}
+        {#if removing}
+          <form class="edit" onsubmit={remove}>
+            <label class="field">{t("tournaments.player")} <select bind:value={removing.seat}>{#each T.players as p, k}{#if p.status !== "withdrawn"}<option value={k}>{p.name}</option>{/if}{/each}</select></label>
+            <label class="field">{t("online_tournaments.why")} <input bind:value={removing.why} required maxlength="200" /></label>
+            <div class="form">
+              <button class="primary" type="submit" disabled={busy || removing.seat === null || !removing.why.trim()}>{t("online_tournaments.remove")}</button>
+              <button type="button" onclick={() => (removing = null)}>{t("common.cancel")}</button>
+            </div>
+          </form>
+        {:else}
+          <div class="form"><button onclick={() => (removing = { seat: null, why: "" })} disabled={busy || !T.players.length}>{t("online_tournaments.remove_player")}</button></div>
+        {/if}
+        <p class="hint">{t("online_tournaments.remove_hint")}</p>
+      </div>
+    {/if}
+
     {#if tv.director}
       <div class="panel director" role="region" aria-labelledby="ot-director">
         <h4 id="ot-director">{t("online_tournaments.director")}</h4>
@@ -230,7 +295,8 @@
           {#if tv.pairingDue !== null || tv.forfeitDue !== null}<button class="primary" onclick={() => act("approve")} disabled={busy}>{t("online_tournaments.approve")}</button>{/if}
           {#if !tv.arena && tv.boards.length && tv.boards.every((/** @type {any} */ b) => b.status === "waiting") && !edit}<button onclick={startEdit} disabled={busy}>{t("online_tournaments.change_pairing")}</button>{/if}
         </div>
-        <p class="hint">{t("online_tournaments.invite_is", { code: tv.invite ?? "" })}</p>
+        <!-- An open arena has no Club members to link, and needs no invite. -->
+        {#if !tv.open}<p class="hint">{t("online_tournaments.invite_is", { code: tv.invite ?? "" })}</p>{/if}
         <div class="form">
           <label class="check"><input type="checkbox" checked={tv.watch !== null} onchange={(e) => act("watch", { on: e.currentTarget.checked })} disabled={busy} /> {t("online_tournaments.public_watch")}</label>
           {#if tv.watch}<code>{tv.watch}</code>{/if}
@@ -256,7 +322,7 @@
             </div>
           </form>
         {/if}
-        <details>
+        {#if !tv.open}<details>
           <summary id="ot-members">{t("online_tournaments.members")}</summary>
           <p class="hint">{t("online_tournaments.members_hint")}</p>
           <Scroll by="ot-members">
@@ -276,7 +342,7 @@
               </tbody>
             </table>
           </Scroll>
-        </details>
+        </details>{/if}
       </div>
     {/if}
 
