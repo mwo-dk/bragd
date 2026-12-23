@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Zapnout ji",
  "notice.open_settings": "Nastavení → {area}",
  "notice.source_out_of_scope": "Tato verze Bragdu zatím nemůže stáhnout {source}.",
+ "notice.source_lumbras_by_hand": "Bragd nemůže stáhnout LumbrasGigaBase. Stáhněte ji ručně z jejích stránek a potom otevřete její soubor .si5 v Šachy → Databáze → Soubory.",
  "setting.board_theme": "Motiv šachovnice",
  "setting.board_theme.hint": "Čtyři barvy každé šachovnice: světlé pole, tmavé pole, zvýraznění a značka. Podle motivu je převezme z motivu.",
  "setting.check_updates": "Hledat novou verzi",

@@ -297,7 +297,7 @@ pub fn snapshot(format: &str, version: i64, name: &str, actual: &str) {
     }
 }
 
-/// An SQLite file at `to` made from a fixture folder: its `schema.sql`, then its `data.sql`, at
+/// An SQLite file at `to` made from a fixture folder: its `schema.sql` and its `data.sql`, at
 /// the folder's version.
 pub fn sqlite_fixture(dir: &Path, version: i64, to: &Path) -> rusqlite::Result<()> {
     let _ = std::fs::remove_file(to);
@@ -305,8 +305,13 @@ pub fn sqlite_fixture(dir: &Path, version: i64, to: &Path) -> rusqlite::Result<(
     // The rows come table by table in name order, not in the order their keys need.
     c.pragma_update(None, "foreign_keys", false)?;
     let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap_or_else(|e| panic!("{}: {e}", dir.join(n).display()));
-    c.execute_batch(&read("schema.sql"))?;
+    // The triggers (last in a schema, `sqlite_schema`) come after the rows, so that putting the
+    // rows back does not fire them.
+    let schema = read("schema.sql");
+    let (tables, triggers) = schema.split_at(schema.find("CREATE TRIGGER").unwrap_or(schema.len()));
+    c.execute_batch(tables)?;
     c.execute_batch(&read("data.sql"))?;
+    c.execute_batch(triggers)?;
     c.pragma_update(None, "user_version", version)
 }
 

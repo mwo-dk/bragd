@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Turn it on",
  "notice.open_settings": "Settings → {area}",
  "notice.source_out_of_scope": "This version of Bragd cannot fetch {source} yet.",
+ "notice.source_lumbras_by_hand": "Bragd cannot fetch LumbrasGigaBase. Download it by hand from its site, then open its .si5 file under Chess → Databases → Files.",
  "settings.area.engines": "Engines",
  "settings.area.families": "Game families",
  "settings.area.knowledge": "Knowledge",

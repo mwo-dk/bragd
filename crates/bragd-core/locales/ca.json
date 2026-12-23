@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Activa-la",
  "notice.open_settings": "Paràmetres → {area}",
  "notice.source_out_of_scope": "Aquesta versió de Bragd encara no pot obtenir {source}.",
+ "notice.source_lumbras_by_hand": "Bragd no pot obtenir LumbrasGigaBase. Descarregueu-la manualment des del seu lloc i després obriu-ne el fitxer .si5 a Escacs → Bases de dades → Fitxers.",
  "setting.board_theme": "Tema del tauler",
  "setting.board_theme.hint": "Els quatre colors de cada tauler: casella clara, casella fosca, ressaltat i marcador. «Igual que el tema» els pren del tema.",
  "setting.check_updates": "Comprova si hi ha una versió nova",

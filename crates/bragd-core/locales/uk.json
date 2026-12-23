@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Увімкнути",
  "notice.open_settings": "Налаштування → {area}",
  "notice.source_out_of_scope": "Ця версія Bragd ще не може отримати {source}.",
+ "notice.source_lumbras_by_hand": "Bragd не може отримати LumbrasGigaBase. Завантажте її вручну з її сайту, а потім відкрийте її файл .si5 у розділі Шахи → Бази даних → Файли.",
  "setting.board_theme": "Тема дошки",
  "setting.board_theme.hint": "Чотири кольори кожної дошки: світле поле, темне поле, підсвітка і маркер. «Як у теми» бере їх із теми.",
  "setting.check_updates": "Перевіряти нову версію",

@@ -144,6 +144,7 @@
  "notice.family_turn_on": "ჩართვა",
  "notice.open_settings": "პარამეტრები → {area}",
  "notice.source_out_of_scope": "Bragd-ის ეს ვერსია ჯერ ვერ მიიღებს {source}-ს.",
+ "notice.source_lumbras_by_hand": "Bragd-ი ვერ მიიღებს LumbrasGigaBase-ს. ჩამოტვირთეთ იგი თავად მისი საიტიდან, შემდეგ კი გახსენით მისი .si5 ფაილი ჭადრაკი → მონაცემთა ბაზები → ფაილები მენიუში.",
  "setting.board_theme": "დაფის თემა",
  "setting.board_theme.hint": "ყოველი დაფის ოთხი ფერი: ღია კვადრატი, მუქი კვადრატი, ხაზგასმა და მარკერი. „თემის მიხედვით“ მათ თემიდან იღებს.",
  "setting.check_updates": "ახალი ვერსიის შემოწმება",

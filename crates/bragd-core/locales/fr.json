@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Activer",
  "notice.open_settings": "Réglages → {area}",
  "notice.source_out_of_scope": "Cette version de Bragd ne peut pas encore récupérer {source}.",
+ "notice.source_lumbras_by_hand": "Bragd ne peut pas télécharger LumbrasGigaBase. Téléchargez-la vous-même depuis son site, puis ouvrez son fichier .si5 sous Échecs → Bases → Fichiers.",
  "setting.board_theme": "Thème d’échiquier",
  "setting.board_theme.hint": "Les quatre couleurs de chaque échiquier : case claire, case sombre, surbrillance et repère. « Comme le thème » les prend dans le thème.",
  "setting.check_updates": "Rechercher une nouvelle version",

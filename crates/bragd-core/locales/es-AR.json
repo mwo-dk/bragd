@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Activala",
  "notice.open_settings": "Configuración → {area}",
  "notice.source_out_of_scope": "Esta versión de Bragd todavía no puede obtener {source}.",
+ "notice.source_lumbras_by_hand": "Bragd no puede obtener LumbrasGigaBase. Descargalo a mano desde su sitio y después abrí su archivo .si5 en Ajedrez → Bases de datos → Archivos.",
  "setting.board_theme": "Tema del tablero",
  "setting.board_theme.hint": "Los cuatro colores de cada tablero: casilla clara, casilla oscura, resaltado y marcador. «Igual que el tema» los toma del tema.",
  "setting.check_updates": "Buscar una versión nueva",

@@ -144,6 +144,7 @@
  "notice.family_turn_on": "開啟",
  "notice.open_settings": "設定 → {area}",
  "notice.source_out_of_scope": "此版本的 Bragd 暫時無法取得 {source}。",
+ "notice.source_lumbras_by_hand": "Bragd 無法取得 LumbrasGigaBase。請先從其網站手動下載，再於 西洋棋 → 資料庫 → 檔案 下開啟它的 .si5 檔案。",
  "setting.board_theme": "棋盤主題",
  "setting.board_theme.hint": "每個棋盤的四種顏色：淺色格、深色格、高亮和標記。選擇「與主題一致」時，顏色取自主題。",
  "setting.check_updates": "檢查新版本",

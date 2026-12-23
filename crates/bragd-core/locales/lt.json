@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Įjungti",
  "notice.open_settings": "Nustatymai → {area}",
  "notice.source_out_of_scope": "Ši Bragd versija dar negali atsisiųsti {source}.",
+ "notice.source_lumbras_by_hand": "Bragd negali atsisiųsti LumbrasGigaBase. Atsisiųskite ją rankiniu būdu iš jos svetainės, tada atidarykite jos .si5 failą: Šachmatai → Duomenų bazės → Failai.",
  "setting.board_theme": "Lentos tema",
  "setting.board_theme.hint": "Keturios kiekvienos lentos spalvos: šviesus langelis, tamsus langelis, paryškinimas ir žymeklis. Pagal temą paima jas iš temos.",
  "setting.check_updates": "Tikrinti, ar yra nauja versija",

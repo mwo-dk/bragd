@@ -45,8 +45,9 @@ CREATE VIRTUAL TABLE player_words USING fts5 (name, content = 'player_names', to
 CREATE TABLE positions (
     hash INTEGER NOT NULL,
     game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
-    ply INTEGER NOT NULL
-);
+    ply INTEGER NOT NULL,
+    PRIMARY KEY (game_id, ply)
+) WITHOUT ROWID;
 CREATE TABLE slices (
     name TEXT PRIMARY KEY,
     query TEXT NOT NULL,
@@ -61,8 +62,18 @@ CREATE INDEX games_eco ON games (eco);
 CREATE INDEX games_white ON games (white);
 CREATE INDEX games_white_elo ON games (white_elo);
 CREATE INDEX near_duplicates_long ON near_duplicates (long_id);
-CREATE INDEX positions_game ON positions (game_id);
 CREATE INDEX positions_hash ON positions (hash);
-CREATE TRIGGER games_names_added AFTER INSERT ON games BEGIN DELETE FROM player_names_fresh; END;
-CREATE TRIGGER games_names_changed AFTER UPDATE OF white, black ON games BEGIN DELETE FROM player_names_fresh; END;
-CREATE TRIGGER games_names_deleted AFTER DELETE ON games BEGIN DELETE FROM player_names_fresh; END;
+CREATE TRIGGER games_names_added AFTER INSERT ON games BEGIN
+    INSERT INTO player_names (name, games) SELECT name, 1 FROM (SELECT new.white AS name UNION SELECT new.black) WHERE name != '' ON CONFLICT (name) DO UPDATE SET games = games + 1;
+END;
+CREATE TRIGGER games_names_changed AFTER UPDATE OF white, black ON games WHEN old.white IS NOT new.white OR old.black IS NOT new.black BEGIN
+    UPDATE player_names SET games = games - 1 WHERE name IN (old.white, old.black);
+    DELETE FROM player_names WHERE name IN (old.white, old.black) AND games <= 0;
+    INSERT INTO player_names (name, games) SELECT name, 1 FROM (SELECT new.white AS name UNION SELECT new.black) WHERE name != '' ON CONFLICT (name) DO UPDATE SET games = games + 1;
+END;
+CREATE TRIGGER games_names_deleted AFTER DELETE ON games BEGIN
+    UPDATE player_names SET games = games - 1 WHERE name IN (old.white, old.black);
+    DELETE FROM player_names WHERE name IN (old.white, old.black) AND games <= 0;
+END;
+CREATE TRIGGER player_names_added AFTER INSERT ON player_names BEGIN INSERT INTO player_words (rowid, name) VALUES (new.rowid, new.name); END;
+CREATE TRIGGER player_names_gone AFTER DELETE ON player_names BEGIN INSERT INTO player_words (player_words, rowid, name) VALUES ('delete', old.rowid, old.name); END;

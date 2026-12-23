@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Einschalten",
  "notice.open_settings": "Einstellungen → {area}",
  "notice.source_out_of_scope": "Diese Version von Bragd kann {source} noch nicht laden.",
+ "notice.source_lumbras_by_hand": "Bragd kann LumbrasGigaBase nicht laden. Laden Sie sie selbst von deren Website herunter und öffnen Sie dann die .si5-Datei unter Schach → Datenbanken → Dateien.",
  "setting.board_theme": "Brettfarben",
  "setting.board_theme.hint": "Die vier Farben jedes Bretts: helles Feld, dunkles Feld, Hervorhebung und Markierung. Passend zum Design übernimmt sie die Farben aus dem Design.",
  "setting.check_updates": "Nach einer neuen Version suchen",

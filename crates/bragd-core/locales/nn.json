@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Slå på",
  "notice.open_settings": "Innstillingar → {area}",
  "notice.source_out_of_scope": "Denne versjonen av Bragd kan ikkje hente {source} enno.",
+ "notice.source_lumbras_by_hand": "Bragd kan ikkje hente LumbrasGigaBase. Last ho ned sjølv frå nettstaden, og opne deretter .si5-fila under Sjakk → Databasar → Filer.",
  "setting.board_theme": "Brettema",
  "setting.board_theme.hint": "Dei fire fargane på kvart brett: lyst felt, mørkt felt, markering og merke. Same som tema tek dei frå temaet.",
  "setting.check_updates": "Sjå etter ein ny versjon",

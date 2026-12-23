@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Attivala",
  "notice.open_settings": "Impostazioni → {area}",
  "notice.source_out_of_scope": "Questa versione di Bragd non può ancora scaricare {source}.",
+ "notice.source_lumbras_by_hand": "Bragd non può scaricare LumbrasGigaBase. Scaricala a mano dal suo sito, poi apri il suo file .si5 in Scacchi → Database → File.",
  "setting.board_theme": "Tema della scacchiera",
  "setting.board_theme.hint": "I quattro colori di ogni scacchiera: casella chiara, casella scura, evidenziazione e marcatore. «Come il tema» li prende dal tema.",
  "setting.check_updates": "Cerca una nuova versione",

@@ -144,13 +144,6 @@ CREATE TABLE IF NOT EXISTS games (
     zobrist_chain_hash INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS games_chain ON games (zobrist_chain_hash);
--- What Slices filter on.
-CREATE INDEX IF NOT EXISTS games_white ON games (white);
-CREATE INDEX IF NOT EXISTS games_black ON games (black);
-CREATE INDEX IF NOT EXISTS games_eco ON games (eco);
-CREATE INDEX IF NOT EXISTS games_date ON games (date);
-CREATE INDEX IF NOT EXISTS games_white_elo ON games (white_elo);
-CREATE INDEX IF NOT EXISTS games_black_elo ON games (black_elo);
 CREATE TABLE IF NOT EXISTS game_sources (
     game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
     source TEXT NOT NULL,
@@ -162,13 +155,13 @@ CREATE TABLE IF NOT EXISTS game_sources (
     notes TEXT,
     PRIMARY KEY (game_id, source, source_ref)
 );
+-- Kept in the order Games come, so an import appends to it; `positions_hash` finds a position.
 CREATE TABLE IF NOT EXISTS positions (
     hash INTEGER NOT NULL,
     game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
-    ply INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS positions_hash ON positions (hash);
-CREATE INDEX IF NOT EXISTS positions_game ON positions (game_id);
+    ply INTEGER NOT NULL,
+    PRIMARY KEY (game_id, ply)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS near_duplicates (
     short_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
     long_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
@@ -182,15 +175,45 @@ CREATE TABLE IF NOT EXISTS slices (
     materialised INTEGER NOT NULL DEFAULT 0,
     path TEXT
 );
--- Find a player by any word of the name (`Library::players`). Made on the first search, and
--- made again after the triggers below have emptied `player_names_fresh`.
+-- Find a player by any word of the name (`Library::players`), and a part of a name (Slices).
+-- Kept up by the triggers below. A Library made before them has triggers that empty
+-- `player_names_fresh` instead, and its names are made again on the next search.
 CREATE TABLE IF NOT EXISTS player_names (name TEXT PRIMARY KEY, games INTEGER NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS player_words USING fts5 (name, content = 'player_names', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3');
 CREATE TABLE IF NOT EXISTS player_names_fresh (fresh INTEGER NOT NULL);
-CREATE TRIGGER IF NOT EXISTS games_names_added AFTER INSERT ON games BEGIN DELETE FROM player_names_fresh; END;
-CREATE TRIGGER IF NOT EXISTS games_names_deleted AFTER DELETE ON games BEGIN DELETE FROM player_names_fresh; END;
-CREATE TRIGGER IF NOT EXISTS games_names_changed AFTER UPDATE OF white, black ON games BEGIN DELETE FROM player_names_fresh; END;
+-- A Library made by this Bragd keeps its names up as Games come and go: they are always fresh.
+INSERT INTO player_names_fresh VALUES (1);
+CREATE TRIGGER IF NOT EXISTS player_names_added AFTER INSERT ON player_names BEGIN INSERT INTO player_words (rowid, name) VALUES (new.rowid, new.name); END;
+CREATE TRIGGER IF NOT EXISTS player_names_gone AFTER DELETE ON player_names BEGIN INSERT INTO player_words (player_words, rowid, name) VALUES ('delete', old.rowid, old.name); END;
+CREATE TRIGGER IF NOT EXISTS games_names_added AFTER INSERT ON games BEGIN
+    INSERT INTO player_names (name, games) SELECT name, 1 FROM (SELECT new.white AS name UNION SELECT new.black) WHERE name != '' ON CONFLICT (name) DO UPDATE SET games = games + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS games_names_deleted AFTER DELETE ON games BEGIN
+    UPDATE player_names SET games = games - 1 WHERE name IN (old.white, old.black);
+    DELETE FROM player_names WHERE name IN (old.white, old.black) AND games <= 0;
+END;
+CREATE TRIGGER IF NOT EXISTS games_names_changed AFTER UPDATE OF white, black ON games WHEN old.white IS NOT new.white OR old.black IS NOT new.black BEGIN
+    UPDATE player_names SET games = games - 1 WHERE name IN (old.white, old.black);
+    DELETE FROM player_names WHERE name IN (old.white, old.black) AND games <= 0;
+    INSERT INTO player_names (name, games) SELECT name, 1 FROM (SELECT new.white AS name UNION SELECT new.black) WHERE name != '' ON CONFLICT (name) DO UPDATE SET games = games + 1;
+END;
 ";
+
+/// The indexes a big import sets aside and makes again once at its end (`Bulk`): what Slices
+/// filter on, and the positions by key. Made again on open too, should an import have been cut
+/// off before its end.
+const LATER_INDEXES: &str = "
+CREATE INDEX IF NOT EXISTS games_white ON games (white);
+CREATE INDEX IF NOT EXISTS games_black ON games (black);
+CREATE INDEX IF NOT EXISTS games_eco ON games (eco);
+CREATE INDEX IF NOT EXISTS games_date ON games (date);
+CREATE INDEX IF NOT EXISTS games_white_elo ON games (white_elo);
+CREATE INDEX IF NOT EXISTS games_black_elo ON games (black_elo);
+CREATE INDEX IF NOT EXISTS positions_hash ON positions (hash);
+";
+
+/// `LATER_INDEXES` by name, to set them aside.
+const LATER_NAMES: [&str; 7] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo", "positions_hash"];
 
 /// A Game as it goes into a Library, from any reader.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -512,6 +535,16 @@ impl Reader {
         }
     }
 
+    /// Games `from` to `from + n`, read on as many threads as there are cores, as `game` gives
+    /// them.
+    fn games(&self, from: usize, n: usize) -> Vec<Option<io::Result<NewGame>>> {
+        let per = n.div_ceil(threads()).max(1);
+        std::thread::scope(|s| {
+            let parts: Vec<_> = (from..from + n).step_by(per).map(|at| s.spawn(move || (at..(at + per).min(from + n)).map(|i| self.game(i)).collect::<Vec<_>>())).collect();
+            parts.into_iter().flat_map(|h| h.join().expect("a Game reads without panicking")).collect()
+        })
+    }
+
     /// Game `i` (from 0), once the reader has listed it; `None` past the last.
     fn game(&self, i: usize) -> Option<io::Result<NewGame>> {
         match self {
@@ -652,6 +685,8 @@ pub struct Library {
     pub max_ratio: u64,
     /// The most Games of one file read through a table (`Limits::games`); a test sets fewer.
     max_games: usize,
+    /// Games an import adds before it may set the indexes aside (`Bulk`); a test sets fewer.
+    pub bulk_after: usize,
 }
 
 impl Library {
@@ -661,8 +696,30 @@ impl Library {
         // A new Library gives the pages of Games pruned back to the disk (`compact`). Set
         // before its first table, or it does nothing.
         conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
+        // The write-ahead log is cut back after an import's checkpoints, not left at its biggest.
+        // A big import looks up each Game's chain of positions in `games_chain`: 64 MB keeps
+        // that index of a few million Games in memory. Pages are taken only as they are read.
+        conn.execute_batch("PRAGMA journal_size_limit = 67108864; PRAGMA cache_size = -65536;")?;
         FORMAT.open(&mut conn)?;
-        Ok(Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games })
+        let lib = Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games, bulk_after: BULK_AFTER };
+        lib.indexes_again()?;
+        Ok(lib)
+    }
+
+    /// Makes the indexes a big import set aside again, should it have been cut off before its
+    /// end (`Bulk`): not while an import still holds them.
+    fn indexes_again(&self) -> Result<()> {
+        let have: i64 = self.conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0))?;
+        if have as usize == LATER_NAMES.len() {
+            return Ok(());
+        }
+        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(lock_path(&self.path))?;
+        if lock.try_lock().is_ok() {
+            self.conn.execute_batch(LATER_INDEXES)?;
+            drop(lock);
+            let _ = std::fs::remove_file(lock_path(&self.path));
+        }
+        Ok(())
     }
 
     pub fn path(&self) -> &Path {
@@ -687,7 +744,7 @@ impl Library {
     /// transaction of its own.
     pub fn add(&mut self, game: &NewGame, source: &str, source_ref: &str) -> Result<Added> {
         let tx = self.conn.transaction()?;
-        let (added, _) = add_in(&tx, &self.priority, game, source, source_ref)?;
+        let (added, _) = add_in(&tx, &self.priority, game, source, source_ref, true)?;
         tx.commit()?;
         Ok(added)
     }
@@ -753,8 +810,23 @@ impl Library {
     /// `import_with` through the table a reader makes of the file, counting on from `p`.
     fn import_reader(&mut self, path: &Path, source: &str, rule: Option<&StripRule>, mut p: Progress, stop: &dyn Fn() -> bool, progress: &mut dyn FnMut(&Progress)) -> Result<Progress> {
         let reader = Reader::open(path, Limits { games: self.max_games, ratio: self.max_ratio, ..Limits::default() })?;
+        let mut bulk = Bulk::new(self)?;
+        let read = self.read_batches(&reader, path, source, rule, &mut bulk, &mut p, stop, progress);
+        // The indexes come back even when the import failed or was stopped.
+        let near = bulk.finish(&self.conn, &self.path);
+        read?;
+        p.near_duplicates += near?;
+        progress(&p);
+        Ok(p)
+    }
+
+    /// `import_reader`'s batches, written into `p` as they are committed.
+    #[allow(clippy::too_many_arguments)]
+    fn read_batches(&mut self, reader: &Reader, path: &Path, source: &str, rule: Option<&StripRule>, bulk: &mut Bulk, p: &mut Progress, stop: &dyn Fn() -> bool, progress: &mut dyn FnMut(&Progress)) -> Result<()> {
         let batch = self.batch.max(1);
         let mut i = 0usize;
+        // Games read ahead, a bunch at a time on every core.
+        let mut ahead = std::collections::VecDeque::new();
         'batches: loop {
             let tx = self.conn.transaction()?;
             let mut done = Progress { committed: p.committed, ..p.clone() };
@@ -764,14 +836,17 @@ impl Library {
                     // Dropped, the transaction rolls back.
                     break 'batches;
                 }
-                let Some(game) = reader.game(i) else {
+                if ahead.is_empty() {
+                    ahead.extend(reader.games(i, PARSE_BUNCH));
+                }
+                let Some(game) = ahead.pop_front().flatten() else {
                     tx.commit()?;
                     done.committed = done.added + done.merged;
                     let (ended, missing) = reader.ended();
                     done.missing += missing;
                     done.capped |= ended.capped;
                     done.error = done.error.or(ended.error);
-                    p = done;
+                    *p = done;
                     break 'batches;
                 };
                 i += 1;
@@ -785,7 +860,7 @@ impl Library {
                     continue;
                 }
                 let source_ref = format!("{}#{i}", path.display());
-                match add_in(&tx, &self.priority, &game, source, &source_ref)? {
+                match add_in(&tx, &self.priority, &game, source, &source_ref, !bulk.on())? {
                     (Added::New(_), near) => {
                         done.added += 1;
                         done.near_duplicates += near;
@@ -795,11 +870,11 @@ impl Library {
             }
             tx.commit()?;
             done.committed = done.added + done.merged;
-            p = done;
-            progress(&p);
+            *p = done;
+            progress(p);
+            bulk.batch_done(&self.conn, &self.path, p.added)?;
         }
-        progress(&p);
-        Ok(p)
+        Ok(())
     }
 
     /// The Sources a Game came from: source, its reference, when it was fetched (Unix seconds).
@@ -1053,6 +1128,8 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
     /// One Library's side of the import: the last batch written, and the one under way.
     struct Way<'c> {
         conn: &'c Connection,
+        path: &'c Path,
+        bulk: Bulk,
         priority: &'c [String],
         batch: usize,
         rule: Option<&'c StripRule>,
@@ -1064,24 +1141,18 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
     let mut ways: Vec<Way> = ways
         .iter()
         .map(|(lib, rule)| {
-            Ok(Way { conn: &lib.conn, priority: &lib.priority, batch: lib.batch.max(1), rule: rule.filter(|r| !r.is_empty()), tx: Some(lib.conn.unchecked_transaction()?), in_batch: 0, p: Progress::default(), done: Progress::default() })
+            Ok(Way { conn: &lib.conn, path: &lib.path, bulk: Bulk::new(lib)?, priority: &lib.priority, batch: lib.batch.max(1), rule: rule.filter(|r| !r.is_empty()), tx: Some(lib.conn.unchecked_transaction()?), in_batch: 0, p: Progress::default(), done: Progress::default() })
         })
         .collect::<Result<_>>()?;
-    let (mut failed, mut n, mut cancelled) = (None::<Error>, 0usize, false);
-    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text| {
-        if stop() {
-            cancelled = true;
-            return false;
-        }
-        n += 1;
-        let game = read_game(format, text);
-        let source_ref = if member.is_empty() { format!("{}#{n}", path.display()) } else { format!("{}!{member}#{n}", path.display()) };
+    let (mut failed, mut n, mut cancelled, mut gave_up) = (None::<Error>, 0usize, false, false);
+    // Each Game read, offered to every way; false once one failed.
+    let mut offer = |game: NewGame, source_ref: String| -> bool {
         for (i, w) in ways.iter_mut().enumerate() {
             w.done.read += 1;
             if w.rule.is_some_and(|r| !r.keeps(&game)) {
                 w.done.stripped += 1;
             } else {
-                match add_in(w.tx.as_ref().expect("a transaction is open"), w.priority, &game, source, &source_ref) {
+                match add_in(w.tx.as_ref().expect("a transaction is open"), w.priority, &game, source, &source_ref, !w.bulk.on()) {
                     Ok((Added::New(_), near)) => {
                         w.done.added += 1;
                         w.done.near_duplicates += near;
@@ -1095,10 +1166,12 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             }
             w.in_batch += 1;
             if w.in_batch == w.batch {
-                match w.tx.take().expect("a transaction is open").commit().and_then(|()| w.conn.unchecked_transaction()) {
+                let c = w.tx.take().expect("a transaction is open").commit().map_err(Error::from);
+                // Indexes are set aside between two transactions: the next one starts without them.
+                match c.and_then(|()| w.bulk.batch_done(w.conn, w.path, w.done.added)).and_then(|()| Ok(w.conn.unchecked_transaction()?)) {
                     Ok(t) => w.tx = Some(t),
                     Err(e) => {
-                        failed = Some(e.into());
+                        failed = Some(e);
                         return false;
                     }
                 }
@@ -1109,7 +1182,31 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             }
         }
         true
+    };
+    // Games are read in turn, parsed a bunch at a time on every core, and offered in turn.
+    let mut bunch: Vec<(Format, Vec<u8>, String)> = Vec::with_capacity(PARSE_BUNCH);
+    let mut offer_bunch = |bunch: &mut Vec<(Format, Vec<u8>, String)>| -> bool {
+        let games = parse_all(bunch);
+        bunch.drain(..).zip(games).all(|((_, _, source_ref), game)| offer(game, source_ref))
+    };
+    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text| {
+        if stop() {
+            // The Games read before go where they would have gone one by one: the batch under
+            // way is then rolled back.
+            offer_bunch(&mut bunch);
+            cancelled = true;
+            return false;
+        }
+        n += 1;
+        let source_ref = if member.is_empty() { format!("{}#{n}", path.display()) } else { format!("{}!{member}#{n}", path.display()) };
+        bunch.push((format, text.to_vec(), source_ref));
+        gave_up = bunch.len() == PARSE_BUNCH && !offer_bunch(&mut bunch);
+        !gave_up
     });
+    if !cancelled && !gave_up {
+        offer_bunch(&mut bunch);
+    }
+    drop(offer_bunch);
     let error = match read {
         // Stopped between two games' worth of bytes, as in a stream with no games in it.
         Err(_) if stop() => {
@@ -1119,6 +1216,10 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         r => r.err().map(|e| e.to_string()),
     };
     if let Some(e) = failed {
+        for mut w in ways {
+            drop(w.tx.take());
+            let _ = w.bulk.finish(w.conn, w.path);
+        }
         return Err(e);
     }
     let mut out = Vec::with_capacity(ways.len());
@@ -1133,14 +1234,33 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             w.done.error.clone_from(&error);
             w.p = w.done;
         }
+        w.p.near_duplicates += w.bulk.finish(w.conn, w.path)?;
         progress(i, &w.p);
         out.push(w.p);
     }
     Ok(out)
 }
 
-/// `Library::add` inside the transaction `tx`; with the Near-duplicate pairs it found.
-fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, source_ref: &str) -> Result<(Added, usize)> {
+/// Games parsed at a time during a streamed import (`parse_all`).
+const PARSE_BUNCH: usize = 512;
+
+/// The threads an import reads Games on: one a core, at most 16.
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 16)
+}
+
+/// The Games of `texts` read (`read_game`), in their order, on as many threads as there are cores.
+fn parse_all(texts: &[(Format, Vec<u8>, String)]) -> Vec<NewGame> {
+    let per = texts.len().div_ceil(threads()).max(1);
+    std::thread::scope(|s| {
+        let parts: Vec<_> = texts.chunks(per).map(|part| s.spawn(move || part.iter().map(|(f, t, _)| read_game(*f, t)).collect::<Vec<_>>())).collect();
+        parts.into_iter().flat_map(|h| h.join().expect("a Game parses without panicking")).collect()
+    })
+}
+
+/// `Library::add` inside the transaction `tx`; with the Near-duplicate pairs it found. `longer`:
+/// look for the longer Games it is the start of now (not in a big import, `Bulk`).
+fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, source_ref: &str, longer: bool) -> Result<(Added, usize)> {
     let chain = g.chain();
     let hash = *chain.last().expect("the chain has its start") as i64;
     let moves = g.moves.join(" ");
@@ -1167,17 +1287,18 @@ fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, sourc
         return Ok((Added::Merged(id), 0));
     }
     let last = *g.keys.last().unwrap_or(&g.start_key);
-    tx.prepare_cached("INSERT INTO games (family, variant, headers, result, moves, start, ply_count, zobrist_final, zobrist_chain_hash) VALUES (?, ?, '{}', ?, ?, ?, ?, ?, ?)")?.execute(
-        params![g.family, g.variant, g.result, moves, g.start, n as i64, last as i64, hash],
-    )?;
+    // A new Game has one Source: its headers are merged here, written once with the row.
+    let m = Merged::of([own.as_str()], &g.result);
+    tx.prepare_cached(
+        "INSERT INTO games (family, variant, headers, white, black, white_elo, black_elo, date, event, site, eco, opening, result, moves, start, ply_count, zobrist_final, zobrist_chain_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )?
+    .execute(params![g.family, g.variant, m.headers, m.white, m.black, m.white_elo, m.black_elo, m.date, m.event, m.site, m.eco, m.opening, m.result, moves, g.start, n as i64, last as i64, hash])?;
     let id = tx.last_insert_rowid();
     tx.prepare_cached("INSERT INTO game_sources (game_id, source, source_ref, fetched_at, headers, notes) VALUES (?, ?, ?, ?, ?, ?)")?.execute(params![id, source, source_ref, fetched, own, notes])?;
-    let mut put = tx.prepare_cached("INSERT INTO positions (hash, game_id, ply) VALUES (?, ?, ?)")?;
-    for (ply, &k) in g.keys.iter().enumerate() {
-        put.execute(params![k as i64, id, ply as i64 + 1])?;
-    }
-    merge_headers(tx, priority, id, &g.result)?;
-    let near = if n < NEAR_MIN_PLIES { 0 } else { near_duplicates(tx, g, id, &moves, &chain)? };
+    // One statement for all its positions: an import writes some eighty a Game.
+    tx.prepare_cached("INSERT INTO positions (hash, game_id, ply) SELECT value, ?1, key + 1 FROM json_each(?2)")?.execute(params![id, json_keys(&g.keys)])?;
+    let near = if n < NEAR_MIN_PLIES { 0 } else { near_duplicates(tx, g, id, &moves, &chain, longer)? };
     Ok((Added::New(id), near))
 }
 
@@ -1188,45 +1309,145 @@ const NEAR_MIN_PLIES: usize = 10;
 /// of Games in a Lichess month.
 const NEAR_CANDIDATES: i64 = 50;
 
-/// Records the Near-duplicates of the new Game `id`: longer Games it is a prefix of, and shorter
-/// Games that are a prefix of it, of at least [`NEAR_MIN_PLIES`]. Candidates come from the
-/// indexes, at most [`NEAR_CANDIDATES`] a search; the moves decide.
-fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[u64]) -> Result<usize> {
+/// Records the Near-duplicates of the new Game `id`: longer Games it is a prefix of (unless
+/// `longer` is false: a big import looks for those at its end, `Bulk::finish`), and shorter Games
+/// that are a prefix of it, of at least [`NEAR_MIN_PLIES`]. Candidates come from the indexes, at
+/// most [`NEAR_CANDIDATES`] a search; the moves decide.
+fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[u64], longer: bool) -> Result<usize> {
     let n = g.moves.len();
     let mut pairs: HashSet<(i64, i64)> = HashSet::new();
-    let mut longer = tx.prepare_cached(
-        "SELECT g.id, g.moves FROM positions p JOIN games g ON g.id = p.game_id
-         WHERE p.hash = ?1 AND p.ply = ?2 AND g.ply_count > ?2 AND g.family = ?3 AND g.variant = ?4 AND g.start IS ?5 LIMIT ?6",
-    )?;
-    let rows = longer.query_map(params![g.keys[n - 1] as i64, n as i64, g.family, g.variant, g.start, NEAR_CANDIDATES], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-    for row in rows {
-        let (other, theirs) = row?;
-        if theirs.strip_prefix(moves).is_some_and(|rest| rest.starts_with(' ')) {
-            pairs.insert((id, other));
-        }
+    if longer {
+        pairs.extend(longer_of(tx, id, &g.family, &g.variant, g.start.as_deref(), n, g.keys[n - 1])?.into_iter().filter(|(_, theirs)| prefix_of(moves, theirs)).map(|(other, _)| (id, other)));
     }
     // The chain after NEAR_MIN_PLIES … n-1 plies: a Game whose whole chain is one of them is a
     // shorter prefix.
-    for part in chain[NEAR_MIN_PLIES..n].chunks(500) {
-        let marks = vec!["?"; part.len()].join(",");
-        let sql = format!("SELECT id, moves FROM games WHERE zobrist_chain_hash IN ({marks}) AND family = ? AND variant = ? AND start IS ? AND id != ? LIMIT {NEAR_CANDIDATES}");
-        let mut st = tx.prepare_cached(&sql)?;
-        let mut args: Vec<rusqlite::types::Value> = part.iter().map(|&h| (h as i64).into()).collect();
-        args.extend([g.family.clone().into(), g.variant.clone().into(), g.start.clone().into(), id.into()]);
-        let rows = st.query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-        for row in rows {
-            let (other, theirs) = row?;
-            if moves.strip_prefix(theirs.as_str()).is_some_and(|rest| rest.starts_with(' ')) {
-                pairs.insert((other, id));
-            }
+    let mut st = tx.prepare_cached(
+        "SELECT id, moves FROM games WHERE zobrist_chain_hash IN (SELECT value FROM json_each(?1)) AND family = ?2 AND variant = ?3 AND start IS ?4 AND id != ?5 LIMIT ?6",
+    )?;
+    let rows = st.query_map(params![json_keys(&chain[NEAR_MIN_PLIES..n]), g.family, g.variant, g.start, id, NEAR_CANDIDATES], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    for row in rows {
+        let (other, theirs) = row?;
+        if prefix_of(&theirs, moves) {
+            pairs.insert((other, id));
         }
     }
+    put_near(tx, pairs)
+}
+
+/// The longer Games, with their moves, that a Game of `n` plies ending in the position `last`
+/// may be the start of: at most [`NEAR_CANDIDATES`] candidates, for `prefix_of` to decide.
+/// `id`: the Game's own, whose own last position is left out before its row is read.
+#[allow(clippy::too_many_arguments)]
+fn longer_of(tx: &Connection, id: i64, family: &str, variant: &str, start: Option<&str>, n: usize, last: u64) -> Result<Vec<(i64, String)>> {
+    let mut longer = tx.prepare_cached(
+        "SELECT g.id, g.moves FROM positions p JOIN games g ON g.id = p.game_id
+         WHERE p.hash = ?1 AND p.ply = ?2 AND p.game_id != ?7 AND g.ply_count > ?2 AND g.family = ?3 AND g.variant = ?4 AND g.start IS ?5 LIMIT ?6",
+    )?;
+    let rows = longer.query_map(params![last as i64, n as i64, family, variant, start, NEAR_CANDIDATES, id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether the moves `short` are a strict start of the moves `long`.
+fn prefix_of(short: &str, long: &str) -> bool {
+    long.strip_prefix(short).is_some_and(|rest| rest.starts_with(' '))
+}
+
+/// Keys as a JSON array of the integers SQLite stores them as, for `json_each`.
+fn json_keys(keys: &[u64]) -> String {
+    format!("[{}]", keys.iter().map(|&k| (k as i64).to_string()).collect::<Vec<_>>().join(","))
+}
+
+/// Records the Near-duplicate pairs (short, long): how many were new.
+fn put_near(tx: &Connection, pairs: impl IntoIterator<Item = (i64, i64)>) -> Result<usize> {
     let mut put = tx.prepare_cached("INSERT OR IGNORE INTO near_duplicates (short_id, long_id) VALUES (?, ?)")?;
     let mut found = 0;
     for (short, long) in pairs {
         found += put.execute(params![short, long])?;
     }
     Ok(found)
+}
+
+/// Games an import adds before it sets the indexes aside (`Bulk`), when the Library had fewer.
+pub const BULK_AFTER: usize = 20_000;
+
+/// A big import's indexes set aside. Kept up Game by Game, an index takes a random place on disk
+/// for each Game, or each position, which slows an import as the Library outgrows memory. Once
+/// an import has added as many Games as the Library had (and at least `Library::bulk_after`), it
+/// drops `LATER_INDEXES` and makes them again at its end in one sorted pass. Duplicates are still
+/// found as the Games come, by `games_chain`; the Near-duplicates a new Game is the start of are
+/// looked for at the end. While the indexes are aside, the import holds a lock on the file
+/// `<library>-import`, so that another process opening the Library leaves them to it.
+struct Bulk {
+    /// The Games the Library had when the import began, and how many it must add first.
+    before: u64,
+    after: usize,
+    /// While the indexes are aside: the first Game added since, and the lock.
+    aside: Option<(i64, std::fs::File)>,
+}
+
+impl Bulk {
+    fn new(lib: &Library) -> Result<Bulk> {
+        lib.indexes_again()?;
+        Ok(Bulk { before: lib.count()?, after: lib.bulk_after, aside: None })
+    }
+
+    fn on(&self) -> bool {
+        self.aside.is_some()
+    }
+
+    /// After a batch was written, with `added` Games added so far: sets the indexes aside once
+    /// the import is big enough.
+    fn batch_done(&mut self, conn: &Connection, path: &Path, added: usize) -> Result<()> {
+        if self.on() || added < self.after || (added as u64) < self.before {
+            return Ok(());
+        }
+        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(lock_path(path))?;
+        if lock.try_lock().is_err() {
+            // Another import has them aside already.
+            return Ok(());
+        }
+        let next: i64 = conn.query_row("SELECT coalesce(max(id), 0) + 1 FROM games", [], |r| r.get(0))?;
+        conn.execute_batch(&LATER_NAMES.map(|n| format!("DROP INDEX IF EXISTS {n};")).concat())?;
+        self.aside = Some((next, lock));
+        Ok(())
+    }
+
+    /// Makes the indexes again and finds the Near-duplicates left for the end: how many.
+    fn finish(&mut self, conn: &Connection, path: &Path) -> Result<usize> {
+        let Some((from, lock)) = self.aside.take() else { return Ok(0) };
+        conn.execute_batch(LATER_INDEXES)?;
+        let mut found = 0;
+        {
+            let tx = conn.unchecked_transaction()?;
+            {
+                // In the order of their last positions, so the positions are read in the order
+                // they are kept, not all over the file.
+                let mut st = tx.prepare("SELECT id, family, variant, start, ply_count, zobrist_final FROM games WHERE id >= ? AND ply_count >= ? ORDER BY zobrist_final")?;
+                let rows = st.query_map(params![from, NEAR_MIN_PLIES as i64], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?))
+                })?;
+                let mut moves_of = tx.prepare("SELECT moves FROM games WHERE id = ?")?;
+                for row in rows {
+                    let (id, family, variant, start, n, last) = row?;
+                    let candidates = longer_of(&tx, id, &family, &variant, start.as_deref(), n as usize, last as u64)?;
+                    if candidates.is_empty() {
+                        continue;
+                    }
+                    let moves: String = moves_of.query_row([id], |r| r.get(0))?;
+                    found += put_near(&tx, candidates.into_iter().filter(|(_, theirs)| prefix_of(&moves, theirs)).map(|(other, _)| (id, other)))?;
+                }
+            }
+            tx.commit()?;
+        }
+        drop(lock);
+        let _ = std::fs::remove_file(lock_path(path));
+        Ok(found)
+    }
+}
+
+/// The file a big import of the Library at `path` holds a lock on (`Bulk`).
+fn lock_path(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}-import", path.display()))
 }
 
 /// Game `id`'s headers merged again from all its Sources: for each header, the value of the
@@ -1236,38 +1457,60 @@ fn merge_headers(tx: &Connection, priority: &[String], id: i64, moves_result: &s
     let mut sources: Vec<(String, String)> = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let rank = |s: &str| priority.iter().position(|p| p.eq_ignore_ascii_case(s.trim())).unwrap_or(priority.len());
     sources.sort_by_key(|(s, _)| rank(s));
-    let mut merged = Map::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for (_, json) in &sources {
-        let Ok(Value::Object(h)) = serde_json::from_str::<Value>(json) else { continue };
-        for (k, v) in h {
-            if v.as_str().is_some_and(|s| !blank(s)) && seen.insert(k.to_ascii_lowercase()) {
-                merged.insert(k, v);
-            }
-        }
-    }
-    let get = |names: &[&str]| -> String {
-        names.iter().find_map(|n| merged.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).and_then(|(_, v)| v.as_str())).unwrap_or("").trim().to_string()
-    };
-    let elo = |n: &str| get(&[n]).parse::<i64>().ok().filter(|&e| e > 0);
-    let result = Some(get(&["Result"])).filter(|r| !r.is_empty()).unwrap_or_else(|| moves_result.to_string());
+    let m = Merged::of(sources.iter().map(|(_, json)| json.as_str()), moves_result);
     tx.prepare_cached("UPDATE games SET headers = ?, white = ?, black = ?, white_elo = ?, black_elo = ?, date = ?, event = ?, site = ?, eco = ?, opening = ?, result = ? WHERE id = ?")?.execute(
-        params![
-            Value::Object(merged.clone()).to_string(),
-            get(&["White", "Red"]),
-            get(&["Black"]),
-            elo("WhiteElo"),
-            elo("BlackElo"),
-            get(&["Date", "UTCDate"]),
-            get(&["Event"]),
-            get(&["Site"]),
-            get(&["ECO"]),
-            get(&["Opening"]),
-            result,
-            id
-        ],
+        params![m.headers, m.white, m.black, m.white_elo, m.black_elo, m.date, m.event, m.site, m.eco, m.opening, m.result, id],
     )?;
     Ok(())
+}
+
+/// A Game's headers merged from its Sources' (`merge_headers`), and the columns read from them.
+struct Merged {
+    headers: String,
+    white: String,
+    black: String,
+    white_elo: Option<i64>,
+    black_elo: Option<i64>,
+    date: String,
+    event: String,
+    site: String,
+    eco: String,
+    opening: String,
+    result: String,
+}
+
+impl Merged {
+    /// The headers of the Sources `ranked` (JSON objects, first first) merged: for each header,
+    /// the first that has a value.
+    fn of<'a>(ranked: impl IntoIterator<Item = &'a str>, moves_result: &str) -> Merged {
+        let mut merged = Map::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        for json in ranked {
+            let Ok(Value::Object(h)) = serde_json::from_str::<Value>(json) else { continue };
+            for (k, v) in h {
+                if v.as_str().is_some_and(|s| !blank(s)) && seen.insert(k.to_ascii_lowercase()) {
+                    merged.insert(k, v);
+                }
+            }
+        }
+        let get = |names: &[&str]| -> String {
+            names.iter().find_map(|n| merged.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).and_then(|(_, v)| v.as_str())).unwrap_or("").trim().to_string()
+        };
+        let elo = |n: &str| get(&[n]).parse::<i64>().ok().filter(|&e| e > 0);
+        Merged {
+            white: get(&["White", "Red"]),
+            black: get(&["Black"]),
+            white_elo: elo("WhiteElo"),
+            black_elo: elo("BlackElo"),
+            date: get(&["Date", "UTCDate"]),
+            event: get(&["Event"]),
+            site: get(&["Site"]),
+            eco: get(&["ECO"]),
+            opening: get(&["Opening"]),
+            result: Some(get(&["Result"])).filter(|r| !r.is_empty()).unwrap_or_else(|| moves_result.to_string()),
+            headers: Value::Object(merged).to_string(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1896,5 +2139,103 @@ pub(crate) mod tests {
         assert_eq!(positions, 0, "a deleted Game takes its positions with it");
         // No rules, nothing goes.
         assert_eq!(lib.prune(&BTreeMap::new(), false, None, &|| false, &mut |_, _| {}).unwrap().games, 0);
+    }
+
+    /// `n` chess Games of random legal moves, 20 to 99 plies, their first plies from few moves
+    /// so that openings are shared as in a real file, by players of 50 names.
+    fn random_games(n: usize) -> Vec<(String, String)> {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        (0..n)
+            .map(|g| {
+                let mut b = rules_chess::Position::starting();
+                let mut moves = vec![];
+                for ply in 0..20 + next() % 80 {
+                    let legal = rules_chess::movegen::legal_moves(&b);
+                    let legal = legal.as_slice();
+                    if legal.is_empty() {
+                        break;
+                    }
+                    let mv = legal[(next() % if ply < 6 { 2.min(legal.len() as u64) } else { legal.len() as u64 }) as usize];
+                    moves.push(format!("{}{}", if ply % 2 == 0 { format!("{}. ", ply / 2 + 1) } else { String::new() }, pgn::san(&b, mv)));
+                    b = b.make_move(mv);
+                }
+                let text = pgn(&[("White", &format!("Player {}", next() % 50)), ("Black", &format!("Player {}", next() % 50)), ("Round", &g.to_string())], &moves.join(" "), "*");
+                (text, moves.join(" "))
+            })
+            .collect()
+    }
+
+    /// Pages written to the write-ahead log by importing `file` into a new Library that sets its
+    /// indexes aside after `bulk_after` Games, and the Library, with what the import found.
+    fn import_counting_pages(d: &Dir, name: &str, file: &Path, bulk_after: usize, aside: &mut bool) -> (i64, Library, Progress) {
+        let mut lib = Library::open(&d.0.join(name)).unwrap();
+        (lib.batch, lib.bulk_after) = (50, bulk_after);
+        // Nothing is copied back to the file until the end: the log holds every page written.
+        lib.conn.execute_batch("PRAGMA wal_autocheckpoint = 0;").unwrap();
+        let conn = Connection::open(lib.path()).unwrap();
+        let p = lib
+            .import(file, "mine", &|| false, &mut |_| {
+                let left: i64 = conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0)).unwrap();
+                *aside |= left == 0;
+            })
+            .unwrap();
+        let pages: i64 = lib.conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |r| r.get(1)).unwrap();
+        (pages, lib, p)
+    }
+
+    /// A big import sets its indexes aside and makes them again once, at its end: it writes far
+    /// fewer pages a Game than one keeping every index up as each Game comes, and finds the same
+    /// Duplicates, Near-duplicates (one whose longer Game came first, too) and positions.
+    #[test]
+    fn a_big_import_writes_its_indexes_once() {
+        let d = Dir::new("bulk");
+        let games = random_games(1200);
+        let mut text: String = games.iter().map(|g| g.0.clone()).collect();
+        // A Duplicate, and the first 12 plies of Game 3 as a Near-duplicate after it.
+        text.push_str(&games[7].0);
+        let short: Vec<&str> = games[3].1.split(' ').filter(|w| !w.ends_with('.')).take(12).collect();
+        let short: String = short.chunks(2).enumerate().map(|(i, m)| format!("{}. {} ", i + 1, m.join(" "))).collect();
+        text.push_str(&pgn(&[("White", "Cut short")], short.trim(), "*"));
+        let file = d.0.join("big.pgn");
+        std::fs::write(&file, text).unwrap();
+        let (mut kept_aside, mut bulk_aside) = (false, false);
+        let (kept_pages, kept, k) = import_counting_pages(&d, "kept.bragd", &file, usize::MAX, &mut kept_aside);
+        let (bulk_pages, bulk, b) = import_counting_pages(&d, "bulk.bragd", &file, 100, &mut bulk_aside);
+        assert!(!kept_aside && bulk_aside, "only the big import set its indexes aside");
+        assert!(bulk_pages * 3 < kept_pages, "{bulk_pages} pages written with the indexes aside, {kept_pages} without");
+        assert_eq!((b.read, b.added, b.merged, b.near_duplicates), (k.read, k.added, k.merged, k.near_duplicates));
+        assert_eq!((b.added, b.merged), (1201, 1));
+        let cut = bulk.find(&crate::slice::Query { players: vec!["Cut short".into()], ..Default::default() }).unwrap()[0];
+        assert_eq!(bulk.near_duplicates(10, None).unwrap(), [(cut, 4)]);
+        assert_eq!(kept.near_duplicates(10, None).unwrap(), [(cut, 4)]);
+        let left: i64 = bulk.conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0)).unwrap();
+        assert_eq!(left as usize, LATER_NAMES.len(), "every index is back");
+        let key = bulk.keys(500, 30).unwrap()[29];
+        let at = crate::slice::Query { position: Some(key), ..Default::default() };
+        assert_eq!(bulk.find(&at).unwrap(), kept.find(&at).unwrap());
+        assert!(!lock_path(bulk.path()).exists(), "the lock is gone with the import");
+    }
+
+    /// Indexes an import set aside and did not make again (it was cut off) come back when the
+    /// Library is opened, unless an import still holds them.
+    #[test]
+    fn indexes_set_aside_come_back_on_open() {
+        let d = Dir::new("aside");
+        let path = d.0.join("lib.bragd");
+        let missing = |lib: &Library| -> i64 { lib.conn.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'positions_hash'", [], |r| r.get::<_, i64>(0)).unwrap() };
+        let lib = Library::open(&path).unwrap();
+        lib.conn.execute_batch("DROP INDEX positions_hash;").unwrap();
+        drop(lib);
+        let lock = std::fs::File::create(lock_path(&path)).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(missing(&Library::open(&path).unwrap()), 0, "an import still has them aside");
+        drop(lock);
+        assert_eq!(missing(&Library::open(&path).unwrap()), 1);
     }
 }

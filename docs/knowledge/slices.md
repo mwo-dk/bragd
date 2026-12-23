@@ -53,7 +53,7 @@ No. A Slice is a query. It takes no space beyond its name and fields, and it alw
 
 #### Why did my Library take a while to open once?
 
-Bragd indexes the fields Slices search: White, Black, ECO, date and both Elos. A Library made by an older Bragd gets the indexes the first time it is opened, which reads every Game once. After that, a Slice finds its first page without reading the whole Library. A search by player name still reads every name, because it matches any part of it.
+Bragd indexes the fields Slices search: White, Black, ECO, date and both Elos. A Library made by an older Bragd gets the indexes the first time it is opened, which reads every Game once. After that, a Slice finds its first page without reading the whole Library. A search by player name reads the list of names, once each, not every Game: in a Library of millions of Games it answers in well under a second. The list is made again the first time you search after Games came or went, which takes a few seconds in a very large Library.
 
 #### What happens to a kept copy when the Library changes?
 
