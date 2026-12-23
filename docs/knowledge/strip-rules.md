@@ -4,6 +4,7 @@
 
 A Strip rule decides which of a Source's Games are kept, for example rating 2000 and up, or slow time controls only. Each rule belongs to a Route, which pairs it with the Library its Games go to ([Sources](sources.md#routes)). It applies to Games as they arrive: what it strips is never stored in that Route's Library. With **Apply** it also applies to what is stored already, in the Source's downloads and in the Route's Library. A Slice filters what you see; a Strip rule removes.
 
+<!-- screenshot: strip-rule-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 ![A Source's options open: schedule, disk cap, largest download, After import, then its Routes, each with its Library and its Strip rule with lowest rating, time controls, results and players](../screenshots/strip-rule-1100.png)
 *Databases → Sources → a Source → Options, with a preview.*
 
