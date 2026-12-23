@@ -11,6 +11,8 @@ description = "Engines for every Game family: their protocols, discovery, sealed
 fake-program = []
 
 [dependencies]
+# The protocols engines speak and their option lines, shared with other programs (docs/adr/0009).
+bragd-analysis = { path = "../bragd-analysis", version = "0.1.0", features = ["serde"] }
 # The Variant catalogue and its moves: engines play its Variants, their moves turned into its entries.
 bragd-games = { path = "../bragd-games" }
 # Atomic file writes, the Flatpak check and the offline switch, shared with the rest of Bragd.

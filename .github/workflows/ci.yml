@@ -39,7 +39,7 @@ jobs:
           if [ -z "$PR" ]; then printf 'code=true\ngamefiles=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | if .status != "modified" and (.filename | test("^docs/.*\\.md$")) then "page:" + .filename else .filename end')
           printf '%s\n' "$files"
-          if printf '%s\n' "$files" | grep -qE '^(crates/(bragd-gamefiles|bragd-boards|rules-[a-z]+)/|Cargo\.lock$|\.github/workflows/gamefiles\.yml$)'; then
+          if printf '%s\n' "$files" | grep -qE '^(crates/(bragd-gamefiles|bragd-boards|bragd-analysis|rules-[a-z]+)/|Cargo\.lock$|\.github/workflows/gamefiles\.yml$)'; then
             echo gamefiles=true >> "$GITHUB_OUTPUT"
           fi
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvP '^(docs/(?!changelog\.md$)|CLAUDE\.md$|GLOSSARY\.md$|LICENSE$|packaging/.*/SUBMIT\.md$)'; then
@@ -219,7 +219,8 @@ jobs:
           path: ${{ runner.temp }}/ui-shots
           retention-days: 7
 
-  # bragd-gamefiles and its rules crates on every system other programs ship on, with each
+  # The crates shared with other programs (bragd-gamefiles, bragd-boards, bragd-analysis and the
+  # rules crates) on every system other programs ship on, with each
   # BSD's packaged Rust, and fuzzed (gamefiles.yml): when a pull request touches them, and on
   # every push to master.
   systems:

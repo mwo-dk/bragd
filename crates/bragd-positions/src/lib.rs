@@ -95,42 +95,29 @@ impl From<std::io::Error> for Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// A score, from the first Side's view (White, Red; Black in shogi and go), as engines report it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Score {
-    /// Centipawns (chess, xiangqi, shogi; draughts in hundredths of a man).
-    Cp(i32),
-    /// Mate in so many moves; minus: the other side mates.
-    Mate(i32),
-    /// Go: the chance to win, 0 to 1, and the lead in points.
-    WinRate { win: f64, lead: f64 },
-    /// Backgammon: the equity, in points per game.
-    Equity(f64),
+pub use bragd_analysis::annotation::Score;
+
+/// How the store writes a score: its kind, its number, and go's lead (0 for the others).
+fn columns(s: Score) -> (&'static str, f64, f64) {
+    match s {
+        Score::Cp(c) => ("cp", c as f64, 0.0),
+        Score::Mate(m) => ("mate", m as f64, 0.0),
+        Score::WinRate { win, lead } => ("winrate", win, lead),
+        Score::Equity(e) => ("equity", e, 0.0),
+    }
 }
 
-impl Score {
-    /// How the store writes it: its kind, its number, and go's lead (0 for the others).
-    fn columns(self) -> (&'static str, f64, f64) {
-        match self {
-            Score::Cp(c) => ("cp", c as f64, 0.0),
-            Score::Mate(m) => ("mate", m as f64, 0.0),
-            Score::WinRate { win, lead } => ("winrate", win, lead),
-            Score::Equity(e) => ("equity", e, 0.0),
-        }
+pub(crate) fn score_from_columns(kind: &str, score: f64, lead: f64) -> Result<Score> {
+    if !score.is_finite() || !lead.is_finite() {
+        return Err(Error::Bad(format!("{kind} {score} {lead}")));
     }
-
-    pub(crate) fn from_columns(kind: &str, score: f64, lead: f64) -> Result<Score> {
-        if !score.is_finite() || !lead.is_finite() {
-            return Err(Error::Bad(format!("{kind} {score} {lead}")));
-        }
-        Ok(match kind {
-            "cp" => Score::Cp(score as i32),
-            "mate" => Score::Mate(score as i32),
-            "winrate" => Score::WinRate { win: score, lead },
-            "equity" => Score::Equity(score),
-            other => return Err(Error::Bad(format!("score kind {other:?}"))),
-        })
-    }
+    Ok(match kind {
+        "cp" => Score::Cp(score as i32),
+        "mate" => Score::Mate(score as i32),
+        "winrate" => Score::WinRate { win: score, lead },
+        "equity" => Score::Equity(score),
+        other => return Err(Error::Bad(format!("score kind {other:?}"))),
+    })
 }
 
 /// One Edition's verdict on one position.
@@ -167,7 +154,7 @@ impl Second {
         match s {
             None => ("", 0.0, 0.0, ""),
             Some(s) => {
-                let (kind, score, lead) = s.score.columns();
+                let (kind, score, lead) = columns(s.score);
                 (kind, score, lead, &s.line)
             }
         }
@@ -177,7 +164,7 @@ impl Second {
         if kind.is_empty() {
             return Ok(None);
         }
-        Ok(Some(Second { score: Score::from_columns(kind, score, lead)?, line }))
+        Ok(Some(Second { score: score_from_columns(kind, score, lead)?, line }))
     }
 }
 
@@ -541,7 +528,7 @@ impl Store {
         })?;
         rows.map(|row| {
             let (mut e, (kind, score, lead), (kind2, score2, lead2, line2), seq) = row?;
-            e.score = Score::from_columns(&kind, score, lead)?;
+            e.score = score_from_columns(&kind, score, lead)?;
             e.second = Second::from_columns(&kind2, score2, lead2, line2)?;
             Ok((seq, e))
         })
@@ -603,7 +590,7 @@ fn put_annotation(tx: &Connection, a: &Annotation) -> Result<bool> {
 /// The merge rule, in one place: insert, or replace a row that is less by
 /// `(depth, time, kind, score, lead, line, kind2, score2, lead2, line2)`.
 fn put(tx: &Connection, e: &Evaluation) -> Result<bool> {
-    let (kind, score, lead) = e.score.columns();
+    let (kind, score, lead) = columns(e.score);
     let (kind2, score2, lead2, line2) = Second::columns(e.second.as_ref());
     if ![score, lead, score2, lead2].iter().all(|x| x.is_finite()) {
         return Err(Error::Bad(format!("{kind} {score} {lead} {kind2} {score2} {lead2}")));

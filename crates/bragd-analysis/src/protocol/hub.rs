@@ -3,7 +3,7 @@
 //! one letter for the side to move and one for each of the 50 squares (`w`, `b`, `W`, `B`
 //! kings, `e` empty).
 
-use super::{About, Best, Dialect, Event, Info, Limit, Position, Protocol, Score, Start, Step};
+use super::{About, Best, Event, Info, Limit, Position, Protocol, Score, Start, Step};
 use crate::options::EngineOption;
 
 /// International draughts' start: White to move, twenty men each.
@@ -45,19 +45,19 @@ fn quoted(v: &str) -> String {
     if v.contains(char::is_whitespace) || v.is_empty() { format!("\"{v}\"") } else { v.to_string() }
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Hub;
 
-impl Dialect for Hub {
-    fn protocol(&self) -> Protocol {
+impl Hub {
+    pub fn protocol(&self) -> Protocol {
         Protocol::Hub
     }
 
-    fn hello(&self) -> String {
+    pub fn hello(&self) -> String {
         "hub\n".into()
     }
 
-    fn greeted(&mut self, line: &str, about: &mut About) -> Step {
+    pub fn greeted(&mut self, line: &str, about: &mut About) -> Step {
         let (cmd, kv) = fields(line);
         match cmd.as_str() {
             "id" => {
@@ -89,11 +89,11 @@ impl Dialect for Hub {
         Step::More
     }
 
-    fn set_option(&self, name: &str, value: &str) -> String {
+    pub fn set_option(&self, name: &str, value: &str) -> String {
         format!("set-param name={} value={}\n", quoted(name), quoted(value))
     }
 
-    fn position(&mut self, about: &About, p: &Position) -> String {
+    pub fn position(&mut self, about: &About, p: &Position) -> String {
         let mut out = String::new();
         if about.option("variant").is_some() && p.variant == "draughts" {
             out.push_str(&self.set_option("variant", "normal"));
@@ -111,7 +111,7 @@ impl Dialect for Hub {
         out
     }
 
-    fn go(&mut self, _about: &About, limit: Limit, _lines: u32) -> String {
+    pub fn go(&mut self, _about: &About, limit: Limit, _lines: u32) -> String {
         let level = match limit {
             Limit::Time(ms) => format!("move-time={:.3}", ms as f64 / 1000.0),
             Limit::Depth(d) => format!("depth={d}"),
@@ -125,7 +125,7 @@ impl Dialect for Hub {
         format!("level {level}\ngo think\n")
     }
 
-    fn read(&mut self, line: &str) -> Vec<Event> {
+    pub fn read(&mut self, line: &str) -> Vec<Event> {
         let (cmd, kv) = fields(line);
         match cmd.as_str() {
             "info" => {
@@ -145,11 +145,11 @@ impl Dialect for Hub {
         }
     }
 
-    fn stop(&self) -> String {
+    pub fn stop(&self) -> String {
         "stop\n".into()
     }
 
-    fn quit(&self) -> String {
+    pub fn quit(&self) -> String {
         "quit\n".into()
     }
 }

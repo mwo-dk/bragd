@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 
-use super::{About, Best, Dialect, Event, Info, Limit, Position, Protocol, Score, Step, after};
+use super::{About, Best, Event, Info, Limit, Position, Protocol, Score, Step, after};
 
 /// What an answer is for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,7 +17,7 @@ enum Wait {
     Analyse,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Gtp {
     waits: VecDeque<Wait>,
     katago: bool,
@@ -65,16 +65,16 @@ fn katago_infos(line: &str) -> Vec<Info> {
         .collect()
 }
 
-impl Dialect for Gtp {
-    fn protocol(&self) -> Protocol {
+impl Gtp {
+    pub fn protocol(&self) -> Protocol {
         Protocol::Gtp
     }
 
-    fn hello(&self) -> String {
+    pub fn hello(&self) -> String {
         "name\nversion\n".into()
     }
 
-    fn greeted(&mut self, line: &str, about: &mut About) -> Step {
+    pub fn greeted(&mut self, line: &str, about: &mut About) -> Step {
         let Some(said) = line.strip_prefix('=') else { return Step::More };
         let said = said.trim_start_matches(|c: char| c.is_ascii_digit()).trim();
         if about.name.is_empty() {
@@ -86,11 +86,11 @@ impl Dialect for Gtp {
         Step::Ready(String::new())
     }
 
-    fn set_option(&self, name: &str, value: &str) -> String {
+    pub fn set_option(&self, name: &str, value: &str) -> String {
         if self.katago { format!("kata-set-param {name} {value}\n") } else { String::new() }
     }
 
-    fn position(&mut self, _about: &About, p: &Position) -> String {
+    pub fn position(&mut self, _about: &About, p: &Position) -> String {
         let mut out = String::new();
         self.send(&mut out, &format!("boardsize {}", size(&p.variant)), Wait::Ack);
         self.send(&mut out, "clear_board", Wait::Ack);
@@ -102,7 +102,7 @@ impl Dialect for Gtp {
         out
     }
 
-    fn go(&mut self, _about: &About, limit: Limit, _lines: u32) -> String {
+    pub fn go(&mut self, _about: &About, limit: Limit, _lines: u32) -> String {
         let mut out = String::new();
         match limit {
             Limit::Time(ms) => self.send(&mut out, &format!("time_settings 0 {} 1", ms.div_ceil(1000).max(1)), Wait::Ack),
@@ -130,7 +130,7 @@ impl Dialect for Gtp {
         out
     }
 
-    fn read(&mut self, line: &str) -> Vec<Event> {
+    pub fn read(&mut self, line: &str) -> Vec<Event> {
         let line = line.trim();
         if self.analysing {
             if let Some(mv) = line.strip_prefix("play ") {
@@ -157,11 +157,11 @@ impl Dialect for Gtp {
         }
     }
 
-    fn stop(&self) -> String {
+    pub fn stop(&self) -> String {
         String::new()
     }
 
-    fn quit(&self) -> String {
+    pub fn quit(&self) -> String {
         "quit\n".into()
     }
 }
@@ -180,8 +180,9 @@ fn best(mv: &str) -> Best {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::Dialect;
 
-    fn run(d: &mut dyn Dialect, lines: &str) -> Vec<Event> {
+    fn run(d: &mut Dialect, lines: &str) -> Vec<Event> {
         lines.lines().flat_map(|l| d.read(l)).collect()
     }
 
@@ -196,11 +197,11 @@ mod tests {
         assert_eq!(about.name, "GNU Go 3.8");
         assert_eq!(d.position(&about, &Position::new("go-9", &["E5", "pass"])), "boardsize 9\nclear_board\nkomi 7.5\nplay B E5\nplay W pass\n");
         assert_eq!(d.go(&about, Limit::Depth(14), 1), "level 10\ngenmove B\n");
-        let got = run(&mut *d, "= \n\n=\n\n=\n\n= \n\n=\n\n=\n\n= c3\n\n");
+        let got = run(&mut d, "= \n\n=\n\n=\n\n= \n\n=\n\n=\n\n= c3\n\n");
         assert_eq!(got, [Event::Best(Best { mv: Some("C3".into()), ponder: None })]);
         // A refusal is said, not taken for the move.
         d.position(&about, &Position::new("go-9", &["Z99"]));
-        assert_eq!(run(&mut *d, "=\n\n=\n\n=\n\n? illegal move\n\n"), [Event::Refused("illegal move".into())]);
+        assert_eq!(run(&mut d, "=\n\n=\n\n=\n\n? illegal move\n\n"), [Event::Refused("illegal move".into())]);
     }
 
     #[test]
@@ -227,7 +228,7 @@ mod tests {
         assert_eq!(d.position(&about, &Position::new("go-19", &["Q16"])), "boardsize 19\nclear_board\nkomi 7.5\nplay B Q16\n");
         assert_eq!(d.go(&about, Limit::Time(2000), 2), "time_settings 0 2 1\nkata-genmove_analyze W 50\n");
         let got = run(
-            &mut *d,
+            &mut d,
             "=\n\n=\n\n=\n\n=\n\n=\n\n=\ninfo move D4 visits 120 edgeVisits 120 utility -0.03 winrate 0.4712 scoreMean -0.4 scoreStdev 30.1 scoreLead -0.41 scoreSelfplay -0.6 prior 0.21 lcb 0.46 utilityLcb -0.05 order 0 pv D4 Q4 D16 info move D16 visits 80 winrate 0.4650 scoreLead -0.62 order 1 pv D16 D4\nplay D4\n\n",
         );
         assert_eq!(got.len(), 3, "{got:?}");

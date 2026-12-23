@@ -17,6 +17,7 @@ writes whatever adapter its own screens need.
 | A file's games kept on disk | `Games::keep` | `keep(rows, names)`: the rows go to two files the host keeps, not memory, and are read back by seeking; true when the files already hold the whole table, which is then done without reading the source |
 | A source that only streams | `Games::stream` | `Games::stream(format)` for an unpacker (`.gz`, `.zst`, an archive member); `more_from(&mut source, n)` lists on from the same stream; `game_from(n, &mut source, at)` reads on from byte `at` (0: unpacked again from the start, or a seek point the host keeps) and gives where the source is now |
 | Opening tree, position search | `Games::tree`, `Games::reaching` | From a position index the host built with `bragd_gamefiles::chess::positions` and handed over with `set_index`; `None` before |
+| Playing on from a FEN | `play` | `moves(fen)` and `play(fen, uci)` give each move's SAN, UCI, the position after and its squares (an engine's line turned into SAN); `line_pgn(tags, start, sans)` writes a line as a new PGN game; `annotated_pgn(game, annotator, notes)` writes a reviewed game with each `Note`'s NAG, `[%eval]` and the engine's line as a variation |
 | Counting the work | `Work` | Plain `u64` counters from `Game::work` and `Games::work`, for speed tests without a clock |
 
 ## The view

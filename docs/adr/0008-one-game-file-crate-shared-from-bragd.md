@@ -7,7 +7,7 @@ Bragd and coxswain stay separate apps, but their game code is no longer copied: 
 | Step | Issue | What moves |
 |---|---|---|
 | 1 | [#387](https://github.com/mwo-dk/bragd/issues/387) | `crates/bragd-gamefiles`, in one move: the game file readers of every Family (PGN, SCID, ChessBase, Polyglot, EPD, SGF, KIF, CSA, DhtmlXQ, PDN, PBN, the openings list), the games pass, the games table's rows and queries, and the position index with its opening tree |
-| 2 | [#389](https://github.com/mwo-dk/bragd/issues/389) | Play, review and engines |
+| 2 | [#389](https://github.com/mwo-dk/bragd/issues/389) | Play, review and engines ([ADR 0009](0009-play-review-and-analysis-shared-from-bragd.md)) |
 | 3 | [#390](https://github.com/mwo-dk/bragd/issues/390) | Every crate coxswain's games module needs is on crates.io, with its own release flow |
 
 The games table, the position index and the opening tree were to be a step of their own (#388). The owner folded them into step 1 on 19 Nov 2026, to be moved at once after coxswain 2.38.0 shipped.

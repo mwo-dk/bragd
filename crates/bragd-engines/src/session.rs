@@ -92,7 +92,7 @@ pub struct Engine {
     stdin: ChildStdin,
     /// Its lines, read on a thread of their own, so a silent engine never blocks the asker.
     out: Receiver<std::io::Result<String>>,
-    dialect: Box<dyn Dialect>,
+    dialect: Dialect,
     about: About,
     /// Events read but not yet handed out (one line can say several things).
     queued: VecDeque<Event>,

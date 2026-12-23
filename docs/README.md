@@ -139,6 +139,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 | [Round-robin, knockout and Scheveningen](reference/round-robin-and-knockout.md) | Berger tables, knockout brackets with seeds and byes, and team-against-team matches |
 | [Monrad and Nordic Swiss](reference/monrad.md) | The Danish Chess Union's Monrad system and its Dansk Schweizer, and how they were tested |
 | [Drop-in tournament](reference/drop-in.md) | Club evenings where whoever turns up is paired, and the season's standings |
+| [Shared crates](reference/shared-crates.md) | The crates published for other programs, what Coxswain uses each for, and how one is released |
 
 ## [Rules](rules/README.md)
 

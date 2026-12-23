@@ -269,7 +269,7 @@ impl Game {
         if self.family == Family::Shogi {
             return None;
         }
-        Some(write_pgn(g))
+        Some(write_pgn(g, &g.tags, |_, _, _| {}))
     }
 
     /// The line from the start to the position shown, alone, as PGN (PDN for draughts): the
@@ -295,7 +295,7 @@ impl Game {
         if let Some(r) = line.tags.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("Result")) {
             r.1 = "*".into();
         }
-        Some(write_pgn(&line))
+        Some(write_pgn(&line, &line.tags, |_, _, _| {}))
     }
 
     /// The game's moves as read (chess, shogi, xiangqi, draughts), with the moves played here
@@ -901,7 +901,7 @@ impl Game {
 }
 
 /// Where a move is shown to go: a castle to the king's square (g1, c1), not the rook's.
-fn shown_to(m: Move) -> u8 {
+pub(crate) fn shown_to(m: Move) -> u8 {
     use rules_chess::MoveKind::*;
     let white = m.from().rank() == 0;
     match m.kind() {
@@ -954,32 +954,18 @@ fn go_point(s: &str, (w, h): (u8, u8)) -> Option<Option<(u8, u8)>> {
 }
 
 /// A game as PGN: its tags, its moves with comments, NAGs and variations, its result.
-fn write_pgn(g: &pgn::Game) -> String {
+/// The tag pairs as PGN writes them, each on its line, then the empty line before the moves.
+pub(crate) fn tag_text(tags: &[(String, String)]) -> String {
     let mut out = String::new();
-    for (k, v) in &g.tags {
+    for (k, v) in tags {
         out.push_str(&format!("[{k} \"{}\"]\n", v.replace('\\', "\\\\").replace('"', "\\\"")));
     }
     out.push('\n');
-    let mut words: Vec<String> = vec![];
-    for t in g.layout() {
-        match t {
-            pgn::Token::Move { node, number } => {
-                let n = &g.nodes[node as usize];
-                if let Some(num) = number {
-                    words.push(num.replace('…', "..."));
-                }
-                let mut w = n.san.clone();
-                for &nag in &n.nags {
-                    w.push_str(&format!(" ${nag}"));
-                }
-                words.push(w);
-            }
-            pgn::Token::Comment { text } => words.push(format!("{{{}}}", text.replace('}', ")"))),
-            pgn::Token::Open { .. } => words.push("(".into()),
-            pgn::Token::Close { .. } => words.push(")".into()),
-            pgn::Token::Result { text } => words.push(text),
-        }
-    }
+    out
+}
+
+/// `words` appended to `out` in lines of under 80 characters, with no space inside brackets.
+pub(crate) fn wrap(out: &mut String, words: Vec<String>) {
     let mut line = String::new();
     for w in words {
         if !line.is_empty() && line.len() + w.len() >= 80 {
@@ -994,6 +980,36 @@ fn write_pgn(g: &pgn::Game) -> String {
     }
     out.push_str(&line);
     out.push('\n');
+}
+
+/// `g` as PGN with the tags `tags`. `extra` is called at each move with its node, its word (the
+/// SAN and NAGs, to add to) and the words so far, to put more after it.
+pub(crate) fn write_pgn(g: &pgn::Game, tags: &[(String, String)], mut extra: impl FnMut(u32, &mut String, &mut Vec<String>)) -> String {
+    let mut out = tag_text(tags);
+    let mut words: Vec<String> = vec![];
+    for t in g.layout() {
+        match t {
+            pgn::Token::Move { node, number } => {
+                let n = &g.nodes[node as usize];
+                if let Some(num) = number {
+                    words.push(num.replace('…', "..."));
+                }
+                let mut w = n.san.clone();
+                for &nag in &n.nags {
+                    w.push_str(&format!(" ${nag}"));
+                }
+                let at = words.len();
+                words.push(String::new());
+                extra(node, &mut w, &mut words);
+                words[at] = w;
+            }
+            pgn::Token::Comment { text } => words.push(format!("{{{}}}", text.replace('}', ")"))),
+            pgn::Token::Open { .. } => words.push("(".into()),
+            pgn::Token::Close { .. } => words.push(")".into()),
+            pgn::Token::Result { text } => words.push(text),
+        }
+    }
+    wrap(&mut out, words);
     out
 }
 

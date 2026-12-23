@@ -9,7 +9,7 @@
 //! prompt, which is taken off before the line is read.
 //! The sealed image has no network, so GNU Backgammon's socket mode (`external`) is not used.
 
-use super::{About, Best, Dialect, Event, Info, Limit, Position, Protocol, Score, Start, Step};
+use super::{About, Best, Event, Info, Limit, Position, Protocol, Score, Start, Step};
 
 /// Its prompt, and how `show prompt` and `set prompt` quote it: that line ends an answer.
 const PROMPT: &str = "bragd>";
@@ -24,7 +24,7 @@ fn unprompted(line: &str) -> &str {
     l
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Gnubg {
     /// The best move listed so far.
     first: Option<String>,
@@ -56,16 +56,16 @@ fn candidate(line: &str) -> Option<(usize, String, f32)> {
     (ply < eq).then(|| (place, w[ply + 1..eq].join(" "), equity))
 }
 
-impl Dialect for Gnubg {
-    fn protocol(&self) -> Protocol {
+impl Gnubg {
+    pub fn protocol(&self) -> Protocol {
         Protocol::Gnubg
     }
 
-    fn hello(&self) -> String {
+    pub fn hello(&self) -> String {
         format!("set player 0 human\nset player 1 human\nshow version\nset prompt {PROMPT}\n")
     }
 
-    fn greeted(&mut self, line: &str, about: &mut About) -> Step {
+    pub fn greeted(&mut self, line: &str, about: &mut About) -> Step {
         let line = unprompted(line);
         // `show version` answers after the default prompt, `(No game) GNU Backgammon 1.08.003 …`.
         if let Some(at) = line.find("GNU Backgammon").filter(|_| about.name.is_empty()) {
@@ -76,11 +76,11 @@ impl Dialect for Gnubg {
         Step::More
     }
 
-    fn set_option(&self, name: &str, value: &str) -> String {
+    pub fn set_option(&self, name: &str, value: &str) -> String {
         format!("set {name} {value}\n")
     }
 
-    fn position(&mut self, _about: &About, p: &Position) -> String {
+    pub fn position(&mut self, _about: &About, p: &Position) -> String {
         let mut out = String::from("new game\n");
         if let Start::Setup(s) = &p.start {
             let (board, game) = s.split_once(':').unwrap_or((s, ""));
@@ -96,7 +96,7 @@ impl Dialect for Gnubg {
         out
     }
 
-    fn go(&mut self, _about: &About, _limit: Limit, lines: u32) -> String {
+    pub fn go(&mut self, _about: &About, _limit: Limit, lines: u32) -> String {
         self.first = None;
         self.equity = None;
         if self.before_roll {
@@ -105,7 +105,7 @@ impl Dialect for Gnubg {
         format!("hint {}\nshow prompt\n", lines.max(1))
     }
 
-    fn read(&mut self, line: &str) -> Vec<Event> {
+    pub fn read(&mut self, line: &str) -> Vec<Event> {
         let line = unprompted(line);
         if self.before_roll {
             if line.contains(END) {
@@ -127,11 +127,11 @@ impl Dialect for Gnubg {
         vec![Event::Info(Info { depth: None, line: place, score: Some(Score::Equity(equity)), nodes: None, pv: vec![mv] })]
     }
 
-    fn stop(&self) -> String {
+    pub fn stop(&self) -> String {
         String::new()
     }
 
-    fn quit(&self) -> String {
+    pub fn quit(&self) -> String {
         // It asks before it leaves a game.
         "quit\ny\n".into()
     }

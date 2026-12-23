@@ -46,4 +46,4 @@ Yes, in a Drop-in tournament they can, but only when no one they have met less o
 No. The Danish Chess Union has none; clubs run such evenings by their own rules, often as a "modified Monrad". Bragd's version is the one in Bragd's design, described on this page.
 
 ---
-[← Previous: Monrad and Nordic Swiss](monrad.md) · [Next: Rules →](../rules/README.md)
+[← Previous: Monrad and Nordic Swiss](monrad.md) · [Next: Shared crates →](shared-crates.md)
