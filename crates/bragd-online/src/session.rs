@@ -85,6 +85,8 @@ pub struct GameView {
     /// Backgammon on the Bragd server: the checkers moved so far in the user's turn, which
     /// `state` shows and which go to the referee as one move once the dice are used.
     pub part: usize,
+    /// The first and the second seat went berserk (a Club arena on the Bragd server).
+    pub berserk: [bool; 2],
 }
 
 /// A seat's clock as the page shows it.
@@ -410,7 +412,7 @@ impl Play for Online {
     }
 
     fn can(&self) -> crate::Can {
-        crate::Can { takeback: self.dialect.takeback, cancel: self.dialect.challenge_list, abort: true, draw: true }
+        crate::Can { takeback: self.dialect.takeback, cancel: self.dialect.challenge_list, abort: true, draw: true, berserk: false }
     }
 
     fn view(&self) -> View {
@@ -460,6 +462,7 @@ impl Play for Online {
                 entries,
                 dead: None,
                 part: 0,
+                berserk: [false; 2],
             }
         });
         View {

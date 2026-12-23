@@ -212,6 +212,10 @@ pub struct Game {
     /// A knockout only: who won the play-off of a match without a winner on the board.
     #[serde(default)]
     pub playoff: Option<usize>,
+    /// An arena only: White and Black went berserk, halving their clocks for a point more if
+    /// they win (`crate::arena`).
+    #[serde(default)]
+    pub berserk: [bool; 2],
 }
 
 impl Game {
@@ -550,11 +554,11 @@ impl Tournament {
 
     /// The board of `white` and `black` as played: with handicaps, the weaker player is Black.
     fn board(&self, white: usize, black: usize) -> Game {
-        let Some(h) = self.handicap else { return Game { white, black, result: None, handicap: 0, playoff: None } };
+        let Some(h) = self.handicap else { return Game { white, black, result: None, handicap: 0, playoff: None, berserk: [false; 2] } };
         let (rw, rb) = (self.players[white].rating, self.players[black].rating);
         let handicap = h.of(rw, rb);
         let (white, black) = if handicap > 0 && rb > rw { (black, white) } else { (white, black) };
-        Game { white, black, result: None, handicap, playoff: None }
+        Game { white, black, result: None, handicap, playoff: None, berserk: [false; 2] }
     }
 
     fn note(&mut self, who: &str, player: &str, what: &str, old: String, new: String, why: &str) {

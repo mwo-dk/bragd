@@ -241,6 +241,7 @@ impl Game {
             entries: self.entries.clone(),
             dead: (self.phase == "stone removal").then(|| points(&self.removed, self.size)),
             part: 0,
+            berserk: [false; 2],
         }
     }
 
@@ -671,7 +672,7 @@ impl Play for Ogs {
     }
 
     fn can(&self) -> Can {
-        Can { takeback: false, cancel: true, abort: true, draw: false }
+        Can { takeback: false, cancel: true, abort: true, draw: false, berserk: false }
     }
 
     fn ready(&self) -> bool {

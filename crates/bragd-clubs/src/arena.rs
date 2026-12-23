@@ -3,6 +3,11 @@
 //! won. A forfeit win is worth 2, never doubled, and neither starts nor ends a streak; a forfeit
 //! loss ends it. Points are in halves, as a Tournament's are.
 //!
+//! A player who went berserk (half their clock, no increment) scores one point more for a win
+//! played on the board, as on Lichess: added after a streak doubles the win and never doubled
+//! itself, so 3, or 5 on a streak. A berserk draw or loss scores as any other, and a forfeit win
+//! gets no extra point.
+//!
 //! An arena's record is a Tournament whose every Round is one Game, in the order the Games
 //! were paired; a player has one Game at a time, so their own Games are in the order played.
 
@@ -49,7 +54,8 @@ pub fn scores(players: usize, games: &[Game]) -> Vec<Score> {
         if let (Some(w), Some(l)) = (winner, loser) {
             run[l] = 0;
             if o.played() {
-                out[w].points += if run[w] >= 2 { 8 } else { 4 };
+                let berserk = g.berserk[usize::from(w == g.black)];
+                out[w].points += if run[w] >= 2 { 8 } else { 4 } + if berserk { 2 } else { 0 };
                 run[w] += 1;
             } else {
                 out[w].points += 4;
@@ -67,7 +73,7 @@ mod tests {
     use super::*;
 
     fn g(white: usize, black: usize, result: Option<Outcome>) -> Game {
-        Game { white, black, result, handicap: 0, playoff: None }
+        Game { white, black, result, handicap: 0, playoff: None, berserk: [false; 2] }
     }
 
     #[test]
@@ -106,6 +112,23 @@ mod tests {
         assert_eq!(s[0].points, 12);
         assert!(!s[0].streak);
         assert_eq!((s[1].points, s[2].points), (4, 0));
+    }
+
+    #[test]
+    fn a_berserk_win_scores_one_more_never_doubled_and_a_berserk_loss_nothing_more() {
+        use Outcome::*;
+        let b = |white, black, o, berserk| Game { berserk, ..g(white, black, Some(o)) };
+        // Player 0 berserk throughout: wins two, wins on the streak, draws, loses, wins.
+        let games = [b(0, 1, White, [true, false]), b(1, 0, Black, [false, true]), b(0, 1, White, [true, true]), b(1, 0, Draw, [false, true]), b(0, 1, Black, [true, false]), b(0, 1, White, [true, false])];
+        let s = scores(2, &games);
+        // 3 + 3 + 5 (4 on the streak, + 1) + 1 + 0 + 3, in halves.
+        assert_eq!(s[0].points, 30);
+        // Player 1 went berserk in the third Game and lost it, and drew the fourth: 1, then 2 for the win.
+        assert_eq!(s[1].points, 2 + 4);
+        // A forfeit win is no Game played: berserk adds nothing to it.
+        assert_eq!(scores(2, &[b(0, 1, WhiteForfeit, [true, false])])[0].points, 4);
+        // The loser's berserk is not the winner's.
+        assert_eq!(scores(2, &[b(0, 1, White, [false, true])])[0].points, 4);
     }
 
     #[test]

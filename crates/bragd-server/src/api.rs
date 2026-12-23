@@ -184,7 +184,7 @@ impl Service {
                   from (select * from public.chat where game_id = g.id order by id desc limit 100) c), \
                  g.initial, g.clock_ms, g.increment_ms, g.rated, g.left_first, g.left_second, g.clock_side, \
                  coalesce((extract(epoch from now() - g.turn_started) * 1000)::bigint, 0), \
-                 g.tournament_id, g.round \
+                 g.tournament_id, g.round, g.berserk_first, g.berserk_second \
                  from public.games g left join public.profiles f on f.id = g.first left join public.profiles s on s.id = g.second \
                  where (g.first is null or f.id is not null) and (g.second is null or s.id is not null) \
                  and g.status <> 'waiting' and (g.status in ('offered', 'playing') or g.updated_at > now() - interval '1 day') \
@@ -197,6 +197,10 @@ impl Service {
                     let first: bool = r.get(3);
                     // None: a deleted player, who left the Game to the caller.
                     let theirs: Option<String> = if first { r.get(2) } else { r.get(1) };
+                    let berserk: [bool; 2] = [r.get(29), r.get(30)];
+                    let mine = usize::from(!first);
+                    // A Tournament's Game for now; an arena's only, as the Tournament says below.
+                    let fresh = may_berserk(r.get::<_, Option<uuid::Uuid>>(27).is_some(), &r.get::<_, String>(6), r.get(20), berserk[mine], [r.get(23), r.get(24)][mine]);
                     json!({
                         "id": r.get::<_, uuid::Uuid>(0).to_string(), "opponent": theirs, "first": first,
                         "challenger": r.get::<_, bool>(4), "variant": r.get::<_, String>(5), "status": r.get::<_, String>(6),
@@ -211,6 +215,8 @@ impl Service {
                         "clock": clock(r.get(6), r.get(20), r.get(21), [r.get(23), r.get(24)], r.get(25), r.get(26)),
                         // A Tournament's Game: which, and its Round. Its players have no Chat.
                         "tournament": r.get::<_, Option<uuid::Uuid>>(27).map(|t| json!({ "id": t.to_string(), "round": r.get::<_, Option<i32>>(28) })),
+                        // Each Side went berserk, and whether the caller still may.
+                        "berserk": { "sides": berserk, "may": fresh },
                     })
                 })
                 .collect();
@@ -235,16 +241,22 @@ impl Service {
                 })
                 .collect();
             let mut out = crate::friends::state(tx)?;
-            // The Tournaments' names, which only the service reads: last, out of the caller's role.
+            // The Tournaments' names and whether each is an arena, which only the service reads:
+            // last, out of the caller's role.
             let mut games = games;
             let ids: Vec<uuid::Uuid> = games.iter().filter_map(|g| g["tournament"]["id"].as_str().and_then(|t| uuid::Uuid::parse_str(t).ok())).collect();
             if !ids.is_empty() {
                 db::referee(tx)?;
-                let names: std::collections::HashMap<String, String> =
-                    tx.query("select id, state ->> 'name' from public.tournaments where id = any($1)", &[&ids])?.iter().map(|r| (r.get::<_, uuid::Uuid>(0).to_string(), r.get(1))).collect();
+                let names: std::collections::HashMap<String, (String, bool)> = tx
+                    .query("select id, state ->> 'name', arena_s is not null from public.tournaments where id = any($1)", &[&ids])?
+                    .iter()
+                    .map(|r| (r.get::<_, uuid::Uuid>(0).to_string(), (r.get(1), r.get(2))))
+                    .collect();
                 for g in &mut games {
-                    if let Some(name) = g["tournament"]["id"].as_str().and_then(|t| names.get(t)) {
+                    if let Some((name, arena)) = g["tournament"]["id"].as_str().and_then(|t| names.get(t)) {
                         g["tournament"]["name"] = json!(name);
+                        g["tournament"]["arena"] = json!(arena);
+                        g["berserk"]["may"] = json!(*arena && g["berserk"]["may"] == true);
                     }
                 }
             }
@@ -414,13 +426,18 @@ pub(crate) struct Game {
     clock_ms: Option<i32>,
     increment_ms: i32,
     rated: bool,
-    /// Each Side's time when its clock last started, the Side whose clock runs, and the
-    /// milliseconds since it started, by the database's clock.
+    /// Each Side's time when its clock last started, `None` until the referee first charged it
+    /// (a full clock), the Side whose clock runs, and the milliseconds since it started, by the
+    /// database's clock.
     left: [Option<i32>; 2],
     clock_side: Option<i16>,
     elapsed: i64,
     /// The Tournament it is a board of.
     tournament: Option<uuid::Uuid>,
+    /// The Tournament is an arena, where a player may go berserk.
+    arena: bool,
+    /// Each Side went berserk: half its clock, and no increment.
+    berserk: [bool; 2],
 }
 
 impl Game {
@@ -428,7 +445,9 @@ impl Game {
     pub(crate) fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Game, Error> {
         let row = tx.query_one(
             "select first, second, challenger, variant, status, draw_offer, initial, clock_ms, increment_ms, rated, left_first, left_second, clock_side, \
-             coalesce((extract(epoch from now() - turn_started) * 1000)::bigint, 0), tournament_id from public.games where id = $1 for update",
+             coalesce((extract(epoch from now() - turn_started) * 1000)::bigint, 0), tournament_id, \
+             coalesce((select t.arena_s is not null from public.tournaments t where t.id = tournament_id), false), berserk_first, berserk_second \
+             from public.games where id = $1 for update",
             &[&id],
         )?;
         // A Game left by a deleted player has ended: nothing more is done in it.
@@ -449,17 +468,20 @@ impl Game {
             clock_side: row.get(12),
             elapsed: row.get(13),
             tournament: row.get(14),
+            arena: row.get(15),
+            berserk: [row.get(16), row.get(17)],
         })
     }
 
-    /// The Game starts: the referee's first throws, and both clocks, the first mover's running.
+    /// The Game starts: the referee's first throws, and both clocks full, the first mover's
+    /// running.
     pub(crate) fn start(&self, tx: &mut Transaction) -> Res {
         self.set(tx, "playing", None, None)?;
         let now = self.throws(tx, false)?;
         if self.clock_ms.is_some() {
             let side = now.to_move.map(|s| s.index as i16);
             tx.execute(
-                "update public.games set left_first = clock_ms, left_second = clock_ms, clock_side = $2, turn_started = now() where id = $1",
+                "update public.games set left_first = null, left_second = null, clock_side = $2, turn_started = now() where id = $1",
                 &[&self.id, &side],
             )?;
         }
@@ -469,7 +491,7 @@ impl Game {
     /// The Side whose time ran out, if one did.
     pub(crate) fn flagged(&self) -> Option<u8> {
         let side = self.clock_side? as usize;
-        (i64::from(self.left[side]?) - self.elapsed <= 0).then_some(side as u8)
+        (i64::from(self.left[side].or(self.clock_ms)?) - self.elapsed <= 0).then_some(side as u8)
     }
 
     fn act(&self, tx: &mut Transaction, me: uuid::Uuid, what: &str, body: &Value) -> Res {
@@ -534,6 +556,7 @@ impl Game {
                 Ok(json!({}))
             }
             ("resign", "playing") => self.end(tx, Some(if me == self.first { 1 } else { 0 }), "resign"),
+            ("berserk", "playing") => self.berserk(tx, me),
             ("draw", "playing") => {
                 // Race Games are always won: an agreement to a draw is not a result there.
                 if !bragd_games::variant(&self.variant).map_err(|_| Error(500, "server"))?.family().draws() {
@@ -548,7 +571,7 @@ impl Game {
                     (false, false) => Err(Error(409, "no_draw")),
                 }
             }
-            ("accept" | "decline" | "cancel" | "move" | "throw" | "flag" | "resign" | "draw" | "chat" | "keep" | "say", _) => Err(Error(409, "not_now")),
+            ("accept" | "decline" | "cancel" | "move" | "throw" | "flag" | "resign" | "berserk" | "draw" | "chat" | "keep" | "say", _) => Err(Error(409, "not_now")),
             _ => Err(Error(404, "not_found")),
         }
     }
@@ -612,12 +635,13 @@ impl Game {
     }
 
     /// Charges the time the mover (`before`'s Side to move) used, adds the increment once the
-    /// turn passed to the other Side, and starts the clock of whoever moves next.
+    /// turn passed to the other Side, unless they went berserk, and starts the clock of whoever
+    /// moves next.
     fn tick(&self, tx: &mut Transaction, before: &bragd_games::State, next: &bragd_games::State) -> Result<(), Error> {
-        let (Some(_), Some(side)) = (self.clock_ms, before.to_move.map(|s| s.index)) else { return Ok(()) };
+        let (Some(full), Some(side)) = (self.clock_ms, before.to_move.map(|s| s.index)) else { return Ok(()) };
         let to = next.to_move.map(|s| s.index);
-        let added = if to.is_some_and(|t| t != side) { i64::from(self.increment_ms) } else { 0 };
-        let left = i64::from(self.left[side as usize].unwrap_or(0)) - self.elapsed + added;
+        let added = if to.is_some_and(|t| t != side) && !self.berserk[side as usize] { i64::from(self.increment_ms) } else { 0 };
+        let left = i64::from(self.left[side as usize].unwrap_or(full)) - self.elapsed + added;
         let left = i32::try_from(left.max(0)).unwrap_or(i32::MAX);
         let sql = if side == 0 {
             "update public.games set left_first = $2, clock_side = $3, turn_started = now() where id = $1"
@@ -626,6 +650,22 @@ impl Game {
         };
         tx.execute(sql, &[&self.id, &left, &to.map(i16::from)])?;
         Ok(())
+    }
+
+    /// `me` goes berserk: their clock is halved and they lose the increment, for a point more
+    /// if they win (`bragd_clubs::arena`).
+    fn berserk(&self, tx: &mut Transaction, me: uuid::Uuid) -> Res {
+        let side = usize::from(me != self.first);
+        let Some(full) = self.clock_ms.filter(|_| may_berserk(self.arena, &self.status, self.clock_ms, self.berserk[side], self.left[side])) else {
+            return Err(Error(409, "not_now"));
+        };
+        let sql = if side == 0 {
+            "update public.games set berserk_first = true, left_first = $2 where id = $1"
+        } else {
+            "update public.games set berserk_second = true, left_second = $2 where id = $1"
+        };
+        tx.execute(sql, &[&self.id, &(full / 2)])?;
+        Ok(json!({ "berserk": true }))
     }
 
     fn offer(&self, tx: &mut Transaction, by: Option<uuid::Uuid>) -> Res {
@@ -718,6 +758,12 @@ impl Game {
 /// Game between the same two.
 fn lock_order(players: [uuid::Uuid; 2]) -> [usize; 2] {
     if players[0] <= players[1] { [0, 1] } else { [1, 0] }
+}
+
+/// Whether a player may still go berserk: in an arena's Game under way with a clock, not yet
+/// berserk, and their clock never charged by the referee (`left` empty), so they have not moved.
+fn may_berserk(arena: bool, status: &str, clock_ms: Option<i32>, berserk: bool, left: Option<i32>) -> bool {
+    arena && status == "playing" && clock_ms.is_some() && !berserk && left.is_none()
 }
 
 fn playable(variant: &str) -> Result<(), Error> {

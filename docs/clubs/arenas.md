@@ -16,6 +16,7 @@ An arena is an [online Tournament](online-tournaments.md) with no Rounds. It run
 - [Making an arena](#making-an-arena)
 - [Playing](#playing)
 - [Scoring](#scoring)
+- [Berserk](#berserk)
 - [The end](#the-end)
 - [Watching, results and ratings](#watching-results-and-ratings)
 - [Questions](#questions)
@@ -69,10 +70,29 @@ A player who is paired but does not come within the waiting time loses that Game
 | A draw | 1 |
 | A loss | 0 |
 | A win by forfeit | 2, never doubled |
+| A win after going [berserk](#berserk) | 3, or 5 on a streak |
 
-After two wins in a row a player is on a streak, shown as *on a streak* in the standings. Each further win counts double, until a Game is not won. A draw or a loss ends the streak. A win by forfeit neither starts nor ends one. Berserk, giving up half your clock for an extra point, is not there yet.
-
+After two wins in a row a player is on a streak, shown as *on a streak* in the standings. Each further win counts double, until a Game is not won. A draw or a loss ends the streak. A win by forfeit neither starts nor ends one.
 The standings rank by points. Players level on points share a place.
+
+## Berserk
+
+Before your first move in an arena's Game, you may go berserk: press **Berserk** beside the board, or **H**. Your own clock is halved at once, and you play the rest of the Game without the increment. Your opponent's clock does not change, unless they go berserk too. *Berserk* shows beside the name of each player who did. In F1 → Features this is the entry `berserk`.
+
+![Play with Friends, 1100 px wide: an arena Game against Anna before your first move, with Berserk and its key H beside Offer a draw and Resign](../screenshots/berserk-1100.png)
+
+![The same at 390 px: Berserk H below the board](../screenshots/berserk-390.png)
+
+| | |
+|---|---|
+| When | In an arena's Game with a clock, before your first move. Once you have moved, the button is gone and the server refuses it |
+| Your clock | Half of the time control, at once. Time you already used before pressing it still counts |
+| The increment | None for you for the rest of the Game |
+| A win | One point more: 3, or 5 on a streak |
+| A draw or a loss | As without berserk |
+| A win by forfeit | 2, as without berserk |
+
+The extra point follows the common arena convention, as on Lichess: it is added after a streak doubles the win, and it is never doubled itself. A berserk win counts as a win for the streak, like any other. The server's referee enforces all of it: it halves the clock and drops the increment itself, only in an arena's Game, and only before that player's first move.
 
 ## The end
 
@@ -96,6 +116,14 @@ You just played them. Two players never meet twice in a row, so you wait until s
 #### Why did my win count 4?
 
 You had won your last two Games: you were on a streak. Each win counts double until a Game is not won.
+
+#### Why did my win count 5?
+
+You went berserk and were on a streak: the win counts double, 4, and berserk adds 1.
+
+#### Why is the Berserk button gone?
+
+You have moved already, or went berserk once, or the Game has no clock. Berserk is only for the start of an arena's Game.
 
 #### Can I join late?
 

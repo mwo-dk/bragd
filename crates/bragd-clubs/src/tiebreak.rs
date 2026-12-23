@@ -523,7 +523,7 @@ mod tests {
                             ("-", true) => Outcome::BlackForfeit,
                             _ => panic!("{c}"),
                         };
-                        round.games.push(Game { white: p, black: opp, result: Some(result), handicap: 0, playoff: None });
+                        round.games.push(Game { white: p, black: opp, result: Some(result), handicap: 0, playoff: None, berserk: [false; 2] });
                     }
                 }
             }

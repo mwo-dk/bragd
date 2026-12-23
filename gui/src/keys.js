@@ -29,5 +29,6 @@ export function playKey(e) {
   if (key === "f") return "flip";
   if (key === "t") return "throw";
   if (key === "p") return "pass";
+  if (key === "h") return "berserk";
   return null;
 }

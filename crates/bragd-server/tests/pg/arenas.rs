@@ -13,6 +13,8 @@ pub const CASES: &[crate::Case] = &[
     ("blocked_players_are_never_paired_in_an_arena", blocked_players_are_never_paired_in_an_arena),
     ("an_arena_ends_at_its_time_and_its_games_are_played_out", an_arena_ends_at_its_time_and_its_games_are_played_out),
     ("an_arena_has_a_start_a_length_and_no_rounds", an_arena_has_a_start_a_length_and_no_rounds),
+    ("berserk_halves_a_clock_before_the_first_move_and_drops_its_increment", berserk_halves_a_clock_before_the_first_move_and_drops_its_increment),
+    ("berserk_is_refused_outside_an_arena", berserk_is_refused_outside_an_arena),
 ];
 
 /// Seconds since 1970 by the database's clock, `secs` from now.
@@ -33,7 +35,14 @@ fn arena_body(db: &Db, c: &Club) -> Value {
 
 /// Bo, Carl and Dan join as members and Eve as a guest; each says they are there.
 fn arena(db: &Db, c: &Club) -> String {
-    let (s, v) = db.call(&c.anna, "POST", "/v1/tournaments", arena_body(db, c));
+    arena_with(db, c, json!({}))
+}
+
+/// [`arena`], with `extra` in the arena's settings.
+fn arena_with(db: &Db, c: &Club, extra: Value) -> String {
+    let mut body = arena_body(db, c);
+    body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    let (s, v) = db.call(&c.anna, "POST", "/v1/tournaments", body);
     assert_eq!(s, 200, "{v}");
     let id = v["id"].as_str().unwrap().to_string();
     for (m, name) in [(2, "Bo"), (3, "Carl"), (4, "Dan")] {
@@ -195,4 +204,61 @@ fn an_arena_has_a_start_a_length_and_no_rounds(pg: &Pg) {
     let (s, v) = act(&db, &c.anna, &id, "start", json!({}));
     assert_eq!((s, v["status"].as_str(), games(&v).len()), (200, Some("running"), 2), "{v}");
     assert!(v["arena"]["ends_in"].as_i64().is_some_and(|s| s > 3590), "{v}");
+}
+
+fn berserk(db: &Db, u: &User, game: &Value) -> (u16, Value) {
+    db.call(u, "POST", &format!("/v1/games/{}/berserk", game["id"].as_str().unwrap()), json!({}))
+}
+
+fn mv(db: &Db, u: &User, game: &Value, ply: u64, entry: &str) {
+    let (s, v) = db.call(u, "POST", &format!("/v1/games/{}/move", game["id"].as_str().unwrap()), json!({ "ply": ply, "entry": entry }));
+    assert_eq!(s, 200, "{v}");
+}
+
+fn berserk_halves_a_clock_before_the_first_move_and_drops_its_increment(pg: &Pg) {
+    let db = pg.fresh();
+    let c = club(&db);
+    // A large increment, so the real time between the requests cannot blur what is proved.
+    let id = arena_with(&db, &c, json!({ "increment": 60 }));
+    wait(&db, &id, 601);
+    tick(&db);
+    // Bo has White against Carl.
+    let g = my_game(&db, &c.bo);
+    assert_eq!((&g["berserk"]["may"], &g["berserk"]["sides"]), (&json!(true), &json!([false, false])), "{g}");
+    assert_eq!(berserk(&db, &c.bo, &g).0, 200);
+    let g = my_game(&db, &c.bo);
+    let left = g["clock"]["left"][0].as_i64().unwrap();
+    assert!((80000..=90000).contains(&left), "half of 3 minutes, running: {g}");
+    assert_eq!(g["clock"]["left"][1], 180000, "Carl's clock is his own: {g}");
+    assert_eq!((&g["berserk"]["may"], &g["berserk"]["sides"]), (&json!(false), &json!([true, false])), "{g}");
+    assert_eq!(berserk(&db, &c.bo, &g), (409, json!({ "error": "not_now" })), "once only");
+    // Bo moves: no increment for him. Carl moves: his 60 s come.
+    mv(&db, &c.bo, &g, 0, "e2e4");
+    assert!(my_game(&db, &c.bo)["clock"]["left"][0].as_i64().unwrap() <= 90000, "no increment once berserk");
+    assert_eq!(my_game(&db, &c.carl)["berserk"]["may"], true, "Carl has not moved yet");
+    mv(&db, &c.carl, &g, 1, "e7e5");
+    let g = my_game(&db, &c.carl);
+    assert!(g["clock"]["left"][1].as_i64().unwrap() > 180000, "Carl's increment: {g}");
+    assert_eq!(g["berserk"]["may"], false, "Carl has moved");
+    assert_eq!(berserk(&db, &c.carl, &g), (409, json!({ "error": "not_now" })));
+    // Bo wins berserk: 3 points, where Eve's plain win over Dan is 2.
+    resign(&db, &c.carl);
+    resign(&db, &c.dan);
+    tick(&db);
+    let v = view(&db, &c.anna, &id);
+    let t: Tournament = serde_json::from_value(v["tournament"].clone()).unwrap();
+    assert_eq!(t.played[0].games[0].berserk, [true, false], "{v}");
+    assert_eq!(t.points(), [6, 0, 0, 4], "in halves");
+}
+
+fn berserk_is_refused_outside_an_arena(pg: &Pg) {
+    let db = pg.fresh();
+    let (anna, bo) = (db.user("Anna"), db.user("Bo"));
+    let (s, v) = db.call(&anna, "POST", "/v1/games", json!({ "opponent": "Bo", "variant": "chess", "side": "first", "minutes": 3 }));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(db.call(&bo, "POST", &format!("/v1/games/{}/accept", v["id"].as_str().unwrap()), json!({})).0, 200);
+    let g = my_game(&db, &anna);
+    assert_eq!(g["berserk"]["may"], false, "{g}");
+    assert_eq!(berserk(&db, &anna, &g), (409, json!({ "error": "not_now" })));
+    assert!(my_game(&db, &anna)["clock"]["left"][0].as_i64().unwrap() > 90000, "the clock is whole");
 }
