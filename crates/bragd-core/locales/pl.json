@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Włącz",
  "notice.open_settings": "Ustawienia → {area}",
  "notice.source_out_of_scope": "Ta wersja Bragda nie może jeszcze pobrać {source}.",
+ "notice.source_lumbras_by_hand": "Bragd nie może pobrać LumbrasGigaBase. Pobierz ją ręcznie ze strony, a następnie otwórz jej plik .si5 w: Szachy → Bazy danych → Pliki.",
  "setting.board_theme": "Motyw planszy",
  "setting.board_theme.hint": "Cztery kolory każdej planszy: jasne pole, ciemne pole, podświetlenie i znacznik. „Jak motyw” bierze je z motywu.",
  "setting.check_updates": "Sprawdzaj, czy jest nowa wersja",

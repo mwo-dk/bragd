@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Ενεργοποίηση",
  "notice.open_settings": "Ρυθμίσεις → {area}",
  "notice.source_out_of_scope": "Αυτή η έκδοση του Bragd δεν μπορεί ακόμη να λάβει από {source}.",
+ "notice.source_lumbras_by_hand": "Το Bragd δεν μπορεί να λάβει το LumbrasGigaBase. Κατεβάστε το μόνοι σας από τον ιστότοπό του και μετά ανοίξτε το αρχείο .si5 του στο Σκάκι → Βάσεις δεδομένων → Αρχεία.",
  "setting.board_theme": "Θέμα σκακιέρας",
  "setting.board_theme.hint": "Τα τέσσερα χρώματα κάθε σκακιέρας: ανοιχτό τετράγωνο, σκούρο τετράγωνο, επισήμανση και σημάδι. Το Σύμφωνα με το θέμα τα παίρνει από το θέμα.",
  "setting.check_updates": "Έλεγχος για νέα έκδοση",

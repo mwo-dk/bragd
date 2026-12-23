@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Lülita sisse",
  "notice.open_settings": "Sätted → {area}",
  "notice.source_out_of_scope": "Selle Bragdi versiooniga ei saa veel {source} alla laadida.",
+ "notice.source_lumbras_by_hand": "Bragd ei saa LumbrasGigaBase'i alla laadida. Laadige see käsitsi alla selle lehelt ja avage seejärel selle .si5-fail menüüs Male → Andmebaasid → Failid.",
  "setting.board_theme": "Laua värvid",
  "setting.board_theme.hint": "Iga laua neli värvi: hele väli, tume väli, esiletõst ja märgis. Kujundusega sobiv võtab need kujundusest.",
  "setting.check_updates": "Otsi uut versiooni",

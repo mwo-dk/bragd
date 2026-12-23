@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Aktibatu",
  "notice.open_settings": "Ezarpenak → {area}",
  "notice.source_out_of_scope": "Bragd bertsio honek ezin du oraindik {source} eskuratu.",
+ "notice.source_lumbras_by_hand": "Bragd-ek ezin du LumbrasGigaBase eskuratu. Deskargatu eskuz bere webgunetik, eta ondoren ireki .si5 fitxategia Xakea → Datu-baseak → Fitxategiak atalean.",
  "setting.board_theme": "Taularen gaia",
  "setting.board_theme.hint": "Taula guztien lau koloreak: karratu argia, karratu iluna, nabarmenketa eta markatzailea. Gaiaren araberakoa aukerak gaitik hartzen ditu.",
  "setting.check_updates": "Bilatu bertsio berria",

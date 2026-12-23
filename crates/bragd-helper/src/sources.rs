@@ -431,6 +431,15 @@ impl Fetcher for Account<'_> {
 /// The text key of the error a Source this version does not fetch gives when asked to.
 pub const OUT_OF_SCOPE: &str = "notice.source_out_of_scope";
 
+/// What Sources says under a Source this version does not fetch: how to get its Games by hand
+/// where there is a way, else that it cannot fetch it yet.
+pub fn later_text(a: &About) -> String {
+    match a.id.as_str() {
+        "lumbras" => bragd_core::t!("notice.source_lumbras_by_hand"),
+        _ => bragd_core::t!(OUT_OF_SCOPE, "source" => a.name),
+    }
+}
+
 /// The Week in Chess: a zip of PGN every week, numbered.
 pub struct Twic;
 

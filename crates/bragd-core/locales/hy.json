@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Միացնել",
  "notice.open_settings": "Կարգավորումներ → {area}",
  "notice.source_out_of_scope": "Bragd-ի այս տարբերակը դեռ չի կարող ստանալ {source}-ը։",
+ "notice.source_lumbras_by_hand": "Bragd-ը չի կարող ստանալ LumbrasGigaBase-ը։ Ներբեռնեք այն ձեռքով նրա կայքից, ապա բացեք դրա .si5 ֆայլը Շախմատ → Բազաներ → Ֆայլեր բաժնում։",
  "setting.board_theme": "Տախտակի թեմա",
  "setting.board_theme.hint": "Յուրաքանչյուր տախտակի չորս գույները՝ բաց քառակուսի, մուգ քառակուսի, ընդգծում և նշան։ Համապատասխանեցնել թեմային վերցնում է դրանք թեմայից։",
  "setting.check_updates": "Ստուգել նոր տարբերակի առկայությունը",

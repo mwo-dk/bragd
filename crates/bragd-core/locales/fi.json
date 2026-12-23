@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Kytke päälle",
  "notice.open_settings": "Asetukset → {area}",
  "notice.source_out_of_scope": "Tämä Bragdin versio ei vielä pysty hakemaan lähdettä {source}.",
+ "notice.source_lumbras_by_hand": "Bragd ei voi hakea LumbrasGigaBasea. Lataa se itse sen sivustolta ja avaa sitten sen .si5-tiedosto kohdassa Shakki → Tietokannat → Tiedostot.",
  "setting.board_theme": "Laudan värit",
  "setting.board_theme.hint": "Jokaisen laudan neljä väriä: vaalea ruutu, tumma ruutu, korostus ja merkki. Teeman mukainen ottaa ne teemasta.",
  "setting.check_updates": "Tarkista uusi versio",

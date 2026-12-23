@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Slå til",
  "notice.open_settings": "Indstillinger → {area}",
  "notice.source_out_of_scope": "Denne version af Bragd kan endnu ikke hente {source}.",
+ "notice.source_lumbras_by_hand": "Bragd kan ikke hente LumbrasGigaBase. Hent den selv fra dens side, og åbn så dens .si5-fil under Skak → Databaser → Filer.",
  "setting.board_theme": "Brætfarver",
  "setting.board_theme.hint": "De fire farver på hvert bræt: lys rude, mørk rude, fremhævning og markør. Passer til temaet tager dem fra temaet.",
  "setting.check_updates": "Søg efter en ny version",

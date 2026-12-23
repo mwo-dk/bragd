@@ -69,7 +69,13 @@ A Library keeps the comments and move glyphs of a Game's main line from 0.5.0. A
 
 #### What does a Library do with very large files?
 
-A PGN or PDN file, packed or not, and every zip is read as a stream, one Game at a time. Nothing is unpacked to disk, and memory stays small whatever the file's size.
+A PGN or PDN file, packed or not, and every zip is read as a stream, one Game at a time. Nothing is unpacked to disk, and memory stays small whatever the file's size. The Games are read on every core.
+
+#### How long does a very large import take, and how much space?
+
+A Library takes about 4.7 KB a chess Game of 80 plies. Most of it is the index of every position each Game reaches, which finds the Games that reach a position. A million Games took 25 minutes on a busy desktop, about half of it making the indexes at the end. LumbrasGigaBase's 13.5 million Games take some six hours there and about 65 GB of disk.
+
+Once an import has added as many Games as the Library had before (and at least 20,000), it sets the Library's search indexes aside and makes them again at its end, in one pass. Duplicates are still merged as the Games come in. Meanwhile the Library stays usable, but searches by player, ECO, date, rating or position are slow until the import ends. The last minutes of such an import go to making the indexes again, with its count standing still. If the import is cut off, the indexes are made again the next time the Library is opened.
 
 #### Does the Games list show only the Family I came from?
 

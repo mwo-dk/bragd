@@ -516,7 +516,7 @@ pub fn sources_list(k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Sources
         .map(|(a, o, m, list, parts)| SourceView {
             parts,
             months: a.months,
-            later: if a.fetchable { String::new() } else { t!(sources::OUT_OF_SCOPE, "source" => a.name) },
+            later: if a.fetchable { String::new() } else { sources::later_text(&a) },
             account: bragd_online::server::find(&a.account).map(|s| t!("source.account", "server" => s.name)).unwrap_or_default(),
             more: list.is_some_and(|l| !l.suggested(&tags)) && !o.enabled,
             family_name: if a.family.is_empty() { t!("source.any_family") } else { t!(&format!("family.{}", a.family)) },

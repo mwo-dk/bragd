@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Slå på",
  "notice.open_settings": "Inställningar → {area}",
  "notice.source_out_of_scope": "Den här versionen av Bragd kan ännu inte hämta {source}.",
+ "notice.source_lumbras_by_hand": "Bragd kan inte hämta LumbrasGigaBase. Ladda ner den själv från dess webbplats och öppna sedan dess .si5-fil under Schack → Databaser → Filer.",
  "setting.board_theme": "Brädtema",
  "setting.board_theme.hint": "De fyra färgerna på varje bräde: ljus ruta, mörk ruta, markering och märke. Samma som tema tar dem från temat.",
  "setting.check_updates": "Sök efter ny version",

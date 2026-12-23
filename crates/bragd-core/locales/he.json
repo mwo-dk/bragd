@@ -144,6 +144,7 @@
  "notice.family_turn_on": "הפעלה",
  "notice.open_settings": "הגדרות → {area}",
  "notice.source_out_of_scope": "גרסה זו של Bragd עדיין לא יכולה לטעון את {source}.",
+ "notice.source_lumbras_by_hand": "Bragd אינו יכול להוריד את LumbrasGigaBase. הורידו אותה ידנית מהאתר שלה, ואז פתחו את קובץ ה-.si5 שלה תחת שחמט → מסדי נתונים → קבצים.",
  "setting.board_theme": "ערכת לוח",
  "setting.board_theme.hint": "ארבעת הצבעים של כל לוח: ריבוע בהיר, ריבוע כהה, הדגשה וסימון. באפשרות \"לפי ערכת הנושא\" הם נלקחים מערכת הנושא.",
  "setting.check_updates": "בדיקת גרסה חדשה",

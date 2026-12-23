@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Zet aan",
  "notice.open_settings": "Instellingen → {area}",
  "notice.source_out_of_scope": "Deze versie van Bragd kan {source} nog niet ophalen.",
+ "notice.source_lumbras_by_hand": "Bragd kan LumbrasGigaBase niet ophalen. Download het zelf van de site en open daarna het .si5-bestand onder Schaken → Databases → Bestanden.",
  "setting.board_theme": "Bordthema",
  "setting.board_theme.hint": "De vier kleuren van elk bord: licht veld, donker veld, markering en merkteken. Volgt thema neemt ze van het thema.",
  "setting.check_updates": "Op een nieuwe versie controleren",

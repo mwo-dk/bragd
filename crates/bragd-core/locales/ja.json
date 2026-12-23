@@ -144,6 +144,7 @@
  "notice.family_turn_on": "オンにする",
  "notice.open_settings": "設定 → {area}",
  "notice.source_out_of_scope": "このバージョンの Bragd では、{source} をまだ取得できません。",
+ "notice.source_lumbras_by_hand": "Bragd では LumbrasGigaBase を取得できません。サイトから手動でダウンロードしてから、チェス → データベース → ファイル で .si5 ファイルを開いてください。",
  "setting.board_theme": "盤のテーマ",
  "setting.board_theme.hint": "すべての盤の四つの色：明るいマス、暗いマス、強調、目印。「テーマに合わせる」を選ぶと、テーマから色を取ります。",
  "setting.check_updates": "新しいバージョンを確認",

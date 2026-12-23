@@ -144,6 +144,7 @@
  "notice.family_turn_on": "Ieslēgt",
  "notice.open_settings": "Iestatījumi → {area}",
  "notice.source_out_of_scope": "Šī Bragd versija vēl nevar lejupielādēt {source}.",
+ "notice.source_lumbras_by_hand": "Bragd nevar lejupielādēt LumbrasGigaBase. Lejupielādējiet to pašrocīgi no tās vietnes, pēc tam atveriet tās .si5 failu: Šahs → Datubāzes → Faili.",
  "setting.board_theme": "Dēļa tēma",
  "setting.board_theme.hint": "Katra dēļa četras krāsas: gaišs lauciņš, tumšs lauciņš, izcēlums un marķieris. Pēc tēmas paņem tās no tēmas.",
  "setting.check_updates": "Pārbaudīt, vai ir jauna versija",

@@ -4,7 +4,8 @@
 
 A Source is where Games come from, such as The Week in Chess. When a Source is on, the [Helper](helper.md) fetches it on its schedule and imports its Games through its Routes: into `main.bragd` unless you add others. Every Source is off until you turn it on, and its size per fetch and schedule, such as *about 1.5 MB a week*, is shown before it downloads anything. You can also add any address of a game file as a custom URL Source, and remove it again.
 
-![The Sources tab for chess: The Week in Chess, the Lichess database, the FICS games database and PGN Mentor, each with its size, last fetch, Options and Fetch now, then LumbrasGigaBase and pychess with no box to tick and a line saying this version cannot fetch them yet, the rating lists with More lists folded, and Add a custom URL at the bottom](../screenshots/databases-sources-1100.png)
+![The Sources tab for chess: The Week in Chess, the Lichess database, the FICS games database and PGN Mentor, each with its size, last fetch, Options and Fetch now, then LumbrasGigaBase with a line saying to download it by hand and open its .si5 file, and pychess with a line saying this version cannot fetch it yet, both with no box to tick, the rating lists with More lists folded, and Add a custom URL at the bottom](../screenshots/databases-sources-1100.png)
+<!-- screenshot: databases-sources-1100.png: the LumbrasGigaBase line saying to download it by hand and open its .si5 file under Chess → Databases → Files -->
 *Databases → Sources.*
 
 ## Contents
@@ -52,7 +53,7 @@ The install wizard's Knowledge step offers TWIC too, ticked ([The install wizard
 | `jca-ratings` | Japan Chess Association (JCA) | chess | 0.1 MB | Monthly |
 | `eso-ratings` | Hellenic Chess Federation (ΕΣΟ) | chess | 3.9 MB | Monthly |
 
-Some well-known Sources are listed but not fetched by this version: LumbrasGigaBase and pychess. Sources shows each with its address and *This version of Bragd cannot fetch it yet*, and no box to tick. The install wizard names those of your Families in one line, *Coming later*.
+Some well-known Sources are listed but not fetched by this version: LumbrasGigaBase and pychess. Sources shows each with its address and no box to tick. Under LumbrasGigaBase it says to download it by hand and open its `.si5` file under **Chess → Databases → Files**; under pychess, *This version of Bragd cannot fetch it yet*. The install wizard names those of your Families in one line, *Coming later*.
 
 **Parts and months.** The Lichess database, FICS and PGN Mentor have **What to fetch** in their Options: Variants, game types or sections. The Lichess database and FICS, a file a month, also have **First month**, the month their first fetch starts from. Each has a page of its own, linked in the table.
 
@@ -130,7 +131,7 @@ No. Every Source starts off. Nothing is fetched until you tick it, or tick it in
 
 #### Why can I not tick LumbrasGigaBase?
 
-Bragd does not fetch it, and no version is planned to. Each download on its site starts only after you tick that you agree to its CC BY-NC 4.0 licence, which the site records, then passes a security check in the page; agreeing to a licence is yours to do. Sources lists it all the same, so you know where it is. Download the `.7z` yourself, unpack it with 7-Zip, and open the `.si5` file in place as a [Foreign database](foreign-databases.md): its 13.5 million Games list in under a minute the first time. From there you can import it into a Library.
+Bragd does not fetch it, and no version is planned to. Each download on its site starts only after you tick that you agree to its CC BY-NC 4.0 licence, which the site records, then passes a security check in the page; agreeing to a licence is yours to do. Sources lists it all the same, so you know where it is. Download the `.7z` yourself, unpack it with 7-Zip, and open its `.si5` file under **Chess → Databases → Files**. It opens in place as a [Foreign database](foreign-databases.md), where its 13.5 million Games list, filter and replay at once. You can also import it into a Library ([Libraries](libraries.md)).
 
 #### Why can I not tick pychess?
 

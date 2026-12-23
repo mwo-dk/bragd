@@ -144,6 +144,7 @@
  "notice.family_turn_on": "روشن کردن",
  "notice.open_settings": "تنظیمات → {area}",
  "notice.source_out_of_scope": "این نسخهٔ Bragd هنوز نمی‌تواند {source} را دریافت کند.",
+ "notice.source_lumbras_by_hand": "Bragd نمی‌تواند LumbrasGigaBase را دریافت کند. آن را خودتان از سایتش دانلود کنید، سپس فایل .si5 آن را زیر شطرنج → پایگاه‌های داده → پرونده‌ها باز کنید.",
  "setting.board_theme": "پوسته‌ی صفحه‌ی بازی",
  "setting.board_theme.hint": "چهار رنگ هر صفحه: خانه‌ی روشن، خانه‌ی تیره، برجسته‌سازی و نشانگر. «مطابق پوسته» آن‌ها را از پوسته می‌گیرد.",
  "setting.check_updates": "بررسی نسخه‌ی تازه",
