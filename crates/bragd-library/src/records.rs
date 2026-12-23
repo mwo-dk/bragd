@@ -167,13 +167,13 @@ fn tafl(text: &str) -> Read {
         Some(Error::Unreadable { word, .. } | Error::Refused { word, .. } | Error::Captures { word, .. }) => Some(Stop::Word(word.clone())),
         _ => None,
     };
-    let Some(rules) = g.rules else {
+    let Some(rules) = g.full_rules() else {
         // A Variant `bragd_games` does not have: kept with its tags, replayed with no board.
         return Read { game: NewGame::played("tafl", "tafl", None, vec![], &[], tags, g.result()), stop };
     };
     // The Variant's own start under its own rules needs no initial position; any other is the
     // position, then where the record's rules differ from the Variant's.
-    let own = rules_tafl::Ruleset::from_key(rules.key) == Some(rules);
+    let own = rules_tafl::Rules::from_key(rules.key) == Some(rules);
     let start = g.start.filter(|p| !own || *p != rules.starting_position()).map(|p| bragd_games::tafl_setup(&p, &rules));
     let entries = g.plies.iter().map(|p| p.mv.to_wire()).collect();
     played(rules.key, start, entries, tags, g.result(), stop)
@@ -313,8 +313,12 @@ mod tests {
         assert_eq!((r.stop, r.game.variant.as_str(), r.game.moves.len()), (None, "brandubh", 1));
         assert_eq!(r.game.start.as_deref(), Some("...X.../...X.../...O.../XXOKOXX/...O.../...X.../...X... ks:w cenhe: cenh:"));
         // Rules no ruleset can be made to play: the record's tags, and what it asks for.
+        let r = read(Format::Tafl, &otg.replace("ks:n", "ber:c")).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Unsupported("ber:c".into())), 0));
+        // A king strong only by the throne is played, and stored after the start.
         let r = read(Format::Tafl, &otg.replace("ks:n", "ks:c")).unwrap();
-        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Unsupported("ks:c".into())), 0));
+        assert_eq!((r.stop, r.game.moves.len()), (None, 1));
+        assert!(r.game.start.as_deref().is_some_and(|s| s.ends_with(" ks:c cenhe: cenh:")), "{:?}", r.game.start);
     }
 
     fn format_family(f: Format) -> &'static str {

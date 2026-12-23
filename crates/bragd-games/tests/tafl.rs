@@ -81,8 +81,19 @@ fn a_records_rules_after_its_picture_are_played() {
         assert!(matches!(replay::<&str>("brandubh", Some(&format!("{board} {bad}")), &[]), Err(GameError::BadPosition { .. })), "{bad}");
     }
     // The words read back from a set-up: only where the rules differ.
-    let rules = rules_tafl::Ruleset { king_capture: rules_tafl::KingCapture::LikeASoldier, ..rules_tafl::BRANDUBH };
+    let mut rules = rules_tafl::Rules::from(rules_tafl::BRANDUBH);
+    assert!(rules.set_otn("ks", "w"));
     let position = rules_tafl::BRANDUBH.starting_position();
     assert_eq!(bragd_games::tafl_setup(&position, &rules), format!("{} ks:w", start_position("brandubh").unwrap()));
-    assert_eq!(bragd_games::tafl_setup(&position, &rules_tafl::BRANDUBH), start_position("brandubh").unwrap());
+    assert_eq!(bragd_games::tafl_setup(&position, &rules_tafl::Rules::from(rules_tafl::BRANDUBH)), start_position("brandubh").unwrap());
+}
+
+/// `ks:c` after the picture: two attackers take a king on c3, away from the throne, as Bragd's
+/// brandubh, whose king is strong everywhere, does not.
+#[test]
+fn a_king_strong_only_by_the_throne_is_taken_by_two_away_from_it() {
+    let board = "......./......./......./......./.XK...X/......./....O..";
+    assert!(replay("brandubh", Some(board), &["g3d3"]).unwrap().outcome.is_none());
+    let state = replay("brandubh", Some(&format!("{board} ks:c")), &["g3d3"]).unwrap();
+    assert_eq!(state.outcome.map(|o| o.result), Some("1-0".to_string()));
 }

@@ -482,8 +482,8 @@ pub fn bot_move<S: AsRef<str>>(key: &str, initial: Option<&str>, entries: &[S]) 
 
 /// A tafl Game's initial position as the tafl Variants take it: the picture of `position`, rows
 /// top first joined by `/`, then where `rules` differs from the ruleset of its key (OpenTafl's
-/// `esc:e`, `ks:w`…) and `atkf:n` when the defenders move first.
-pub fn tafl_setup(position: &rules_tafl::Position, rules: &rules_tafl::Ruleset) -> String {
+/// `esc:e`, `ks:c`…) and `atkf:n` when the defenders move first.
+pub fn tafl_setup(position: &rules_tafl::Position, rules: &rules_tafl::Rules) -> String {
     tafl::setup(position, rules)
 }
 

@@ -242,16 +242,19 @@ tag.
 - **Tags** are `[name:value]`, kept in the file's order. `attackers`, `defenders`, `event`,
   `site`, `date` and `result` (`1` the attackers won, `-1` the defenders, `0` a draw, `?`) are
   the usual ones. `position` sets up a position on the rules tag's board.
-- **The rules tag** is OpenTafl Notation's rules string. The reader finds the one of
-  `rules-tafl`'s rulesets (Copenhagen, Fetlar, brandubh, tablut) it describes, by `dim`, `esc`,
-  `ks`, `ka`, `sw`, `efe`, `surf` and the throne's `cenp`, `cenhe` and `cenh`, with OpenTafl's
-  defaults for those left out. When none has that combination, `Game::rules` is the nearest of the
-  board's size (7, 9 or 11) with the tag's choices in place of its own, under the nearest one's
-  `key`. `atkf` says who moves first, and `start` (or `starti`, rank by rank from the top) where
-  the pieces stand. The rest must say what Bragd's rulesets do (the corners as they are, no
-  fortress, no speed limit, no berserk moves, no pieces but soldiers and the king), or the game
-  stops with `Error::Unsupported` and the entry. `name`, `tfr` and the rules of pieces Bragd has none of are
-  not looked at: repetition follows the ruleset.
+- **The rules tag** is OpenTafl Notation's rules string. Its rules entries are read by
+  `rules_tafl::Rules::set_otn`, over OpenTafl's defaults (`rules_tafl::rules::OTN_DEFAULTS`):
+  `esc`, `ks` (`s`, `c`, `m`, `w`), `ka` (`y`, `a`, `h`, `n`), `sw`, `efe`, `surf` and the
+  throne's `cenp`, `cenhe` and `cenh`. The reader finds the one of `rules-tafl`'s rulesets
+  (Copenhagen, Fetlar, brandubh, tablut) they describe. When none has those rules, the rules are
+  the nearest ruleset of the board's size (7, 9 or 11) with the tag's in place of its own, under
+  the nearest one's `key`. `Game::rules` is their `Ruleset`, and `Game::full_rules` the
+  `rules_tafl::Rules` with the ones a `Ruleset` cannot say (`ks:c`, `ka:a`, `ka:h`, `cenh` naming
+  the defenders). `atkf` says who moves first, and `start` (or `starti`, rank by rank from the
+  top) where the pieces stand. The rest must say what Bragd's rulesets do (the corners as they
+  are, no fortress, no speed limit, no berserk moves, no pieces but soldiers and the king), or the
+  game stops with `Error::Unsupported` and the entry. `name`, `tfr` and the rules of pieces Bragd
+  has none of are not looked at: repetition follows the ruleset.
 - **Turns** are a number and a move of each side: `12. d1-d3 h6-h9`. A move is `from-to`, with
   an optional piece letter before it (`Ke5-e1`), captures after `x` (`f4-f6xe6/g5`) and info
   symbols after (`+`, `-`, `++`, `--`). Captures written must be the ones the rules take

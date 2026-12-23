@@ -73,13 +73,12 @@ A money-play option. A player who is doubled may take and at once double again, 
 
 #### Which tafl records does Bragd not play?
 
-Bragd plays a record under the ruleset of its board's size that is nearest to its rules tag, with the tag's own choices in place: the escape (corners or edges), how the king is captured and whether he is armed, what the throne is hostile to and who may pass it, the shieldwall, the exit fort, encirclement, and who moves first. OpenTafl's own brandubh, with its weak king, is one of these. The *Rules* header shows the record's rules tag.
+Bragd plays a record under the ruleset of its board's size that is nearest to its rules tag, with the tag's own choices in place: the escape (corners or edges), how the king is captured (also a king strong only on and beside the throne, `ks:c`), whether he takes part in captures (also only as the far side of one, `ka:a`, or only as the piece that moves, `ka:h`), what the throne is hostile to (also to the defenders with the king on it) and who may pass it, the shieldwall, the exit fort, encirclement, and who moves first. OpenTafl's own brandubh, with its weak king, is one of these. The *Rules* header shows the record's rules tag.
 
 What no ruleset of Bragd's can be made to play stops the record, and its replay names what it asks for. An import keeps its players and result without moves.
 
 | What the rules tag asks for | Issue |
 |---|---|
-| A king strong only on the throne (`ks:c`), a half-armed king (`ka:a`, `ka:h`) | [#638](https://github.com/mwo-dk/bragd/issues/638) |
 | Other corners or centres, fortresses, speed limits, Linnaean capture | [#639](https://github.com/mwo-dk/bragd/issues/639) |
 | Berserk moves, knights, commanders, mercenaries and guards | [#640](https://github.com/mwo-dk/bragd/issues/640) |
 | A board other than 7, 9 or 11 squares | [#641](https://github.com/mwo-dk/bragd/issues/641) |
