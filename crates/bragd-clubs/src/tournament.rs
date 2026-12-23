@@ -41,6 +41,9 @@ pub enum System {
         #[serde(default)]
         standings: DropIn,
     },
+    /// Run online only, for a fixed time: whoever is free is paired at once, with no Rounds
+    /// (`crate::arena`). Each Round of its record is one Game.
+    Arena,
 }
 
 /// How a Drop-in tournament ranks its players.
@@ -76,6 +79,7 @@ impl System {
             System::Scheveningen { double: false } => "tournaments.system.scheveningen",
             System::Scheveningen { double: true } => "tournaments.system.double_scheveningen",
             System::DropIn { .. } => "tournaments.system.drop_in",
+            System::Arena => "tournaments.system.arena",
         }
     }
 
@@ -90,6 +94,7 @@ impl System {
             System::Monrad | System::Nordic | System::DropIn { .. } => "CUSTOM_SWISS",
             System::Knockout => "CUSTOM_KNOCKOUT",
             System::Scheveningen { .. } => "CUSTOM_SCHEVENINGEN",
+            System::Arena => "CUSTOM_ARENA",
         }
     }
 }
@@ -679,6 +684,10 @@ impl Tournament {
 
     /// Each player's points so far, in halves.
     pub fn points(&self) -> Vec<u32> {
+        if self.system == System::Arena {
+            let games: Vec<Game> = self.played.iter().flat_map(|r| r.games.iter().copied()).collect();
+            return crate::arena::scores(self.players.len(), &games).iter().map(|s| s.points).collect();
+        }
         self.slots().iter().map(|s| s.iter().map(|x| x.points()).sum()).collect()
     }
 
@@ -710,6 +719,9 @@ impl Tournament {
 
     /// Why the next Round cannot be paired yet, if it cannot.
     pub fn can_pair(&self) -> Result<()> {
+        if self.system == System::Arena {
+            return Err(Error::Invalid("tournaments.error.arena"));
+        }
         if self.played.last().is_some_and(|r| !r.complete()) {
             return Err(Error::Invalid("tournaments.error.results_missing"));
         }
@@ -734,7 +746,7 @@ impl Tournament {
                 let ga = (pairing::baku_group(f.len() as u32) as usize).min(f.len());
                 f[..ga].to_vec()
             }
-            System::Dutch { baku: false } | System::Nordic | System::DropIn { .. } => vec![],
+            System::Dutch { baku: false } | System::Nordic | System::DropIn { .. } | System::Arena => vec![],
             System::Monrad => draw(self.players.len()),
             System::RoundRobin { .. } | System::Knockout => field().collect(),
             System::Scheveningen { .. } => {
@@ -756,6 +768,7 @@ impl Tournament {
         let seeds = if self.seeds.is_empty() { self.first_seeds()? } else { self.seeds.clone() };
         let too_few = || Error::Invalid("tournaments.error.too_few");
         let (order, pr) = match self.system {
+            System::Arena => return Err(Error::Invalid("tournaments.error.arena")),
             System::Dutch { .. } | System::Monrad | System::Nordic | System::DropIn { .. } => {
                 // Monrad numbers by the draw, the others by strength.
                 let order = if self.system == System::Monrad { seeds.clone() } else { self.seeding() };
@@ -921,7 +934,7 @@ impl Tournament {
                     Err(e) => return Err(pairing_error(e)),
                 }
             }
-            System::Monrad | System::Nordic | System::DropIn { .. } => {}
+            System::Monrad | System::Nordic | System::DropIn { .. } | System::Arena => {}
             System::RoundRobin { .. } | System::Knockout | System::Scheveningen { .. } => {
                 let (ours, our_bye) = before.propose()?;
                 let mut a: Vec<_> = pairs.to_vec();

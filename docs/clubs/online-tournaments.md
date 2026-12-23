@@ -211,4 +211,4 @@ It is the Crawford game. When a player first comes within 1 point of winning the
 Members of the Club and the players whose Game is not on. It is kept on the Bragd server with the Tournament. Watching with a public code shows no Chat.
 
 ---
-[← Previous: Team Leagues](leagues.md) · [Next: Reporting results to your federation →](reporting-results.md)
+[← Previous: Team Leagues](leagues.md) · [Next: Club arenas →](arenas.md)

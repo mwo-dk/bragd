@@ -2,7 +2,7 @@
 
 # Tournaments
 
-A Club runs its own Tournaments, in any of nine pairing systems: a Swiss by FIDE's Dutch rules (with Baku acceleration if you like), Monrad, the Nordic Swiss, a Drop-in, a single or double round-robin, a knockout, or a single or double Scheveningen between two teams. On the night you check players in, pair the Round, show the pairings on a second screen, enter the results and publish the standings. A director can change any pairing. Bragd says which rules the change breaks and keeps it in the Tournament's log with the reason. Players level on points are ordered by FIDE's tiebreaks, in the order you choose. A Tournament is kept in its Club's file, so a copy of the Club carries its Tournaments. In F1 → Features this is the entry `tournaments`.
+A Club runs its own Tournaments, in any of ten pairing systems: a Swiss by FIDE's Dutch rules (with Baku acceleration if you like), Monrad, the Nordic Swiss, a Drop-in, a single or double round-robin, a knockout, a single or double Scheveningen between two teams, or an [arena](arenas.md) on the Bragd server. On the night you check players in, pair the Round, show the pairings on a second screen, enter the results and publish the standings. A director can change any pairing. Bragd says which rules the change breaks and keeps it in the Tournament's log with the reason. Players level on points are ordered by FIDE's tiebreaks, in the order you choose. A Tournament is kept in its Club's file, so a copy of the Club carries its Tournaments. In F1 → Features this is the entry `tournaments`.
 
 ![A Tournament open, taking the Clubs page: Back to the Club, the Rounds tab with Round 2's boards and results, and the buttons Show on a second screen, Change the pairing and Pair again](../screenshots/tournaments-1100.png)
 *A Tournament open on its Rounds tab.*
@@ -57,6 +57,7 @@ An open Tournament takes the Clubs page: the members, the Leagues and the audit 
 | Round-robin, double round-robin | Everyone meets everyone, once or twice, by FIDE's Berger tables ([Round-robin](../reference/round-robin-and-knockout.md)) | From the players | A free Round, no points |
 | Knockout | The loser of each match is out. Seeds go by rating, and when the field is not 2, 4, 8, 16, … the top seeds go straight to Round 2 | From the players | Straight through |
 | Scheveningen, double Scheveningen | Team 1 against team 2: every player meets every player of the other team, once or twice | From the players | None |
+| Arena | Online only, for a fixed time: whoever is free is paired at once, by score then rating, with streaks ([Club arenas](arenas.md)) | None | None |
 
 The Swiss systems take late entries and pair whoever is checked in. A round-robin, a knockout and a Scheveningen fix their players when Round 1 is paired and take no new ones after that.
 
