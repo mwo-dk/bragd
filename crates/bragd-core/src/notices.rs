@@ -132,6 +132,7 @@ pub fn tablebase_hint(cfg: &Config, st: &mut AppState) -> Option<Notice> {
 const KEYED: [(&str, &str, &str); 6] = [
     ("new", "play.new_game", "{mod}+N"),
     ("undo", "play.undo", "{mod}+Z"),
+    ("save", "db.save_as", "{mod}+S"),
     ("flip", "play.flip", "F"),
     ("throw", "play.throw", "T"),
     ("pass", "move.pass", "P"),

@@ -34,7 +34,7 @@ Nothing. Every Variant can be played against yourself, with no Engine and no dow
 
 In a Family you have not played yet, a line above the board offers **Learn to play**, its tutorial ([Learn to play](learn.md)). It goes once you have made a move in a Game of that Family, or reached one of its steps.
 
-Every step works from the keyboard too: **Tab** to the board, the arrows move a ring, **Enter** picks, and **Ctrl+N**, **Ctrl+Z**, **F**, **T** and **P** press New game, Undo, Flip board, Throw and Pass ([Keyboard](../getting-started/keyboard.md)).
+Every step works from the keyboard too: **Tab** to the board, the arrows move a ring, **Enter** picks, and **Ctrl+N**, **Ctrl+Z**, **Ctrl+S**, **F**, **T** and **P** press New game, Undo, Save as… (Ur and senet), Flip board, Throw and Pass ([Keyboard](../getting-started/keyboard.md)).
 
 The families with dice or sticks have a **Throw** button first ([Backgammon](backgammon.md), [Ur](ur.md), [Senet](senet.md)). Go has **Pass** and a scoring step ([Go](go.md)).
 
@@ -69,7 +69,7 @@ To the start of the Game. Each press drops the last entry of the record and repl
 
 #### Is the Game kept when I leave the page?
 
-No. Coming back to Play starts a new Game. Until then, the Game you played last in each Family is kept while the window is open, and Analyse takes it up with *From the current game* ([Analyse](../engines/analyse.md)). Bragd does not save Games played here to a Library yet.
+No. Coming back to Play starts a new Game. Until then, the Game you played last in each Family is kept while the window is open, and Analyse takes it up with *From the current game* ([Analyse](../engines/analyse.md)). Bragd does not save Games played here to a Library yet. A Senet or Ur Game can be saved as a file with **Save as…** ([Game records](../knowledge/game-records.md#can-i-save-a-game-i-played-as-a-senet-or-ur-file)).
 
 #### Can I start from a position of my own?
 

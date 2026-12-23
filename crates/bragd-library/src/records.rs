@@ -179,6 +179,59 @@ fn tafl(text: &str) -> Read {
     played(rules.key, start, entries, tags, g.result(), stop)
 }
 
+/// A played Senet or Ur Game (`variant`, from `initial` through `entries`, as `bragd_games`
+/// keeps it) as a `.senet` or `.ur` file, with `tags` (`White`, `Black`, `Date`) and the result
+/// its last position gives: what `read` reads back as the same Game. `None` for another Family,
+/// or entries its rules refuse.
+pub fn write(variant: &str, initial: Option<&str>, entries: &[String], tags: Vec<(String, String)>) -> Option<String> {
+    let result = |w: Option<bool>| match w {
+        Some(true) => "1-0".to_string(),
+        Some(false) => "0-1".into(),
+        None => "*".into(),
+    };
+    if variant == "senet" {
+        use bragd_gamefiles::senet::{Game, Turn};
+        use rules_senet::{Entry, Position, Side};
+        let start = match initial {
+            Some(p) => Position::from_picture(p)?,
+            None => Position::starting(),
+        };
+        let mut game = rules_senet::Game::from_position(start.clone());
+        let mut turns: Vec<Turn> = vec![];
+        for e in entries {
+            let side = game.position().to_move();
+            game.play_wire(e).ok()?;
+            match *game.entries().last()? {
+                Entry::Throw(throw) => turns.push(Turn { side, throw, chosen: None, after: game.position().clone() }),
+                Entry::Move(m) => {
+                    let t = turns.last_mut()?;
+                    (t.chosen, t.after) = (Some(m), game.position().clone());
+                }
+            }
+        }
+        let result = result(game.position().winner().map(|w| w == Side::White));
+        return Some(bragd_gamefiles::senet::write(&Game { tags, start, turns, result, error: None }));
+    }
+    use bragd_gamefiles::ur::{Game, Turn};
+    use rules_ur::{Entry, Side};
+    let start = bragd_games::ur_game::<&str>(variant, initial, &[]).ok()?.position().clone();
+    let mut game = rules_ur::Game::from_position(start.clone());
+    let mut turns: Vec<Turn> = vec![];
+    for e in entries {
+        let side = game.position().to_move();
+        game.play_wire(e).ok()?;
+        match *game.entries().last()? {
+            Entry::Throw(throw) => turns.push(Turn { side, throw, chosen: None, after: game.position().clone() }),
+            Entry::Move(m) => {
+                let t = turns.last_mut()?;
+                (t.chosen, t.after) = (Some(m), game.position().clone());
+            }
+        }
+    }
+    let result = result(game.position().winner().map(|w| w == Side::White));
+    Some(bragd_gamefiles::ur::write(&Game { tags, start, turns, result, error: None }))
+}
+
 /// A Game of `variant` from `start` (`None`: its usual one) through `entries`, as far as
 /// `bragd_games` plays them, with each position's key; `stop`, else the first entry it refused.
 fn played(variant: &str, start: Option<String>, entries: Vec<String>, mut headers: Vec<(String, String)>, result: &str, stop: Option<Stop>) -> Read {
@@ -319,6 +372,28 @@ mod tests {
         let r = read(Format::Tafl, &otg.replace("ks:n", "ks:c")).unwrap();
         assert_eq!((r.stop, r.game.moves.len()), (None, 1));
         assert!(r.game.start.as_deref().is_some_and(|s| s.ends_with(" ks:c cenhe: cenh:")), "{:?}", r.game.start);
+    }
+
+    /// A Game played in Bragd, written as a file and read back, is the same Game: its Variant,
+    /// start, every entry and its players.
+    #[test]
+    fn a_played_senet_or_ur_game_is_written_as_its_file_and_read_back_the_same() {
+        for (name, format, variant) in [("senet-test/full.senet", Format::Senet, "senet"), ("ur-test/masters.ur", Format::Ur, "ur-masters"), ("ur-test/aseb.ur", Format::Ur, "ur-aseb")] {
+            let played = new_game(format, &test_file(name)).unwrap();
+            // Played to its end, and stopped after a throw whose move is not yet made.
+            for cut in [0, 1] {
+                let entries = played.moves[..played.moves.len() - cut].to_vec();
+                let tags = vec![("White".to_string(), "Anna".to_string()), ("Black".into(), "Bragd's Bot".into()), ("Date".into(), "2026.12.23".into())];
+                let text = write(variant, played.start.as_deref(), &entries, tags).unwrap();
+                let back = new_game(format, &text).unwrap();
+                assert_eq!((back.variant.as_str(), back.start.as_deref(), &back.moves), (variant, played.start.as_deref(), &entries), "{name}:\n{text}");
+                let header = |k: &str| back.headers.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+                assert_eq!((header("White").as_deref(), header("Black").as_deref(), header("Date").as_deref()), (Some("Anna"), Some("Bragd's Bot"), Some("2026.12.23")), "{name}");
+            }
+        }
+        // Entries the rules refuse, or another Family, write nothing.
+        assert_eq!(write("senet", None, &["9-9".into()], vec![]), None);
+        assert_eq!(write("chess", None, &[], vec![]), None);
     }
 
     fn format_family(f: Format) -> &'static str {

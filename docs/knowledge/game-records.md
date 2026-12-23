@@ -86,7 +86,7 @@ What no ruleset of Bragd's can be made to play stops the record, and its replay 
 
 #### Can I save a Game I played as a `.senet` or `.ur` file?
 
-Not yet ([#632](https://github.com/mwo-dk/bragd/issues/632)). Bragd reads these files, and an import keeps their Games in a Library.
+Yes. On Play, a Senet or Ur Game has **Save as…** (**Ctrl+S**, **⌘S** on macOS) in the bar. It writes the Game so far, every throw and move, as a `.senet` or `.ur` file where you pick. The file names the date, and the Engine or Bot by its name on the side it played; a Ur file also names its rule set in its `Variant` tag. A Game not finished is saved with the result `*`, and a last throw whose move is not yet made is kept. Opening the file under Databases replays the same Game.
 
 ---
 [← Previous: Foreign databases](foreign-databases.md) · [Next: Libraries →](libraries.md)

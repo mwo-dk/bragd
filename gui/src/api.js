@@ -42,6 +42,9 @@ export const throwDice = (/** @type {string} */ variant, /** @type {string|null}
 /** Backgammon: the checkers moved so far this turn (`part`); `entry` is the whole turn once the dice are used. @returns {Promise<{entry: string|null, state: any}>} */
 export const step = (/** @type {string} */ variant, /** @type {string|null} */ initial, /** @type {string[]} */ entries, /** @type {string[]} */ part) =>
   invoke("game_step", { variant, initial, entries, part });
+/** Senet and Ur: the Game saved as a file the user picks, with its players (empty: not named) and date (`YYYY.MM.DD`); the path, or null when cancelled. @returns {Promise<string|null>} */
+export const gameSaveAs = (/** @type {string} */ variant, /** @type {string|null} */ initial, /** @type {string[]} */ entries, /** @type {string[]} */ players, /** @type {string} */ date) =>
+  invoke("game_save_as", { variant, initial, entries, players, date });
 /** @returns {Promise<{html: string, positions: any[]}>} */
 export const rulesPage = (/** @type {string} */ family) => invoke("rules_page", { family });
 /** Learn to play: the steps of a Family's Variants that are on. @returns {Promise<any[]>} */
