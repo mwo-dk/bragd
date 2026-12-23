@@ -644,7 +644,7 @@ pub fn builtin() -> Vec<Box<dyn Source>> {
         Box::new(lichess::Lichess),
         Box::new(fics::Fics),
         Box::new(pgnmentor::PgnMentor),
-        // shortcut: its site starts each download through a one-time script step and sends 7z; wait for a plain address (#314).
+        // Not fetched: its site asks for a licence tick and a check in the page before each download (#314). Listed for its address.
         later("lumbras", "LumbrasGigaBase", "chess", 4_000_000_000, Schedule::Monthly, "https://lumbrasgigabase.com/en/download-in-pgn-format-en/"),
         Box::new(ogs::Ogs),
         Box::new(kgs::Kgs),

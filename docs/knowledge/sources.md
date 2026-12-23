@@ -130,7 +130,7 @@ No. Every Source starts off. Nothing is fetched until you tick it, or tick it in
 
 #### Why can I not tick LumbrasGigaBase?
 
-This version of Bragd cannot fetch it yet. Its site starts each download from the page itself and sends 7z archives, which Bragd cannot read as a stream. Sources lists it all the same, so you know where it is. Until then, a file you downloaded yourself can be opened in place as a [Foreign database](foreign-databases.md).
+Bragd does not fetch it, and no version is planned to. Each download on its site starts only after you tick that you agree to its CC BY-NC 4.0 licence, which the site records, then passes a security check in the page; agreeing to a licence is yours to do. Sources lists it all the same, so you know where it is. Download the `.7z` yourself, unpack it with 7-Zip, and open the `.si5` file in place as a [Foreign database](foreign-databases.md): its 13.5 million Games list in under a minute the first time. From there you can import it into a Library.
 
 #### Why can I not tick pychess?
 

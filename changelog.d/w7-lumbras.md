@@ -1,0 +1,1 @@
+| **A Foreign database or Library of millions of Games scrolls quickly to its last Game.** Before, a long list asked for every row at once, which could freeze the window, and stopped at about the 1.2 millionth row. | [Foreign databases](knowledge/foreign-databases.md#what-it-needs) |
