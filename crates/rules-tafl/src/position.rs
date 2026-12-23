@@ -42,12 +42,50 @@ impl Side {
 
 /// What a piece is.
 ///
-/// Two kinds, and only one of each side has the second: there is exactly one
-/// king, he is a defender, and he is the whole point of the game.
+/// Most games have two kinds: soldiers, and exactly one king, who is a defender
+/// and the whole point of the game. Berserk hnefatafl and the rulesets OpenTafl
+/// plays add four more, on either side, each with its own letter in OpenTafl
+/// Notation (§1): a knight `n`, a commander `c`, a mercenary `m` and a guard
+/// `g`, upper case for the defenders.
+///
+/// `#[non_exhaustive]`, so a piece a later ruleset brings is an addition.
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Role {
     Soldier,
     King,
+    /// Jumps, and captures by jumping, where the rules say (`nj`), and takes
+    /// the king like a commander.
+    Knight,
+    /// Jumps where the rules say (`cj`), and with another commander or a
+    /// corner on the king's far side takes a king too strong to take otherwise.
+    Commander,
+    /// Changes sides when taken, rather than leaving the board.
+    Mercenary,
+    /// Neither captures nor is captured, except by a capturing jump.
+    Guard,
+}
+
+impl Role {
+    /// The roles that are not soldiers or the king, in [`Position`]'s order.
+    const OTHERS: [Role; 4] = [Role::Knight, Role::Commander, Role::Mercenary, Role::Guard];
+
+    /// OpenTafl Notation's letter for this role, lower case (`t`, `k`, `n`,
+    /// `c`, `m`, `g`); upper case is the defenders'.
+    pub const fn otn(self) -> char {
+        match self {
+            Role::Soldier => 't',
+            Role::King => 'k',
+            Role::Knight => 'n',
+            Role::Commander => 'c',
+            Role::Mercenary => 'm',
+            Role::Guard => 'g',
+        }
+    }
+
+    fn other_index(self) -> Option<usize> {
+        Role::OTHERS.iter().position(|&r| r == self)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -56,23 +94,52 @@ pub struct Piece {
     pub role: Role,
 }
 
+impl Piece {
+    /// This piece's letter in a [picture](Position::from_picture): `X`, `O`
+    /// and `K`, else OpenTafl's letter, upper case for a defender.
+    pub fn picture(self) -> char {
+        match (self.side, self.role) {
+            (Side::Attackers, Role::Soldier) => 'X',
+            (Side::Defenders, Role::Soldier) => 'O',
+            (_, Role::King) => 'K',
+            (Side::Attackers, role) => role.otn(),
+            (Side::Defenders, role) => role.otn().to_ascii_uppercase(),
+        }
+    }
+
+    /// The piece a picture's letter stands for. Only the defenders have a king.
+    pub fn from_picture(letter: char) -> Option<Piece> {
+        let (side, role) = match letter {
+            'X' => (Side::Attackers, Role::Soldier),
+            'O' => (Side::Defenders, Role::Soldier),
+            'K' => (Side::Defenders, Role::King),
+            _ => {
+                let role = Role::OTHERS.into_iter().find(|r| r.otn() == letter.to_ascii_lowercase())?;
+                (if letter.is_ascii_lowercase() { Side::Attackers } else { Side::Defenders }, role)
+            }
+        };
+        Some(Piece { side, role })
+    }
+}
+
 /// The centre square, where the king begins. Called the throne, or the castle.
 ///
 /// Every tafl board is odd-sided precisely so that this square exists: the game
 /// is about a king leaving the exact middle, and an even board has no middle.
 pub const fn throne(size: u8) -> Square {
-    let middle = size / 2;
-    Square::at(middle * STRIDE + middle)
+    let middle = (size / 2) as u16;
+    Square::at(middle * STRIDE as u16 + middle)
 }
 
 /// The four corners, which is where the king is trying to get to.
 pub const fn corners(size: u8) -> [Square; 4] {
-    let last = size - 1;
+    let last = (size - 1) as u16;
+    let stride = STRIDE as u16;
     [
         Square::at(0),
         Square::at(last),
-        Square::at(last * STRIDE),
-        Square::at(last * STRIDE + last),
+        Square::at(last * stride),
+        Square::at(last * stride + last),
     ]
 }
 
@@ -112,7 +179,7 @@ impl Move {
         if !text.is_ascii() {
             return None;
         }
-        // Squares are two or three characters (`a1` to `k11`), so the split
+        // Squares are two or three characters (`a1` to `s19`), so the split
         // point is found rather than assumed.
         for split in 2..=3.min(text.len().saturating_sub(2)) {
             if let (Some(from), Some(to)) =
@@ -148,8 +215,15 @@ pub struct Position {
     by_side: [Bitboard; 2],
     /// The king. One bit, always, while he is on the board.
     king: Bitboard,
+    /// The knights, commanders, mercenaries and guards, of either side, in
+    /// `Role::OTHERS`' order. A piece in none of them and not the king is a
+    /// soldier.
+    others: [Bitboard; 4],
     to_move: Side,
-    /// How wide the board is: 7, 9 or 11.
+    /// The piece that must move again, in a berserk turn: it captured, and the
+    /// rules give it another move.
+    berserker: Option<Square>,
+    /// How wide the board is: an odd number from 7 to 19.
     ///
     /// On the position rather than a constant, which is what makes three games
     /// out of one engine. The index space does not change with it — see the
@@ -159,13 +233,7 @@ pub struct Position {
 }
 
 impl Position {
-    /// The standard 11×11 opening array.
-    ///
-    /// Twenty-four attackers in four groups of six against the middle of each
-    /// edge, and thirteen defenders in a cross around the throne. This layout
-    /// is shared by every 11×11 ruleset in modern use — Fetlar, Copenhagen and
-    /// the rest disagree about the rules, not about where the pieces start.
-    /// How wide this board is: 7, 9 or 11.
+    /// How wide this board is: an odd number from 7 to 19.
     pub const fn size(&self) -> u8 {
         self.size
     }
@@ -228,6 +296,12 @@ impl Position {
         )
     }
 
+    /// The standard 11×11 opening array.
+    ///
+    /// Twenty-four attackers in four groups of six against the middle of each
+    /// edge, and thirteen defenders in a cross around the throne. This layout
+    /// is shared by every 11×11 ruleset in modern use — Fetlar, Copenhagen and
+    /// the rest disagree about the rules, not about where the pieces start.
     pub fn standard() -> Position {
         // Written as a picture, because a bitboard literal would be
         // unreviewable and this is the one place the board's shape is asserted
@@ -251,9 +325,12 @@ impl Position {
         Position::from_picture(&LAYOUT, Side::Attackers)
     }
 
-    /// A position drawn as a picture: `X` attacker, `O` defender, `K` king.
+    /// A position drawn as a picture: `X` attacker, `O` defender, `K` king,
+    /// `.` empty. The other pieces are OpenTafl's letters, lower case for the
+    /// attackers and upper case for the defenders: `n`/`N` knight, `c`/`C`
+    /// commander, `m`/`M` mercenary, `g`/`G` guard.
     ///
-    /// Rank 11 first, the way a board is printed. This is how positions are
+    /// The top rank first, the way a board is printed. This is how positions are
     /// written in tests, because a tafl position is about *shape* — who
     /// surrounds whom — and a diff of two pictures is readable where a diff of
     /// two bitboards is not.
@@ -262,8 +339,8 @@ impl Position {
     /// side is a board, and anything else is a broken test.
     ///
     /// # Panics
-    /// If the picture is not square, is not one of the three sizes, or holds a
-    /// character that is not one of `XOK.`. A malformed picture in a test is a
+    /// If the picture is not square, is not one of the [sizes](crate::board::SIZES),
+    /// or holds a character that is not a piece. A malformed picture in a test is a
     /// broken test, and failing at the first one beats a silently different
     /// board.
     pub fn from_picture(layout: &[&str], to_move: Side) -> Position {
@@ -287,6 +364,7 @@ impl Position {
         }
         let mut by_side = [Bitboard::EMPTY; 2];
         let mut king = Bitboard::EMPTY;
+        let mut others = [Bitboard::EMPTY; 4];
         for (row, line) in layout.iter().enumerate() {
             if line.chars().count() != size as usize {
                 return Err(format!("row {row} is the wrong width"));
@@ -294,22 +372,26 @@ impl Position {
             let rank = size - 1 - row as u8;
             for (file, character) in line.chars().enumerate() {
                 let square = Square::from_file_rank(file as u8, rank).ok_or("off the board")?;
-                match character {
-                    'X' => by_side[Side::Attackers.index()] |= Bitboard::from_square(square),
-                    'O' => by_side[Side::Defenders.index()] |= Bitboard::from_square(square),
-                    'K' => {
-                        by_side[Side::Defenders.index()] |= Bitboard::from_square(square);
-                        king |= Bitboard::from_square(square);
-                    }
-                    '.' => {}
-                    other => return Err(format!("{other:?} is not a piece")),
+                if character == '.' {
+                    continue;
+                }
+                let Some(piece) = Piece::from_picture(character) else {
+                    return Err(format!("{character:?} is not a piece"));
+                };
+                by_side[piece.side.index()] |= Bitboard::from_square(square);
+                if piece.role == Role::King {
+                    king |= Bitboard::from_square(square);
+                } else if let Some(i) = piece.role.other_index() {
+                    others[i] |= Bitboard::from_square(square);
                 }
             }
         }
         Ok(Position {
             by_side,
             king,
+            others,
             to_move,
+            berserker: None,
             size,
         })
     }
@@ -339,7 +421,9 @@ impl Position {
         Position {
             by_side,
             king: Bitboard::from_square(king_square),
+            others: [Bitboard::EMPTY; 4],
             to_move,
+            berserker: None,
             // The 11×11 board, because that is what every caller of this builds
             // and because `a1`-style names carry no size. A smaller board is
             // written as a picture, where the size is visible.
@@ -364,11 +448,39 @@ impl Position {
         self.king.first()
     }
 
+    /// The pieces of one role, of either side.
+    pub fn role(self, role: Role) -> Bitboard {
+        match role {
+            Role::King => self.king,
+            Role::Soldier => {
+                let special = self.others.iter().fold(self.king, |set, &more| set | more);
+                self.occupied().minus(special)
+            }
+            other => other.other_index().map_or(Bitboard::EMPTY, |i| self.others[i]),
+        }
+    }
+
+    /// The piece that must move again in a berserk turn, if one must.
+    pub fn berserker(self) -> Option<Square> {
+        self.berserker
+    }
+
+    /// The same position with `berserker` the piece that must move again, and
+    /// its side to move; or with none.
+    pub fn with_berserker(self, berserker: Option<Square>) -> Position {
+        let to_move = berserker.and_then(|s| self.piece_at(s)).map_or(self.to_move, |p| p.side);
+        Position { berserker, to_move, ..self }
+    }
+
     pub fn piece_at(self, square: Square) -> Option<Piece> {
         let role = if self.king.contains(square) {
             Role::King
         } else {
-            Role::Soldier
+            Role::OTHERS
+                .into_iter()
+                .zip(self.others)
+                .find(|(_, set)| set.contains(square))
+                .map_or(Role::Soldier, |(role, _)| role)
         };
         Side::ALL
             .into_iter()
@@ -423,7 +535,13 @@ impl Position {
         if self.king.contains(mv.from) {
             next.king = Bitboard::from_square(mv.to);
         }
+        for set in &mut next.others {
+            if set.contains(mv.from) {
+                *set = set.without(mv.from).with(mv.to);
+            }
+        }
         next.to_move = self.to_move.other();
+        next.berserker = None;
         next
     }
 
@@ -439,13 +557,22 @@ impl Position {
         }
     }
 
-    /// Takes a piece off the board.
+    /// Takes a piece off the board. A mercenary instead changes sides where he
+    /// stands (OpenTafl's MercenarySideSwitchTest).
     pub fn capture(self, square: Square) -> Position {
         let mut next = self;
+        let side = self.piece_at(square).map(|p| p.side);
         for side in Side::ALL {
             next.by_side[side.index()] = next.by_side[side.index()].without(square);
         }
+        if let Some(side) = side.filter(|_| self.role(Role::Mercenary).contains(square)) {
+            next.by_side[side.other().index()] = next.by_side[side.other().index()].with(square);
+            return next;
+        }
         next.king = next.king.without(square);
+        for set in &mut next.others {
+            *set = set.without(square);
+        }
         next
     }
 }
@@ -455,22 +582,12 @@ impl fmt::Debug for Position {
         for rank in (0..self.size).rev() {
             for file in 0..self.size {
                 let square = Square::from_file_rank(file, rank).expect("on the board");
-                f.write_str(match self.piece_at(square) {
-                    Some(Piece {
-                        role: Role::King, ..
-                    }) => "K",
-                    Some(Piece {
-                        side: Side::Attackers,
-                        ..
-                    }) => "X",
-                    Some(Piece {
-                        side: Side::Defenders,
-                        ..
-                    }) => "O",
-                    None if square == self.throne() => "+",
-                    None if self.corners().contains(&square) => "*",
-                    None => ".",
-                })?;
+                match self.piece_at(square) {
+                    Some(piece) => write!(f, "{}", piece.picture())?,
+                    None if square == self.throne() => f.write_str("+")?,
+                    None if self.corners().contains(&square) => f.write_str("*")?,
+                    None => f.write_str(".")?,
+                }
             }
             writeln!(f)?;
         }
@@ -504,7 +621,7 @@ mod tests {
             for square in pieces {
                 let (file, rank) = (square.file(), square.rank());
                 let rotated =
-                    Square::from_file_rank(rank, STRIDE - 1 - file).expect("on the board");
+                    Square::from_file_rank(rank, 11 - 1 - file).expect("on the board");
                 assert!(
                     pieces.contains(rotated),
                     "{square} has no counterpart at {rotated}"
@@ -566,12 +683,14 @@ mod tests {
             size: 11,
             by_side: [Bitboard::EMPTY, Bitboard::from_square(throne(11))],
             king: Bitboard::from_square(throne(11)),
+            others: [Bitboard::EMPTY; 4],
             to_move: Side::Defenders,
+            berserker: None,
         };
         let _ = start;
 
         let king_moves = empty.destinations(throne(11), Bitboard::EMPTY);
-        assert_eq!(king_moves.count(), (STRIDE as u32 - 1) * 2, "a clear board");
+        assert_eq!(king_moves.count(), (11 - 1) * 2, "a clear board");
 
         let restricted = Bitboard::EMPTY.with(Square::parse("f1").unwrap());
         let fewer = empty.destinations(throne(11), restricted);
@@ -584,8 +703,8 @@ mod tests {
 
     #[test]
     fn a_move_round_trips_through_its_wire_form() {
-        for from in 0..121u8 {
-            for to in [0u8, 5, 60, 119, 120] {
+        for from in 0..crate::board::SQUARES as u16 {
+            for to in [0u16, 5, 60, 119, 120, 360] {
                 let mv = Move::new(Square::at(from), Square::at(to));
                 assert_eq!(Move::parse(&mv.to_wire()), Some(mv), "{mv}");
             }
@@ -594,7 +713,7 @@ mod tests {
             Move::parse("f6f9"),
             Some(Move::new(throne(11), Square::parse("f9").unwrap()))
         );
-        for nonsense in ["", "f6", "f6f", "zzzz", "f6f12", "🙂🙂"] {
+        for nonsense in ["", "f6", "f6f", "zzzz", "f6f20", "🙂🙂"] {
             assert_eq!(Move::parse(nonsense), None, "parsed {nonsense:?}");
         }
     }

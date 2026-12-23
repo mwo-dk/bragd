@@ -331,8 +331,8 @@ fn fetlar_and_copenhagen_share_every_uncontested_rule() {
             // about it exactly.
             let landed = before.slide(mv);
             assert_eq!(
-                COPENHAGEN.captures(&landed, mv.to).0,
-                FETLAR.captures(&landed, mv.to).0,
+                COPENHAGEN.captures(&landed, mv.to),
+                FETLAR.captures(&landed, mv.to),
                 "the two rulesets disagree about an ordinary capture after {mv}\n{before:?}"
             );
             // And the shieldwall is one of the three, so Fetlar must never have

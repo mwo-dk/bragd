@@ -16,11 +16,12 @@
 
 use crate::board::{Bitboard, Direction, Square};
 use crate::position::{Move, Position, Side};
-use crate::rules::Rules;
+use crate::rules::{Rules, Threefold};
 use crate::ruleset::Ruleset;
 use core::fmt;
 
 /// How a game ended.
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Outcome {
     Attackers(AttackerWin),
@@ -28,6 +29,7 @@ pub enum Outcome {
     Draw(DrawReason),
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AttackerWin {
     /// Surrounded on all four sides.
@@ -37,8 +39,12 @@ pub enum AttackerWin {
     Encirclement,
     /// The defenders have no legal move. In tafl that is a loss, not a draw.
     DefendersStuck,
+    /// A position seen for the third time, under OpenTafl's threefold rule
+    /// that gives it to one side (`tfr:w`, `tfr:l`).
+    Repetition,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DefenderWin {
     /// The king reached a corner.
@@ -47,13 +53,19 @@ pub enum DefenderWin {
     ExitFort,
     /// The attackers have no legal move. Vanishingly rare, and still a loss.
     AttackersStuck,
+    /// A position seen for the third time, under OpenTafl's threefold rule
+    /// that gives it to one side (`tfr:w`, `tfr:l`).
+    Repetition,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DrawReason {
     /// The ply cap. **An engine policy, not a rule** — see [`PLY_CAP`].
     TooLong,
     Agreement,
+    /// A position seen for the third time, under OpenTafl's `tfr:d`.
+    Repetition,
 }
 
 impl Outcome {
@@ -182,11 +194,7 @@ impl Game {
 
     /// The position a move produces, captures resolved.
     fn after(&self, mv: Move) -> Position {
-        let mut next = self.position.slide(mv);
-        for captured in self.rules.all_captures(&next, mv.to) {
-            next = next.capture(captured);
-        }
-        next
+        self.rules.play(&self.position, mv)
     }
 
     pub fn play(&mut self, mv: Move) -> Result<(), MoveError> {
@@ -228,6 +236,21 @@ impl Game {
             return Some(Outcome::Attackers(AttackerWin::KingCaptured));
         }
 
+        // OpenTafl's threefold rule: the third time a position is seen, as
+        // OpenTafl's ThreefoldDrawTest and ThreefoldVictoryTest count it — the
+        // start is the first. Not in the middle of a berserk turn, which
+        // OpenTafl does not count either.
+        let seen = self.seen.iter().filter(|&&p| p == self.position).count();
+        if seen >= 3 && self.position.berserker().is_none() {
+            let (winner, loser) = (Self::win(mover), Self::win(mover.other()));
+            match self.rules.threefold {
+                Threefold::Draw => return Some(Outcome::Draw(DrawReason::Repetition)),
+                Threefold::RepeaterWins => return Some(winner),
+                Threefold::RepeaterLoses => return Some(loser),
+                _ => {}
+            }
+        }
+
         match mover {
             Side::Attackers if self.rules.exit_fort && self.is_exit_fort() => {
                 return Some(Outcome::Defenders(DefenderWin::ExitFort));
@@ -252,6 +275,14 @@ impl Game {
             return Some(Outcome::Draw(DrawReason::TooLong));
         }
         None
+    }
+
+    /// A win by repetition for `side`.
+    fn win(side: Side) -> Outcome {
+        match side {
+            Side::Attackers => Outcome::Attackers(AttackerWin::Repetition),
+            Side::Defenders => Outcome::Defenders(DefenderWin::Repetition),
+        }
     }
 
     /// Whether the defenders are sealed in.
@@ -385,6 +416,7 @@ impl Game {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum MoveError {
     AlreadyOver(Outcome),

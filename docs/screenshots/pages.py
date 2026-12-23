@@ -667,7 +667,11 @@ def import_check():
 RECORDS = [("records-senet", "senet", "senet-test/full.senet", 40), ("records-ur", "ur", "ur-test/masters.ur", 30),
            ("records-backgammon", "backgammon", "backgammon-test/club.mat", 7), ("records-tafl", "tafl", "tafl-test/brandubh.otg", 5),
            ("records-hypergammon", "backgammon", "backgammon-test/hypergammon.sgf", 11),
-           ("records-tafl-fortress", "tafl", "tafl-test/foteviken.otg", 4)]
+           ("records-tafl-fortress", "tafl", "tafl-test/foteviken.otg", 4),
+           ("records-tafl-berserk", "tafl", "tafl-test/berserk.otg", 3),
+           ("records-tafl-13", "tafl", "tafl-test/sea-battle-13.otg", 1),
+           ("records-tafl-15", "tafl", "tafl-test/tablut-15.otg", 1),
+           ("records-tafl-19", "tafl", "tafl-test/alea-evangelii.otg", 1)]
 
 
 def records():

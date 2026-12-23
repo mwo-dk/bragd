@@ -247,24 +247,31 @@ tag.
   `esc`, `ks` (`s`, `c`, `m`, `w`), `ka` (`y`, `a`, `h`, `n`), `sw`, `efe`, `surf`, the
   throne's `cenp`, `cenhe`, `cenh` and `cenre`, the squares of the corners and the throne
   (`cor`, `cen`) and the corners' `corh`, fortresses (`afor`, `dfor` and their `h`, `p`, `s` and
-  `re` lists), speed limits (`spd`) and Linnaean capture (`linc`). The reader finds the one of `rules-tafl`'s rulesets
+  `re` lists), speed limits (`spd`), Linnaean capture (`linc`), jumps (`kj`, `nj`, `cj`, `mj`,
+  `gj`), berserk moves (`ber`) and the threefold rule (`tfr`, a draw by default; it replaces any
+  ban on repeating). The reader finds the one of `rules-tafl`'s rulesets
   (Copenhagen, Fetlar, brandubh, tablut) they describe. When none has those rules, the rules are
-  the nearest ruleset of the board's size (7, 9 or 11) with the tag's in place of its own, under
-  the nearest one's `key`. `Game::rules` is their `Ruleset`, and `Game::full_rules` the
+  the nearest ruleset of the board's size with the tag's in place of its own, under the nearest
+  one's `key`. A board none of them has (13 to 19 squares, odd) takes every ruleset on that
+  board, and the nearest of them. `Game::rules` is their `Ruleset`, and `Game::full_rules` the
   `rules_tafl::Rules` with the ones a `Ruleset` cannot say (`ks:c`, `ka:a`, `ka:h`, `cenh` naming
   the defenders, and everything after the throne's lists above). `atkf` says who moves first, and `start` (or `starti`, rank by rank from the
-  top) where the pieces stand. The rest must say what Bragd's rulesets do (only the king on a
-  corner or the throne, no berserk moves, no pieces but soldiers and the king), or the
-  game stops with `Error::Unsupported` and the entry. `name`, `tfr` and the rules of pieces Bragd
-  has none of are not looked at: repetition follows the ruleset.
-- **Turns** are a number and a move of each side: `12. d1-d3 h6-h9`. A move is `from-to`, with
-  an optional piece letter before it (`Ke5-e1`), captures after `x` (`f4-f6xe6/g5`) and info
-  symbols after (`+`, `-`, `++`, `--`). Captures written must be the ones the rules take
+  top) where the pieces stand: soldiers, the king, knights, commanders, mercenaries and guards
+  (`t`, `K`, `n`, `c`, `m`, `g`, upper case for the defenders). The rest must say what Bragd's
+  rulesets can (only the king on a corner or the throne, no attackers' king, a piece list that
+  names a side's other pieces names its soldiers too), or the game stops with
+  `Error::Unsupported` and the entry. `name` is not looked at.
+- **Turns** are a number and a move of each side: `12. d1-d3 h6-h9`, and in a berserk game the
+  extra moves of a piece that captured. A move is `from-to`, a jump `from^to`, a berserk move
+  `from=to` and a berserk jump `from^=to`, with an optional piece letter before it (`Ke5-e1`),
+  captures after `x` (`f4-f6xe6/g5`) and info symbols after (`+`, `-`, `++`, `--`). A jump must
+  pass over a piece and a berserk move must be the berserker's (`Error::Unreadable`). Captures written must be the ones the rules take
   (`Error::Captures`); none written is not checked. `---` is a resignation by the side to move.
 - `[...]` blocks after the first turn are comments, and turns of a variation (`2a.1.1a.`) are
   skipped: only the main line is read.
 
-For each move it gives who moved, the move, the squares it captured and the position after it
+For each move it gives who moved, the move, the squares it captured (a mercenary taken stays,
+on the other side) and the position after it
 (`Position::piece_at` for each square, and the side to move). A move the rules refuse stops the
 game with `Error::Refused` and the rules' `MoveError`; a word that is no move with
 `Error::Unreadable`; a `result` tag that the board or a resignation contradicts with

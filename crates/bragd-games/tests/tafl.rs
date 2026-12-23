@@ -111,3 +111,34 @@ fn fortresses_are_marked_on_the_board() {
     assert_eq!(marked(&start), [(0, 0), (0, 8), (4, 4), (8, 0), (8, 8)]);
     assert_eq!(marked(&format!("{start} cor: afor:a4,a5,")), [(0, 3), (0, 4), (4, 4)]);
 }
+
+/// A game set up on a board of another size is drawn on that board: a 13×13 picture under the
+/// Fetlar Variant has thirteen files and ranks, its throne on g7 and its corners on m13.
+#[test]
+fn a_larger_board_from_its_picture() {
+    let mut rows = vec![".".repeat(13); 13];
+    rows[6].replace_range(6..7, "K");
+    rows[12].replace_range(3..4, "X");
+    let picture = rows.join("/");
+    let state = replay("hnefatafl-fetlar", Some(&picture), &["d1d2"]).unwrap();
+    assert_eq!((state.board.files, state.board.ranks, state.board.cells.len()), (13, 13, 169));
+    let marked: Vec<_> = state.board.highlights.iter().filter(|h| h.kind == HighlightKind::Marked).map(|h| (h.x, h.y)).collect();
+    assert!(marked.contains(&(6, 6)) && marked.contains(&(12, 12)));
+    assert!(replay("hnefatafl-fetlar", Some(&rows[..12].join("/")), &[] as &[&str]).is_err(), "twelve rows of thirteen");
+}
+
+/// A berserk turn: the knight jumps the attacker on e4 and takes him, the commander jumps a8 and
+/// takes a10 against the corner, and moves again (OpenTafl's JumpCaptureBerserkerTest). The
+/// attackers stay to move between, and each piece has its own sprite.
+#[test]
+fn a_berserk_turn_with_knights_and_commanders() {
+    let picture = "..X......../O.O.......O/.....X....c/O........../c....X...../.....Kc..../....N....../....X....../.........../....c....../...........";
+    let setup = format!("{picture} surf:n kj:r ber:c atkf:n");
+    let state = replay("hnefatafl-fetlar", Some(&setup), &["e5e3", "a7a9"]).unwrap();
+    assert_eq!(state.to_move.unwrap().name, "Attackers");
+    assert_eq!(state.moves.iter().map(|m| m.wire.as_str()).collect::<Vec<_>>(), ["a9c9"]);
+    let sprites: Vec<&str> = state.board.pieces.iter().map(|p| p.sprite.as_str()).collect();
+    assert!(sprites.contains(&"tafl-dN") && sprites.contains(&"tafl-aC"));
+    let after = replay("hnefatafl-fetlar", Some(&setup), &["e5e3", "a7a9", "a9c9"]).unwrap();
+    assert_eq!(after.to_move.unwrap().name, "Defenders");
+}
