@@ -186,7 +186,8 @@ pub fn prune(root: &Path, keep: &str, now: SystemTime) {
         // shortcut: the path is read back as the system's bytes; a Windows path with an unpaired surrogate reads as another and its table goes.
         let source = std::fs::read(d.join("source")).ok().map(|b| PathBuf::from(String::from_utf8_lossy(&b).into_owned()));
         let moved = source.is_none_or(|s| key(&s).ok().as_deref() != Some(name.as_str()));
-        let used = changed(&d.join("names"));
+        // A table cut short keeps no names: its folder's own time, or another open takes it while it is made again.
+        let used = if d.join("names").exists() { changed(&d.join("names")) } else { changed(&d) };
         let idle = !d.join("names").exists() && d.read_dir().is_ok_and(|mut r| r.next().is_none());
         if moved || idle || now.duration_since(used).unwrap_or_default() > MAX_AGE {
             // A pass under way keeps its parts: only a whole table, or nothing, goes.
@@ -261,6 +262,19 @@ mod tests {
         let hex = |f: &str| std::fs::read(dir.join(f)).unwrap().iter().map(|b| format!("{b:02x}")).collect::<String>();
         let shape = format!("rows {}\nnames {}\n", hex("rows"), hex("names"));
         bragd_core::format::snapshot("games-table", i64::from(VERSION), "shape.txt", &shape);
+    }
+
+    /// A table a limit cut short leaves its folder without names; another open's prune keeps
+    /// it, so the next open of the same database can make it again.
+    #[test]
+    fn prune_keeps_a_table_cut_short() {
+        let d = crate::chess::games::tests::tempdir::Dir::new();
+        let (root, db) = (d.0.join("tables"), d.0.join("a.pgn"));
+        std::fs::write(&db, "x").unwrap();
+        let Opened::Fresh(w) = open(&root, &db).unwrap() else { panic!() };
+        w.abandon();
+        prune(&root, "other", SystemTime::now());
+        assert!(root.join(key(&db).unwrap()).exists());
     }
 
     /// Prune removes a table whose database changed or went and one not opened for a month,
