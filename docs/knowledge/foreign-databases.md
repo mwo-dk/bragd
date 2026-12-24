@@ -59,7 +59,7 @@ An import of more than 100,000 Games does not start at once. A box first says wh
 | Line | Where it comes from |
 |---|---|
 | Games | The count once the file is read to its end. While it is still being read, the Games read so far scaled up by the share of the file read, and the line says *About*. SCID and ChessBase keep one record per Game of the same length, so for them that is close to exact; for PGN it is an estimate |
-| Disk | About 4.7 kB a Game ([Libraries](libraries.md#how-long-does-a-very-large-import-take-and-how-much-space)). It is the most the Library grows by: Games it holds already add nothing |
+| Disk | About 4.2 kB a Game ([Libraries](libraries.md#how-long-does-a-very-large-import-take-and-how-much-space)). It is the most the Library grows by: Games it holds already add nothing |
 | Time | 1.5 to 3 milliseconds a Game. The quick end is what was measured on a busy desktop, the slow end allows for a slower machine or disk |
 | Free space | Shown when the disk that holds the Library has less room than the import may take. Then the box shows even for a small import, and **Cancel** is the default button |
 
