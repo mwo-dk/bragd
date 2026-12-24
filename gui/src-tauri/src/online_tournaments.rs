@@ -460,6 +460,8 @@ pub fn side_boards_open(id: String, app: AppHandle) -> Res<()> {
         }
     }
     let w = b.build().map_err(|e| e.to_string())?;
+    // On Wayland the compositor focuses a new window whatever it asks, and refuses to give the
+    // focus back to the Game: a window rule keeps it (`docs/clubs/online-tournaments.md`).
     w.on_window_event({
         let w = w.clone();
         move |e| {
@@ -472,9 +474,11 @@ pub fn side_boards_open(id: String, app: AppHandle) -> Res<()> {
     Ok(())
 }
 
-/// Keeps the Side boards window's place and size for the next time.
+/// Keeps the Side boards window's place and size for the next time. The size is the page's, as
+/// `inner_size` sets it: on Wayland the window's own counts GTK's title bar and shadow, so it
+/// would grow at each opening.
 fn remember(w: &tauri::WebviewWindow) {
-    let (Ok(scale), Ok(size), Ok(pos)) = (w.scale_factor(), w.inner_size(), w.outer_position()) else { return };
+    let (Ok(scale), Ok(size), Ok(pos)) = (w.scale_factor(), w.as_ref().size(), w.outer_position()) else { return };
     let (size, pos) = (size.to_logical::<f64>(scale), pos.to_logical::<f64>(scale));
     let placed = bragd_core::state::Placed { x: pos.x, y: pos.y, width: size.width, height: size.height };
     let _ = bragd_core::state::AppState::update(|st| st.side_boards = Some(placed));
