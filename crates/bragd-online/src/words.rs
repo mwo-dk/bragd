@@ -4,7 +4,8 @@
 //! lower case, without accents, with full-width letters made plain and with the common digit and
 //! symbol stand-ins (`sh1t`, `$hit`) read as letters. Whole words only, so a town such as
 //! Scunthorpe keeps its name, except in scripts written without spaces (Chinese, Japanese, Korean
-//! syllables), where a listed word is found inside a longer run. A letter written three times
+//! syllables), where a listed word is found inside a longer run unless it overlaps an innocent
+//! compound its list names on a `!` line (ぱちんこ, 生日). A letter written three times
 //! or more where the listed word has it fewer times still matches (`fuuuck`). Doubled letters
 //! do not: `slutt` (Norwegian "end") is not `slut`, nor `as` `ass`. It runs where the line is shown,
 //! on the reader's machine, and the reader can turn it off in Settings → Online.
@@ -53,13 +54,21 @@ struct Words {
     stretched: HashMap<String, Vec<Vec<usize>>>,
     /// Folded words in a script without spaces, matched inside a word.
     inside: Vec<String>,
+    /// Folded innocent compounds (`!` lines) in a script without spaces: a match that overlaps
+    /// one is not masked, so ぱちんこ (pachinko) keeps its ちんこ.
+    innocent: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
-    let mut words = Words { whole: HashSet::new(), stretched: HashMap::new(), inside: Vec::new() };
-    for word in LISTS.iter().flat_map(|(_, list)| entries(list)) {
-        let folded: String = fold(&word.chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect();
-        if word.chars().any(unspaced) {
+    let mut words = Words { whole: HashSet::new(), stretched: HashMap::new(), inside: Vec::new(), innocent: Vec::new() };
+    for word in LISTS.iter().flat_map(|(_, list)| list.lines().map(str::trim)) {
+        let folded: String = fold(&word.trim_start_matches('!').chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect();
+        if let Some(innocent) = word.strip_prefix('!') {
+            assert!(innocent.chars().any(unspaced), "only a script without spaces has innocent compounds: {word}");
+            words.innocent.push(folded);
+        } else if word.is_empty() || word.starts_with('#') {
+            continue;
+        } else if word.chars().any(unspaced) {
             words.inside.push(folded);
         } else {
             let (letters, lengths) = runs(&folded);
@@ -69,10 +78,6 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
     }
     words
 });
-
-fn entries(list: &str) -> impl Iterator<Item = &str> {
-    list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'))
-}
 
 /// A character that can be part of a word, including the symbols that stand in for letters.
 fn in_word(c: char) -> bool {
@@ -152,8 +157,14 @@ pub fn mask(text: &str) -> String {
             hide[start..i].fill(true);
             continue;
         }
+        // Byte spans of the innocent compounds in this word.
+        let innocent: Vec<(usize, usize)> =
+            WORDS.innocent.iter().flat_map(|w| s.match_indices(w.as_str()).map(|(at, w)| (at, at + w.len()))).collect();
         for word in &WORDS.inside {
             for (at, _) in s.match_indices(word.as_str()) {
+                if innocent.iter().any(|&(a, b)| a < at + word.len() && at < b) {
+                    continue;
+                }
                 let first = s[..at].chars().count();
                 let last = first + word.chars().count() - 1;
                 hide[start + folded[first].1..=start + folded[last].1].fill(true);
@@ -165,7 +176,12 @@ pub fn mask(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LISTS, WORDS, entries, fold, in_word, mask, stretched};
+    use super::{LISTS, WORDS, fold, in_word, mask, stretched};
+
+    /// The listed words of a list, without comments and innocent compounds.
+    fn entries(list: &str) -> impl Iterator<Item = &str> {
+        list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('!'))
+    }
 
     #[test]
     fn words_masks_listed_words_whatever_their_case() {
@@ -307,6 +323,18 @@ mod tests {
         assert_eq!(mask("이 씨발놈아"), "이 ***아");
         // A run without a listed word is left as it is: 妈妈的 is "mum's", not 他妈的.
         assert_eq!(mask("我妈妈的书, 可能性"), "我妈妈的书, 可能性");
+    }
+
+    #[test]
+    fn words_leaves_a_listed_word_inside_an_innocent_compound_alone() {
+        // Pachinko, "birthday, your mum..." and "complex kinds".
+        for line in ["ぱちんこに行く", "生日你妈妈送的", "复杂种类"] {
+            assert_eq!(mask(line), line);
+        }
+        assert_eq!(mask("ちんこ"), "***");
+        assert_eq!(mask("日你妈"), "***");
+        assert_eq!(mask("杂种"), "**");
+        assert_eq!(mask("你这个杂种"), "你这个**");
     }
 
     #[test]

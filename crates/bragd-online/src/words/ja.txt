@@ -12,3 +12,5 @@
 ファッキン
 ファック
 マザーファッカー
+# Innocent compounds (a "!" line): a listed word inside one of these is not masked.
+!ぱちんこ
