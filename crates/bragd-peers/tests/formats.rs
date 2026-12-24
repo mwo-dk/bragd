@@ -9,7 +9,7 @@ use bragd_peers::node::FORMAT;
 use bragd_peers::{Node, Peer};
 
 fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bragd-peers-formats-{name}-{}", std::process::id()));
+    let d = bragd_core::dirs::home_dir().unwrap().join(format!("bragd-peers-formats-{name}"));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

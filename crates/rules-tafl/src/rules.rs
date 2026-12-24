@@ -19,7 +19,7 @@
 use core::ops::Deref;
 
 use crate::board::{Bitboard, Direction, Square};
-use crate::position::{Move, Position, Role, Side};
+use crate::position::{Move, Piece, Position, Role, Side, corners, throne};
 use crate::ruleset::{Escape, KingCapture, Ruleset, Shieldwall};
 
 /// One reconstruction of the game, in full.
@@ -46,6 +46,111 @@ pub struct Rules {
     /// a defender beside his own king's throne may be taken against it.
     /// OpenTafl's `cenh` naming the defenders.
     pub occupied_throne_is_hostile_to_defenders: bool,
+
+    /// The squares the king escapes to under [`Escape::Corners`], where only
+    /// he may stand: the board's four corners, or others (OpenTafl's `cor`).
+    /// None at all is a board with no corner squares.
+    pub corners: Bitboard,
+    /// Which sides the corners are hostile to, by [`Side::index`] (`corh`).
+    pub corners_hostile_to: [bool; 2],
+    /// The throne: the board's centre square, or others, or none (`cen`). The
+    /// ruleset's throne rules are its rules.
+    pub centre: Bitboard,
+    /// Whether the king, once he has left the throne, may stand on it again
+    /// (`cenre` and `cens` naming the king).
+    pub king_returns_to_the_throne: bool,
+    /// The attackers' fortresses (`afor` and its lists).
+    pub attacker_fortresses: Fortress,
+    /// The defenders' fortresses (`dfor` and its lists).
+    pub defender_fortresses: Fortress,
+    /// How many squares a piece may move at most, or no limit: the attackers'
+    /// soldiers, the defenders' soldiers and the king (`spd`).
+    pub speed_limits: [Option<u8>; 3],
+    /// Whether a defender beside the king on the throne, the king's other
+    /// three sides held by attackers, is taken against the throne by an
+    /// attacker arriving on its far side (`linc`).
+    pub linnaean_capture: bool,
+}
+
+/// Which of the pieces a rule names: the attackers' soldiers, the defenders'
+/// soldiers, the king.
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct Pieces {
+    pub attackers: bool,
+    pub defenders: bool,
+    pub king: bool,
+}
+
+impl Pieces {
+    pub const ALL: Pieces = Pieces::new(true, true, true);
+    pub const NONE: Pieces = Pieces::new(false, false, false);
+    /// The defenders' soldiers and the king.
+    pub const DEFENDERS: Pieces = Pieces::new(false, true, true);
+
+    pub const fn new(attackers: bool, defenders: bool, king: bool) -> Pieces {
+        Pieces { attackers, defenders, king }
+    }
+
+    pub const fn contains(self, piece: Piece) -> bool {
+        match (piece.side, piece.role) {
+            (_, Role::King) => self.king,
+            (Side::Attackers, _) => self.attackers,
+            (Side::Defenders, _) => self.defenders,
+        }
+    }
+
+    /// OpenTafl's piece-type list (`tcnkmTCNKM`), as it bears on these
+    /// pieces: `t`, `T` and `K`.
+    fn of_otn(v: &str) -> Pieces {
+        Pieces::new(v.contains('t'), v.contains('T'), v.contains('K'))
+    }
+
+    fn otn(self) -> String {
+        [(self.attackers, 't'), (self.defenders, 'T'), (self.king, 'K')].into_iter().filter(|p| p.0).map(|p| p.1).collect()
+    }
+}
+
+/// A side's fortresses: squares with their own rules for who may stand on
+/// them and pass them, and whom they are hostile to. OpenTafl's `afor` and
+/// `dfor`, with their `h`, `p`, `s` and `re` lists.
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct Fortress {
+    pub squares: Bitboard,
+    /// By [`Side::index`].
+    pub hostile_to: [bool; 2],
+    pub passable: Pieces,
+    pub stoppable: Pieces,
+    /// Who may enter one from a square that is not one of them.
+    pub reenterable: Pieces,
+}
+
+impl Fortress {
+    /// OpenTafl's attacker fortress, on no squares: hostile to the defenders,
+    /// open to everybody.
+    pub const ATTACKERS: Fortress = Fortress {
+        squares: Bitboard::EMPTY,
+        hostile_to: [false, true],
+        passable: Pieces::ALL,
+        stoppable: Pieces::ALL,
+        reenterable: Pieces::ALL,
+    };
+    /// OpenTafl's defender fortress, on no squares: hostile to the attackers,
+    /// open to the defenders only.
+    pub const DEFENDERS: Fortress = Fortress {
+        squares: Bitboard::EMPTY,
+        hostile_to: [true, false],
+        passable: Pieces::DEFENDERS,
+        stoppable: Pieces::DEFENDERS,
+        reenterable: Pieces::ALL,
+    };
+
+    /// Whether `piece`, moving from `from`, may stand on (`list` the
+    /// stoppable) or pass (the passable) one of these squares.
+    fn lets(&self, list: Pieces, piece: Piece, from: Square) -> bool {
+        list.contains(piece) && (self.reenterable.contains(piece) || self.squares.contains(from))
+    }
 }
 
 impl From<Ruleset> for Rules {
@@ -56,6 +161,14 @@ impl From<Ruleset> for Rules {
             king_strong_only_by_the_throne: false,
             king_is_anvil: ruleset.armed_king,
             occupied_throne_is_hostile_to_defenders: false,
+            corners: corners(ruleset.size).into_iter().fold(Bitboard::EMPTY, Bitboard::with),
+            corners_hostile_to: [true, true],
+            centre: Bitboard::from_square(throne(ruleset.size)),
+            king_returns_to_the_throne: true,
+            attacker_fortresses: Fortress::ATTACKERS,
+            defender_fortresses: Fortress::DEFENDERS,
+            speed_limits: [None; 3],
+            linnaean_capture: false,
         }
     }
 }
@@ -75,22 +188,24 @@ impl Rules {
     }
 
     /// Whether a square counts as an enemy of `side` for capture, with no
-    /// enemy piece standing on it: an empty corner, or the throne, empty or
-    /// with the king on it, as the rules say.
+    /// enemy piece standing on it: a corner, the throne, empty or with the
+    /// king on it, or a fortress, as the rules say.
     pub fn is_hostile_square(&self, position: &Position, square: Square, side: Side) -> bool {
-        if position.corners().contains(&square) {
-            return true;
+        if self.corners.contains(square) {
+            return self.corners_hostile_to[side.index()];
         }
-        if square != position.throne() {
-            return false;
+        if self.centre.contains(square) {
+            return match position.king_square() {
+                Some(king) if king == square => match side {
+                    Side::Attackers => self.occupied_throne_is_hostile_to_attackers,
+                    Side::Defenders => self.occupied_throne_is_hostile_to_defenders,
+                },
+                _ => self.empty_throne_is_hostile_to[side.index()],
+            };
         }
-        match position.king_square() {
-            Some(king) if king == position.throne() => match side {
-                Side::Attackers => self.occupied_throne_is_hostile_to_attackers,
-                Side::Defenders => self.occupied_throne_is_hostile_to_defenders,
-            },
-            _ => self.empty_throne_is_hostile_to[side.index()],
-        }
+        [self.attacker_fortresses, self.defender_fortresses]
+            .iter()
+            .any(|fort| fort.squares.contains(square) && fort.hostile_to[side.index()])
     }
 
     /// Whether `square` closes a capture of a piece of `side`: an enemy on it,
@@ -116,40 +231,60 @@ impl Rules {
         if !self.king_strong_only_by_the_throne {
             return true;
         }
-        let throne = position.throne();
-        king == throne || Direction::ALL.into_iter().any(|d| king.step(d, 1, position.size()) == Some(throne))
+        self.centre.contains(king)
+            || Direction::ALL.into_iter().any(|d| king.step(d, 1, position.size()).is_some_and(|s| self.centre.contains(s)))
+    }
+
+    /// Whether `piece`, moving from `from`, may stand on `square` (`stop`) or
+    /// pass it.
+    fn lets(&self, piece: Piece, from: Square, square: Square, stop: bool) -> bool {
+        let king = piece.role == Role::King;
+        if self.corners.contains(square) {
+            return king;
+        }
+        if self.centre.contains(square) {
+            let back = self.king_returns_to_the_throne || self.centre.contains(from);
+            return if king { back } else { !stop && self.soldiers_pass_the_empty_throne };
+        }
+        for fort in [self.attacker_fortresses, self.defender_fortresses] {
+            if fort.squares.contains(square) {
+                return fort.lets(if stop { fort.stoppable } else { fort.passable }, piece, from);
+            }
+        }
+        true
     }
 
     /// Every square the piece on `from` may move to.
     ///
-    /// The king is the only piece that may enter a restricted square, which is
-    /// the entire reason those squares are restricted: a corner blocked by a
-    /// defender would be a corner the king could never reach.
+    /// Like a rook, up to its speed limit, stopping before the first piece in
+    /// the way. Only the king may enter a corner or stand on the throne; a
+    /// soldier passes the empty throne if the ruleset says so; a fortress has
+    /// its own lists.
     pub fn destinations(&self, position: &Position, from: Square) -> Bitboard {
-        let is_king = position.king_square() == Some(from);
-        let blocked = if is_king { Bitboard::EMPTY } else { self.restricted(position) };
-
-        let mut reachable = position.destinations(from, blocked);
-
-        // Whether a soldier may pass *over* the empty throne is a separate
-        // question from whether it may land there, and the two are settled
-        // differently by different rulesets. Passing is forbidden by treating
-        // the throne as though it were occupied.
-        if !is_king && !self.soldiers_pass_the_empty_throne {
-            let mut allowed = reachable;
-            for direction in Direction::ALL {
-                let mut steps = 1;
-                let mut past_the_throne = false;
-                while let Some(square) = from.step(direction, steps, position.size()) {
-                    if past_the_throne {
-                        allowed = allowed.without(square);
-                    } else if square == position.throne() {
-                        past_the_throne = true;
-                    }
-                    steps += 1;
+        let Some(piece) = position.piece_at(from) else {
+            return Bitboard::EMPTY;
+        };
+        let limit = self.speed_limits[match (piece.side, piece.role) {
+            (_, Role::King) => 2,
+            (side, _) => side.index(),
+        }];
+        let occupied = position.occupied();
+        let mut reachable = Bitboard::EMPTY;
+        for direction in Direction::ALL {
+            let mut steps = 1;
+            while let Some(square) = from.step(direction, steps, position.size()) {
+                // Nothing jumps, ever. Not even the king.
+                if occupied.contains(square) || limit.is_some_and(|limit| steps > limit) {
+                    break;
                 }
+                if self.lets(piece, from, square, true) {
+                    reachable = reachable.with(square);
+                }
+                if !self.lets(piece, from, square, false) {
+                    break;
+                }
+                steps += 1;
             }
-            reachable = allowed;
         }
         reachable
     }
@@ -203,7 +338,36 @@ impl Rules {
                 taken |= Bitboard::from_square(victim_square);
             }
         }
+        if self.linnaean_capture && mover.side == Side::Attackers {
+            taken |= self.linnaean(position, to);
+        }
         taken
+    }
+
+    /// The defender a Linnaean capture takes, if the attacker that landed on
+    /// `to` made one: two squares from the throne, the king on it, a defender
+    /// between, and the king's three other sides held by attackers.
+    fn linnaean(&self, position: &Position, to: Square) -> Bitboard {
+        let Some(king) = position.king_square().filter(|&k| self.centre.contains(k)) else {
+            return Bitboard::EMPTY;
+        };
+        let size = position.size();
+        for direction in Direction::ALL {
+            if king.step(direction, 2, size) != Some(to) {
+                continue;
+            }
+            let Some(between) = king.step(direction, 1, size) else { continue };
+            let defender = position.piece_at(between).is_some_and(|p| p.side == Side::Defenders && p.role == Role::Soldier);
+            let held = Direction::ALL
+                .into_iter()
+                .filter_map(|d| king.step(d, 1, size))
+                .filter(|&s| position.piece_at(s).is_some_and(|p| p.side == Side::Attackers))
+                .count();
+            if defender && held == 3 {
+                return Bitboard::from_square(between);
+            }
+        }
+        Bitboard::EMPTY
     }
 
     /// The pieces a shieldwall takes. See [`Ruleset::shieldwall_captures`].
@@ -258,7 +422,7 @@ impl Rules {
                     // which stands in for a bracket under the strong reading.
                     None => {
                         break self.shieldwall == Shieldwall::WithCorners
-                            && position.corners().contains(&square)
+                            && self.corners.contains(square)
                             && !row.is_empty();
                     }
                 }
@@ -317,7 +481,7 @@ impl Rules {
             return false;
         };
         match self.escape {
-            Escape::Corners => position.corners().contains(&king),
+            Escape::Corners => self.corners.contains(king),
             Escape::Edges => king.is_edge(position.size()),
         }
     }
@@ -325,7 +489,7 @@ impl Rules {
 
 /// OpenTafl's defaults for the rules entries [`Rules::set_otn`] reads: what a
 /// rules string means where it says nothing.
-pub const OTN_DEFAULTS: [(&str, &str); 9] = [
+pub const OTN_DEFAULTS: &[(&str, &str)] = &[
     ("esc", "c"),
     ("ks", "s"),
     ("ka", "y"),
@@ -336,12 +500,6 @@ pub const OTN_DEFAULTS: [(&str, &str); 9] = [
     ("cenhe", "tcnkmTCNKM"),
     ("cenh", "tcnkm"),
 ];
-
-/// A piece-type list as it bears on Bragd's pieces: the attackers' soldiers
-/// (`t`), the defenders' soldiers (`T`) and the king (`K`).
-fn listed(v: &str) -> [bool; 3] {
-    ['t', 'T', 'K'].map(|p| v.contains(p))
-}
 
 fn yes(v: &str) -> Option<bool> {
     match v {
@@ -369,7 +527,7 @@ impl Rules {
 
     fn apply_otn(&mut self, key: &str, v: &str) -> Option<()> {
         let size = self.ruleset.size;
-        let [t, tt, k] = listed(v);
+        let Pieces { attackers: t, defenders: tt, king: k } = Pieces::of_otn(v);
         match key {
             "esc" => {
                 self.ruleset.escape = match v {
@@ -416,17 +574,28 @@ impl Rules {
                 self.ruleset.occupied_throne_is_hostile_to_attackers = t;
                 self.occupied_throne_is_hostile_to_defenders = tt;
             }
-            // OpenTafl's defaults, or lists that differ from them only in
-            // pieces Bragd has none of.
-            "corh" | "corre" | "cenre" if [t, tt, k] == [true; 3] => {}
-            "corp" | "cors" | "cens" if [t, tt, k] == [false, false, true] => {}
-            "cor" | "cen" if own_squares(key, v, size) => {}
+            "cor" => self.corners = squares(v, size)?,
+            "cen" => self.centre = squares(v, size)?,
+            "corh" => self.corners_hostile_to = [t, tt],
+            // Only the king may stand on a corner or the throne, and the
+            // corners are where he escapes to.
+            "corre" if k => {}
+            "cenre" if t && tt => self.king_returns_to_the_throne = k,
+            "cens" if !t && !tt => self.king_returns_to_the_throne = k,
+            "corp" | "cors" if [t, tt, k] == [false, false, true] => {}
             "swf" if v == "y" => {}
-            "linc" if v == "n" => {}
-            "spd" if v == "-1" => {}
-            "afor" | "dfor" if v.is_empty() => {}
-            // The lists of fortresses there are none of.
-            "aforh" | "dforh" | "aforp" | "dforp" | "afors" | "dfors" | "aforre" | "dforre" => {}
+            "linc" => self.linnaean_capture = yes(v)?,
+            "spd" => self.speed_limits = speeds(v)?,
+            "afor" => self.attacker_fortresses.squares = squares(v, size)?,
+            "dfor" => self.defender_fortresses.squares = squares(v, size)?,
+            "aforh" => self.attacker_fortresses.hostile_to = [t, tt],
+            "dforh" => self.defender_fortresses.hostile_to = [t, tt],
+            "aforp" => self.attacker_fortresses.passable = Pieces::of_otn(v),
+            "dforp" => self.defender_fortresses.passable = Pieces::of_otn(v),
+            "afors" => self.attacker_fortresses.stoppable = Pieces::of_otn(v),
+            "dfors" => self.defender_fortresses.stoppable = Pieces::of_otn(v),
+            "aforre" => self.attacker_fortresses.reenterable = Pieces::of_otn(v),
+            "dforre" => self.defender_fortresses.reenterable = Pieces::of_otn(v),
             _ => return None,
         }
         Some(())
@@ -488,35 +657,75 @@ impl Rules {
         word(r.empty_throne_is_hostile_to != b.empty_throne_is_hostile_to, "cenhe", list(a, d));
         let cenh = |x: &Rules| (x.occupied_throne_is_hostile_to_attackers, x.occupied_throne_is_hostile_to_defenders);
         word(cenh(self) != cenh(base), "cenh", list(cenh(self).0, cenh(self).1));
+        word(self.corners != base.corners, "cor", square_list(self.corners));
+        word(self.centre != base.centre, "cen", square_list(self.centre));
+        let [a, d] = self.corners_hostile_to;
+        word(self.corners_hostile_to != base.corners_hostile_to, "corh", list(a, d));
+        let back = self.king_returns_to_the_throne;
+        word(back != base.king_returns_to_the_throne, "cenre", format!("tT{}", if back { "K" } else { "" }));
+        for (key, fort, other) in [("afor", self.attacker_fortresses, base.attacker_fortresses), ("dfor", self.defender_fortresses, base.defender_fortresses)] {
+            if fort != other {
+                let [a, d] = fort.hostile_to;
+                words.push(format!("{key}:{}", square_list(fort.squares)));
+                words.push(format!("{key}h:{}", list(a, d)));
+                words.push(format!("{key}p:{}", fort.passable.otn()));
+                words.push(format!("{key}s:{}", fort.stoppable.otn()));
+                words.push(format!("{key}re:{}", fort.reenterable.otn()));
+            }
+        }
+        if self.speed_limits != base.speed_limits {
+            // In OpenTafl's order of ten, `tcnkmTCNKM`: Bragd's pieces are the first, the sixth
+            // and the ninth.
+            let n = |s: Option<u8>| s.map_or("-1".to_string(), |s| s.to_string());
+            let [a, d, k] = self.speed_limits;
+            let ten = [n(a), "-1".into(), "-1".into(), "-1".into(), "-1".into(), n(d), "-1".into(), "-1".into(), n(k), "-1".into()];
+            words.push(format!("spd:{}", ten.join(",")));
+        }
+        if self.linnaean_capture != base.linnaean_capture {
+            words.push(format!("linc:{}", yn(self.linnaean_capture)));
+        }
         words
     }
 }
 
-/// Whether a `cor` or `cen` entry names the board's own corners or centre, in
-/// any order.
-fn own_squares(key: &str, v: &str, size: u8) -> bool {
-    let listed: Option<Vec<u8>> = v
-        .split(',')
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| Square::parse(s.trim()).map(Square::index))
-        .collect();
-    let Some(mut listed) = listed else {
-        return false;
+/// An OpenTafl space list (`a1,k1,`) on a board of `size`, or nothing if a
+/// space is not on it.
+fn squares(v: &str, size: u8) -> Option<Bitboard> {
+    v.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .try_fold(Bitboard::EMPTY, |set, s| Square::parse(s).filter(|s| s.is_on(size)).map(|s| set.with(s)))
+}
+
+fn square_list(set: Bitboard) -> String {
+    set.map(|s| format!("{s},")).collect()
+}
+
+/// OpenTafl's speed limits (`spd`): one for every piece, one for each side,
+/// or one for each piece type in its order of eight, ten or twelve (`tcnk`,
+/// `tcnkm`, `tcnkmg`, then the defenders'). `-1` is none. Bragd's pieces are
+/// the attackers' and defenders' soldiers and the defenders' king.
+fn speeds(v: &str) -> Option<[Option<u8>; 3]> {
+    let n: Vec<i16> = v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| s.parse().ok()).collect::<Option<_>>()?;
+    let limit = |i: usize| -> Option<Option<u8>> {
+        let n = n[i];
+        if n < 0 { Some(None) } else { u8::try_from(n).ok().map(Some) }
     };
-    let mut own: Vec<u8> = if key == "cor" {
-        crate::position::corners(size).map(Square::index).to_vec()
-    } else {
-        vec![crate::position::throne(size).index()]
+    let [a, d, k] = match n.len() {
+        1 => [0, 0, 0],
+        2 => [0, 1, 1],
+        8 => [0, 4, 7],
+        10 => [0, 5, 8],
+        12 => [0, 6, 9],
+        _ => return None,
     };
-    listed.sort_unstable();
-    own.sort_unstable();
-    listed == own
+    Some([limit(a)?, limit(d)?, limit(k)?])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ruleset::{ALL, BRANDUBH, COPENHAGEN};
+    use crate::ruleset::{ALL, BRANDUBH, COPENHAGEN, TABLUT};
 
     fn sq(s: &str) -> Square {
         Square::parse(s).unwrap()
@@ -550,7 +759,22 @@ mod tests {
     #[test]
     fn the_words_written_are_the_rules_read() {
         let base = Rules::from(COPENHAGEN);
-        for entries in ["ks:c", "ka:a", "ka:h", "ka:n", "cenh:tTK", "cenh:", "ks:w sw:n efe:n esc:e", "cenhe:t cenp:K surf:n"] {
+        for entries in [
+            "ks:c",
+            "ka:a",
+            "ka:h",
+            "ka:n",
+            "cenh:tTK",
+            "cenh:",
+            "ks:w sw:n efe:n esc:e",
+            "cenhe:t cenp:K surf:n",
+            "cor:a1,b1,a2, cen: corh:t cenre:tT",
+            "afor:c1,d1 aforh:tT dfor:e5, dforre:T dforp:",
+            "spd:3",
+            "spd:2,4",
+            "spd:-1,-1,-1,-1,-1,-1,-1,1,",
+            "linc:y",
+        ] {
             let rules = otn(COPENHAGEN, entries);
             assert_ne!(rules, base, "{entries}");
             let mut again = base;
@@ -562,7 +786,7 @@ mod tests {
         }
         // A value Bragd does not play leaves the rules as they were.
         let mut rules = base;
-        for (k, v) in [("ks", "x"), ("cenh", "T"), ("cenhe", "K"), ("cenp", "t"), ("dim", "11"), ("ber", "c")] {
+        for (k, v) in [("ks", "x"), ("cenh", "T"), ("cenhe", "K"), ("cenp", "t"), ("dim", "11"), ("ber", "c"), ("cor", "z9"), ("cor", "l1"), ("spd", "1,2,3"), ("cens", "tTK"), ("corre", "tT")] {
             assert!(!rules.set_otn(k, v), "{k}:{v}");
         }
         assert_eq!(rules, base);
@@ -643,5 +867,114 @@ mod tests {
         assert!(taken(&Rules::from(BRANDUBH), &before, "g6", "d6").is_empty());
         let hostile = otn(BRANDUBH, "cenh:tTK");
         assert_eq!(taken(&hostile, &before, "g6", "d6"), [sq("d5")]);
+    }
+
+    fn picture(rows: &[&str], to_move: Side) -> Position {
+        Position::from_picture(rows, to_move)
+    }
+
+    /// OpenTafl Notation's Sea Battle, "center and corners not hostile, all
+    /// pieces may move through and stop on the center and corners":
+    /// `dim:9 esc:e ka:n cen: cenhe: cor:`. A soldier stops on e5, and a
+    /// defender beside a1 is not taken against it.
+    #[test]
+    fn no_corners_and_no_throne() {
+        let sea_battle = otn(TABLUT, "esc:e ka:n cen: cenhe: cor:");
+        let tablut = Rules::from(TABLUT);
+        let before = picture(
+            &[".........", ".........", "....K....", ".........", "..X.....X", ".........", ".........", ".........", ".O......."],
+            Side::Attackers,
+        );
+        assert!(sea_battle.destinations(&before, sq("i5")).contains(sq("e5")));
+        assert!(!tablut.destinations(&before, sq("i5")).contains(sq("e5")));
+        assert!(taken(&sea_battle, &before, "c5", "c1").is_empty());
+        assert_eq!(taken(&tablut, &before, "c5", "c1"), [sq("b1")]);
+    }
+
+    /// OpenTafl's `cor`, "a list of spaces to treat as corner spaces, useful for
+    /// e.g. alea evangelii with larger corner forts": the king escapes on b1,
+    /// and no soldier stands on a2.
+    #[test]
+    fn corners_of_three_squares() {
+        let forts = otn(BRANDUBH, "cor:a1,b1,a2,f1,g1,g2,a6,a7,b7,f7,g7,g6,");
+        let before = picture(&[".......", ".......", ".......", "XK.....", ".......", ".......", "......."], Side::Defenders);
+        let after = before.slide(Move::new(sq("b4"), sq("b1")));
+        assert!(forts.king_has_escaped(&after));
+        assert!(!Rules::from(BRANDUBH).king_has_escaped(&after));
+        assert!(!forts.destinations(&before, sq("a4")).contains(sq("a2")));
+        assert!(Rules::from(BRANDUBH).destinations(&before, sq("a4")).contains(sq("a2")));
+    }
+
+    /// `corh` naming the defenders only: an attacker on b1 is not taken against
+    /// a1.
+    #[test]
+    fn corners_hostile_to_one_side() {
+        let before = picture(&[".......", "..O....", ".......", "...K...", ".......", ".......", ".X....."], Side::Defenders);
+        assert_eq!(taken(&Rules::from(BRANDUBH), &before, "c6", "c1"), [sq("b1")]);
+        assert!(taken(&otn(BRANDUBH, "corh:TK"), &before, "c6", "c1").is_empty());
+    }
+
+    /// `cenre` without the king: once off the throne he may not stand on it
+    /// again.
+    #[test]
+    fn a_king_who_may_not_return_to_the_throne() {
+        let before = picture(&[".......", ".......", "...K...", ".......", ".......", ".X.....", "......."], Side::Defenders);
+        assert!(Rules::from(BRANDUBH).destinations(&before, sq("d5")).contains(sq("d4")));
+        assert!(!otn(BRANDUBH, "cenre:tT").destinations(&before, sq("d5")).contains(sq("d4")));
+    }
+
+    /// OpenTafl's RestrictedFortReentryTest, on Foteviken tablut's attacker
+    /// fortresses with no re-entry (`aforre:`): the defender who reaches b4 may
+    /// not step into the fortress on b5, and the attacker on a5, already in
+    /// one, may.
+    #[test]
+    fn a_fortress_nobody_reenters() {
+        let foteviken = otn(TABLUT, "cor: afor:a4,a5,a6,b5,d1,e1,f1,e2,i4,i5,i6,h5,d9,e9,f9,e8, aforre:");
+        for (rules, enters) in [(foteviken, false), (Rules::from(TABLUT), true)] {
+            let mut game = crate::Game::from_rules(rules, TABLUT.starting_position());
+            game.play_wire("b5b3").unwrap();
+            game.play_wire("e4b4").unwrap();
+            assert_eq!(rules.destinations(game.position(), sq("b4")).contains(sq("b5")), enters);
+            game.play_wire("a5b5").unwrap();
+            assert!(rules.destinations(game.position(), sq("b5")).contains(sq("a5")));
+        }
+    }
+
+    /// OpenTafl's defaults for fortresses: an attacker fortress "hostile to"
+    /// the defenders (`aforh` `TCNKM`), a defender fortress open to the
+    /// defenders only (`dforp`, `dfors` `TCNKM`).
+    #[test]
+    fn fortresses_hostile_and_closed() {
+        let before = picture(&[".......", ".......", "..X....", "...K...", ".......", "..O....", "......."], Side::Attackers);
+        assert!(taken(&Rules::from(BRANDUBH), &before, "c5", "c3").is_empty());
+        assert_eq!(taken(&otn(BRANDUBH, "afor:c1,"), &before, "c5", "c3"), [sq("c2")]);
+        let defenders = otn(BRANDUBH, "dfor:a3,b3,c3,");
+        assert!(!defenders.destinations(&before, sq("c5")).contains(sq("c3")));
+        assert!(defenders.destinations(&before, sq("c2")).contains(sq("c3")));
+    }
+
+    /// OpenTafl's SpeedLimitTest, Magpie's king of speed one
+    /// (`spd:-1,-1,-1,-1,-1,-1,-1,1,`): on c4 he has three moves, where an
+    /// unlimited king has six.
+    #[test]
+    fn a_king_of_speed_one() {
+        let magpie = otn(BRANDUBH, "ks:m spd:-1,-1,-1,-1,-1,-1,-1,1,");
+        assert_eq!(magpie.speed_limits, [None, None, Some(1)]);
+        let start = BRANDUBH.starting_position();
+        assert_eq!(magpie.destinations(&start, sq("a4")).count(), 4);
+        let moved = start.slide(Move::new(sq("c4"), sq("c1"))).slide(Move::new(sq("d4"), sq("c4")));
+        assert_eq!(magpie.destinations(&moved, sq("c4")).count(), 3);
+        assert_eq!(Rules::from(BRANDUBH).destinations(&moved, sq("c4")).count(), 6);
+    }
+
+    /// OpenTafl's LinnaeanCaptureTest (its mercenaries as soldiers):
+    /// `dim:7 ks:w cenh: cenhe: linc:y start:/3t3/3t3/3t3/tttKttt/3T3/2t4/3t3/`,
+    /// and c6-d6 takes the defender on d5 against the king's throne.
+    #[test]
+    fn a_linnaean_capture() {
+        let start = picture(&["...X...", "..X....", "...O...", "XXXKXXX", "...X...", "...X...", "...X..."], Side::Attackers);
+        let linnaeus = otn(BRANDUBH, "ks:w cenh: cenhe: linc:y");
+        assert_eq!(taken(&linnaeus, &start, "c6", "d6"), [sq("d5")]);
+        assert!(taken(&otn(BRANDUBH, "ks:w cenh: cenhe:"), &start, "c6", "d6").is_empty());
     }
 }

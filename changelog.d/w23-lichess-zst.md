@@ -1,0 +1,1 @@
+| **A Lichess month file (`.pgn.zst`) imports again.** Files packed in many parts, as Lichess and a multi-threaded `zstd` write them, are read to their end, from the Lichess Source, an import or a Foreign database. | [The Lichess database](knowledge/source-lichess.md) |

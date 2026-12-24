@@ -9,7 +9,7 @@ use bragd_library::library::{FORMAT, Library, NewGame, Note};
 use bragd_library::slice::Query;
 
 fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bragd-library-formats-{name}-{}", std::process::id()));
+    let d = bragd_core::dirs::home_dir().unwrap().join(format!("bragd-library-formats-{name}"));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

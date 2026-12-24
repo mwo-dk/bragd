@@ -97,3 +97,17 @@ fn a_king_strong_only_by_the_throne_is_taken_by_two_away_from_it() {
     let state = replay("brandubh", Some(&format!("{board} ks:c")), &["g3d3"]).unwrap();
     assert_eq!(state.outcome.map(|o| o.result), Some("1-0".to_string()));
 }
+
+/// Fortresses after the picture (`afor:`) are marked on the board with the throne and corners,
+/// and a board with no corners (`cor:`) marks none.
+#[test]
+fn fortresses_are_marked_on_the_board() {
+    let start = start_position("tablut").unwrap();
+    let marked = |text: &str| {
+        let mut cells: Vec<(u8, u8)> = replay::<&str>("tablut", Some(text), &[]).unwrap().board.highlights.iter().map(|h| (h.x, h.y)).collect();
+        cells.sort();
+        cells
+    };
+    assert_eq!(marked(&start), [(0, 0), (0, 8), (4, 4), (8, 0), (8, 8)]);
+    assert_eq!(marked(&format!("{start} cor: afor:a4,a5,")), [(0, 3), (0, 4), (4, 4)]);
+}
