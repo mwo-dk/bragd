@@ -211,7 +211,7 @@ fn family_summary(family: String, mut games: Vec<Played>) -> FamilySummary {
     let draws = first_side.draws + second_side.draws;
     let losses = first_side.losses + second_side.losses;
     let finished = wins + draws + losses;
-    let score = (finished > 0).then(|| (wins as f64 + draws as f64 / 2.0) / finished as f64 * 100.0);
+    let score = (finished > 0).then_some((wins as f64 + draws as f64 / 2.0) / finished as f64 * 100.0);
 
     let known: Vec<&Played> = games.iter().filter(|g| g.known_year()).collect();
     let ratings = known.iter().filter_map(|g| g.elo.map(|e| (g.date.clone(), e))).collect();
