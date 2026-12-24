@@ -2247,7 +2247,7 @@
  "learn.shogi.drop.goal": "Sett bonden fra hånden din ned på 5e.",
  "learn.shogi.drop.why": "En slått brikke går over til hånden din, og du kan sette den ned på et tomt felt i stedet for å flytte. Ikke der den aldri igjen kunne flyttet seg, ikke en annen ikke-forfremmet bonde på samme linje, og ikke en bonde som gir sjakkmatt.",
  "learn.checkers.move.goal": "Svart begynner. Flytt brikken på 11 til 15.",
- "learn.checkers.move.why": "En brikke flytter seg ett felt diagonalt framover til et tomt mørkt felt. En som når den fjerne raden blir kronet til konge og kan også flytte seg bakover.",
+ "learn.checkers.move.why": "En brikke flytter seg ett felt diagonalt framover til et tomt mørkt felt. En som når motstanderens baklinje blir kronet til konge og kan også flytte seg bakover.",
  "learn.checkers.capture.goal": "Hopp over den hvite brikken.",
  "learn.checkers.capture.why": "En brikke slår ved å hoppe over en fiendtlig brikke ved siden av seg og lande på det tomme feltet bak. Å slå er obligatorisk: når du kan hoppe, må du.",
  "learn.draughts.take-the-most.goal": "Svart kan slå på to måter. Spill slaget reglene tillater.",

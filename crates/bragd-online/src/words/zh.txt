@@ -45,3 +45,7 @@
 鸡巴
 龜兒子
 龟儿子
+# Innocent compounds (a "!" line): a listed word inside one of these is not masked.
+!生日
+!复杂
+!种类
