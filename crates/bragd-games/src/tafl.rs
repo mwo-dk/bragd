@@ -14,7 +14,7 @@ use crate::{
     Awaiting, Board, GameError, Highlight, HighlightKind, LegalMove, Outcome, Placed, Seat, State,
     Variant,
 };
-use rules_tafl::{Game, Outcome as TaflOutcome, Position, Role, Rules, Ruleset, Side, Square};
+use rules_tafl::{AttackerWin, DefenderWin, DrawReason, Game, Outcome as TaflOutcome, Position, Role, Rules, Ruleset, Side, Square};
 use std::collections::BTreeMap;
 
 fn rules(variant: Variant) -> Ruleset {
@@ -214,21 +214,56 @@ fn state(variant: Variant, game: &Game) -> State {
     }
 }
 
+/// Every reason a tafl Game can end for, as `Outcome::reason` carries it. Each has
+/// the text `outcome.tafl.<reason>` in every language. `repetition` is the threefold
+/// rule, a win or a draw by the rules.
+pub const REASONS: [&str; 9] = ["kingCaptured", "encirclement", "defendersStuck", "escape", "exitFort", "attackersStuck", "tooLong", "agreement", "repetition"];
+
+fn reason(outcome: TaflOutcome) -> &'static str {
+    match outcome {
+        TaflOutcome::Attackers(AttackerWin::KingCaptured) => "kingCaptured",
+        TaflOutcome::Attackers(AttackerWin::Encirclement) => "encirclement",
+        TaflOutcome::Attackers(AttackerWin::DefendersStuck) => "defendersStuck",
+        TaflOutcome::Defenders(DefenderWin::Escape) => "escape",
+        TaflOutcome::Defenders(DefenderWin::ExitFort) => "exitFort",
+        TaflOutcome::Defenders(DefenderWin::AttackersStuck) => "attackersStuck",
+        TaflOutcome::Draw(DrawReason::TooLong) => "tooLong",
+        TaflOutcome::Draw(DrawReason::Agreement) => "agreement",
+    }
+}
+
 fn outcome_of(variant: Variant, outcome: TaflOutcome) -> Outcome {
-    let reason = match outcome {
-        TaflOutcome::Attackers(win) => format!("{win:?}"),
-        TaflOutcome::Defenders(win) => format!("{win:?}"),
-        TaflOutcome::Draw(reason) => format!("{reason:?}"),
-    };
     let winner = outcome.winner();
     Outcome {
         winner: winner.map(|side| seat(variant, side)),
-        reason: crate::chess::camel(&reason),
+        reason: reason(outcome).to_string(),
         result: match winner {
             Some(Side::Attackers) => "1-0",
             Some(Side::Defenders) => "0-1",
             None => "1/2-1/2",
         }
         .to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_way_a_tafl_game_ends_has_a_listed_reason_of_its_own() {
+        let all = [
+            TaflOutcome::Attackers(AttackerWin::KingCaptured),
+            TaflOutcome::Attackers(AttackerWin::Encirclement),
+            TaflOutcome::Attackers(AttackerWin::DefendersStuck),
+            TaflOutcome::Defenders(DefenderWin::Escape),
+            TaflOutcome::Defenders(DefenderWin::ExitFort),
+            TaflOutcome::Defenders(DefenderWin::AttackersStuck),
+            TaflOutcome::Draw(DrawReason::TooLong),
+            TaflOutcome::Draw(DrawReason::Agreement),
+        ];
+        let reasons = all.map(reason);
+        assert!(reasons.iter().all(|r| REASONS.contains(r)), "{reasons:?}");
+        assert_eq!(reasons.iter().collect::<std::collections::BTreeSet<_>>().len(), all.len(), "two endings share a reason");
     }
 }

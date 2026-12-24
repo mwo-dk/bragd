@@ -4,7 +4,7 @@
   // the result, and an Engine's move as an entry. A click picks one of those moves; nothing here
   // knows a rule.
   import * as api from "./api.js";
-  import { t } from "./i18n.svelte.js";
+  import { i18n, t } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
   import { drag, groups, handsOf, holding, movesOf, movesTo, plainMoves, select, sideways as onSide, tap, wide } from "./board.js";
   import Tray from "./Tray.svelte";
@@ -429,6 +429,8 @@
             <div class="banner" role="status">
               <strong>{st.outcome.winner ? t("play.wins", { side: side(st.outcome.winner) }) : t("play.draw")}</strong>
               <span>{st.outcome.result}</span>
+              <!-- Why it ended, for a Family whose reasons have texts (outcome.<family>.<reason>). -->
+              {#if i18n.strings[`outcome.${family.id}.${st.outcome.reason}`]}<span>{t(`outcome.${family.id}.${st.outcome.reason}`)}</span>{/if}
               <button class="primary" onclick={() => newGame()}>{t("play.new_game")}</button>
             </div>
           {/if}
