@@ -7,7 +7,7 @@ use bragd_core::format;
 use bragd_positions::{Annotation, Commentary, Edition, Evaluation, Mark, Motif, Score, Second, Store, FORMAT};
 
 fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bragd-positions-formats-{name}-{}", std::process::id()));
+    let d = bragd_core::dirs::home_dir().unwrap().join(format!("bragd-positions-formats-{name}"));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

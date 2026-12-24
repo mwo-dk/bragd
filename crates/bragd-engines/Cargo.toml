@@ -47,5 +47,7 @@ libc = "0.2"
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_System_Console", "Win32_System_IO", "Win32_System_Threading"] }
 
 [dev-dependencies]
+# Tests get a home of their own, removed when the run ends.
+bragd-core = { path = "../bragd-core", features = ["test-home"] }
 # The stand-in engine of the screenshots (examples/fake-engine.rs) reads a GNU Backgammon board.
 rules-backgammon = { path = "../rules-backgammon" }

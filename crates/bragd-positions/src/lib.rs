@@ -616,10 +616,10 @@ fn put(tx: &Connection, e: &Evaluation) -> Result<bool> {
 pub(crate) mod tests {
     use super::*;
 
-    /// A fresh folder of its own for a test, under the system's temporary folder.
+    /// A fresh folder of its own for a test, in the test home, removed when the test binary ends.
     pub(crate) fn dir(name: &str) -> PathBuf {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let d = std::env::temp_dir().join(format!("bragd-positions-{name}-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let d = bragd_core::dirs::home_dir().unwrap().join(format!("bragd-positions-{name}-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

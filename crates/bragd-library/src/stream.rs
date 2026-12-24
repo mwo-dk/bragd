@@ -20,12 +20,49 @@ pub fn unpack<'a>(name: &str, r: impl Read + Send + 'a) -> io::Result<Box<dyn Re
     Ok(if n.ends_with(".gz") {
         Box::new(flate2::read::MultiGzDecoder::new(r))
     } else if n.ends_with(".zst") {
-        Box::new(ruzstd::decoding::StreamingDecoder::new(r).map_err(io::Error::other)?)
+        Box::new(MultiZstDecoder { src: BufReader::new(r), frame: ruzstd::decoding::FrameDecoder::new(), started: false })
     } else if n.ends_with(".bz2") {
         Box::new(bzip2::read::MultiBzDecoder::new(r))
     } else {
         Box::new(r)
     })
+}
+
+/// A zstd stream of any number of frames, read one after another, skippable frames passed
+/// over: what `zstd -d` reads, and how a multi-threaded zstd writes Lichess's month files.
+struct MultiZstDecoder<R> {
+    src: BufReader<R>,
+    frame: ruzstd::decoding::FrameDecoder,
+    started: bool,
+}
+
+impl<R: Read> Read for MultiZstDecoder<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use ruzstd::decoding::BlockDecodingStrategy;
+        use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
+        loop {
+            if self.frame.can_collect() > 0 {
+                return self.frame.read(buf);
+            }
+            if self.started && !self.frame.is_finished() {
+                self.frame.decode_blocks(&mut self.src, BlockDecodingStrategy::UptoBlocks(1)).map_err(io::Error::other)?;
+                continue;
+            }
+            self.started = false;
+            if self.src.fill_buf()?.is_empty() {
+                return Ok(0);
+            }
+            match self.frame.reset(&mut self.src) {
+                Ok(()) => self.started = true,
+                Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame { length, .. })) => {
+                    if io::copy(&mut (&mut self.src).take(length.into()), &mut io::sink())? < u64::from(length) {
+                        return Err(io::ErrorKind::UnexpectedEof.into());
+                    }
+                }
+                Err(e) => return Err(io::Error::other(e)),
+            }
+        }
+    }
 }
 
 /// `name` without the ending that says how it is packed.
@@ -342,6 +379,27 @@ pub(crate) mod tests {
             let p = d.0.join(name);
             std::fs::write(&p, &bytes).unwrap();
             assert_eq!(file_games_from(&p, ratio, 64 << 10, &|| false, &mut |_, _, _| true).unwrap().games, 3000, "{name}: {} bytes packed", bytes.len());
+        }
+    }
+
+    /// A Lichess month file: a skippable frame first, then many frames, each read in turn.
+    #[test]
+    fn a_zst_of_a_skippable_frame_and_many_frames_imports_every_game() {
+        let d = crate::library::tests::Dir::new("stream-frames");
+        let text = many(200);
+        let mid = text.len() / 2 + text[text.len() / 2..].find("[Event").unwrap();
+        let mut bytes = [0x184D_2A50u32.to_le_bytes(), 4u32.to_le_bytes(), *b"skip"].concat();
+        bytes.extend(zst(&text[..mid]));
+        bytes.extend(zst(&text[mid..]));
+        let mut out = String::new();
+        unpack("a.pgn.zst", &bytes[..]).unwrap().read_to_string(&mut out).unwrap();
+        assert!(out == text, "every frame unpacked, the skippable one left out");
+        let p = d.0.join("month.pgn.zst");
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(file_games(&p, 50, &|| false, &mut |_, _, _| true).unwrap().games, 200);
+        // Cut inside the skippable frame or inside a frame, it is an error, not a short read.
+        for cut in [6, bytes.len() - 3] {
+            assert!(unpack("a.pgn.zst", &bytes[..cut]).and_then(|mut r| r.read_to_end(&mut vec![])).is_err(), "cut at {cut}");
         }
     }
 
