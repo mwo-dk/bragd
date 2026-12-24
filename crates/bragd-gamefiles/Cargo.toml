@@ -1,7 +1,7 @@
 [package]
 name = "bragd-gamefiles"
 # Its own version, apart from the workspace's: other programs pin it (docs/adr/0008).
-version = "0.2.2"
+version = "0.3.0"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true
@@ -34,7 +34,7 @@ rules-senet = { path = "../rules-senet", version = "0.1.0" }
 # Shogi positions for reading games: SFEN, hands, and moves played as the file writes them.
 rules-shogi = { path = "../rules-shogi", version = "0.1.0" }
 # Tafl games (`.otg`): moves played under the ruleset the record's rules tag describes.
-rules-tafl = { path = "../rules-tafl", version = "0.1.0" }
+rules-tafl = { path = "../rules-tafl", version = "0.2.0" }
 # Xiangqi positions for reading games: FEN, and moves played as the file writes them.
 rules-xiangqi = { path = "../rules-xiangqi", version = "0.1.0" }
 # Royal Game of Ur games (`.ur`): throws and moves played under the file's rule set.

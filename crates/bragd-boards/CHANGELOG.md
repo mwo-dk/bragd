@@ -4,6 +4,10 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.2.0 (2026-12-24)
+
+**Breaking**: needs bragd-gamefiles 0.3, whose `chess::pgn` and `go` it re-exports.
+
 - Added `play`: legal moves and a move played from a FEN (`moves`, `play`, `Played`), a line as a PGN game (`line_pgn`), and a reviewed game as annotated PGN (`annotated_pgn`, `Note`).
 
 ## 0.1.2 (2026-12-14)
