@@ -427,7 +427,7 @@
           {/if}
           {#if st.outcome}
             <div class="banner" role="status">
-              <strong>{st.outcome.winner ? t("play.wins", { side: side(st.outcome.winner) }) : t("play.draw")}</strong>
+              <strong>{st.outcome.winner ? t(`outcome.${family.id}.won.${st.outcome.winner.name.toLowerCase()}`) : t("play.draw")}</strong>
               <span>{st.outcome.result}</span>
               <!-- Why it ended, for a Family whose reasons have texts (outcome.<family>.<reason>). -->
               {#if i18n.strings[`outcome.${family.id}.${st.outcome.reason}`]}<span>{t(`outcome.${family.id}.${st.outcome.reason}`)}</span>{/if}

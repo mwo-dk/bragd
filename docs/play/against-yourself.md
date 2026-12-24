@@ -30,7 +30,7 @@ Nothing. Every Variant can be played against yourself, with no Engine and no dow
 2. Click a piece of the Side to move. The cells it can go to are marked.
 3. Click one of them, or drag the piece there. When several moves end on that cell (a promotion, a draughts capture by two paths), choose one under *Which move?*.
 4. Repeat for the other Side. The move list grows with each move. Chess, xiangqi and draughts number full moves, `1. e4 e5`; the other Families number each move, as their own records do.
-5. When the Game ends, a banner over the board names the winner, or says *Draw*, with the rules' result text. In tafl it also says why, such as *The king escaped* or *The defenders were surrounded*. **New game** starts again.
+5. When the Game ends, a banner over the board names the winner, such as *White wins* or *The defenders win*, or says *Draw*, with the rules' result text. In tafl it also says why, such as *The king escaped* or *The defenders were surrounded*. **New game** starts again.
 
 In a Family you have not played yet, a line above the board offers **Learn to play**, its tutorial ([Learn to play](learn.md)). It goes once you have made a move in a Game of that Family, or reached one of its steps.
 

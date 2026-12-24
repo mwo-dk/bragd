@@ -1030,6 +1030,20 @@ mod tests {
         }
     }
 
+    /// Every Side of every Family has its own win text in every language, so no banner has to
+    /// make "{side} wins" agree with a plural Side such as the Defenders or the Odds.
+    #[test]
+    fn i18n_every_side_has_its_win_text() {
+        for l in LANGUAGES {
+            for f in bragd_games::Family::ALL {
+                for side in f.variants().flat_map(|v| v.sides) {
+                    let key = format!("outcome.{}.won.{}", f.key(), side.to_lowercase());
+                    assert_ne!(tr_in(l.code, &key), key, "{} lacks {key}", l.code);
+                }
+            }
+        }
+    }
+
     /// Every Learn to play step names its goal and the rule it teaches.
     #[test]
     fn i18n_every_learn_step_has_its_texts() {
