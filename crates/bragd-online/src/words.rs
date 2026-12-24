@@ -9,7 +9,7 @@
 //! do not: `slutt` (Norwegian "end") is not `slut`, nor `as` `ass`. It runs where the line is shown,
 //! on the reader's machine, and the reader can turn it off in Settings → Online.
 //!
-//! shortcut: no speaker has read the lists yet (#337); a list that masks an everyday word is fixed in its file.
+//! shortcut: the lists had a machine review of each language (#337), not a speaker's; a list that masks an everyday word is fixed in its file.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -248,6 +248,21 @@ mod tests {
         caught.sort();
         caught.dedup();
         assert!(caught.is_empty(), "everyday words caught only by the folding: {caught:?}");
+    }
+
+    #[test]
+    fn words_no_list_masks_a_word_of_bragds_own_texts() {
+        let mut caught: Vec<_> = translated_words()
+            .into_iter()
+            .filter(|(_, w)| {
+                let s: String = fold(&w.chars().collect::<Vec<_>>()).into_iter().map(|(c, _)| c).collect();
+                WORDS.whole.contains(&s)
+            })
+            .map(|(l, w)| format!("{l}: {w}"))
+            .collect();
+        caught.sort();
+        caught.dedup();
+        assert!(caught.is_empty(), "everyday words of Bragd's own texts on a list: {caught:?}");
     }
 
     #[test]

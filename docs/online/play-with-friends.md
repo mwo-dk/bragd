@@ -208,7 +208,7 @@ No Bragd server address is set yet, or none of the Families it plays is on. With
 
 #### Can I add a word to the Chat filter?
 
-Not in Bragd itself. The lists are part of Bragd, one file a language in `crates/bragd-online/src/words/`, so a word is added by a pull request or an issue on GitHub. No speaker has read the lists yet, so a list may miss a rude word or mask an ordinary one; an issue saying which word helps most.
+Not in Bragd itself. The lists are part of Bragd, one file a language in `crates/bragd-online/src/words/`, so a word is added by a pull request or an issue on GitHub. Each list has had a machine review of its language, but no speaker has read them yet, so a list may still miss a rude word or mask an ordinary one; an issue saying which word helps most.
 
 #### Who can read a Chat?
 

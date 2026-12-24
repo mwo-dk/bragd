@@ -1,14 +1,19 @@
 # Danish. Masked in a stranger's Chat lines (src/words.rs). See docs/CREDITS.md.
 bøsserøv
-fanden
-fandme
 fisse
 fissehår
+fissen
 hestepik
+kneppe
+knepper
+kusse
 kussekryller
 kælling
+kællinger
 lort
+lortet
 luder
+luderne
 pik
 pikhoved
 pikhår
@@ -16,6 +21,10 @@ pikslugeri
 piksutteri
 pis
 røv
+røven
 røvhul
+røvhuller
+røvhullerne
+røvhullet
 røvskæg
 røvspræke

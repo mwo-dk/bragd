@@ -6,15 +6,20 @@ emagalduak
 erozakil
 gilipitxi
 gilipoia
+gilipoiak
 gilipoias
 gilipoya
 gilipoyas
 gilipuerta
+hijoputas
 ipurtxulo
 ipurtzulo
+ipurtzuloa
 ipurxulo
 ipurzulo
+ipurzuloa
 izorratu
+izorratuta
 jilipitxi
 jilipoia
 jilipoias
@@ -22,6 +27,8 @@ jilipoya
 jilipuerta
 jode
 joder
+jodida
+jodido
 joditu
 joditze
 joditzen
@@ -35,6 +42,7 @@ kabenlaostia
 kabensos
 kabenzotz
 kabroi
+kabroia
 kabroiak
 kabron
 kabrona
@@ -59,6 +67,8 @@ kauenzotz
 laostia
 larreostia
 marikoi
+marikoia
+marikoiak
 marikontxi
 mekaben
 mekabendio
@@ -94,10 +104,12 @@ puta
 putadios
 putak
 putakume
+putakumea
 putakumeak
 putamadre
 putanero
 putaseme
+putasemea
 putasemeak
 putazahar
 putazikin
@@ -106,6 +118,4 @@ reputa
 sasikume
 sasikumeak
 sudaka
-txortan
 urdanga
-zakil
