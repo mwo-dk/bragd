@@ -39,6 +39,13 @@ parquet = { version = "60", default-features = false, features = ["snap"] }
 # A stored Game played again, so an Engine can be asked about its positions (`replay`).
 bragd-games = { path = "../bragd-games" }
 
+# Whether the run that left an unpack folder behind has ended (`chess::bases::sweep`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [dev-dependencies]
 # Tests get a home of their own, so a kept games table never lands in the developer's cache.
 bragd-core = { path = "../bragd-core", features = ["test-home"] }

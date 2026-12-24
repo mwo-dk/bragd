@@ -569,6 +569,7 @@ dependencies = [
  "bzip2",
  "encoding_rs",
  "flate2",
+ "libc",
  "memchr",
  "parquet",
  "rules-backgammon",
@@ -584,6 +585,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "windows-sys 0.101.0",
  "zip",
 ]
 
