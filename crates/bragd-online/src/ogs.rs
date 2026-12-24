@@ -251,8 +251,8 @@ impl Game {
         }
         let why = if self.outcome.is_empty() { t!("online.status.other") } else { self.outcome.clone() };
         match self.players.iter().position(|p| Some(p.id) == self.winner) {
-            Some(0) => format!("{} · {why}", t!("play.wins", "side" => t!("side.black"))),
-            Some(_) => format!("{} · {why}", t!("play.wins", "side" => t!("side.white"))),
+            Some(0) => format!("{} · {why}", t!("outcome.go.won.black")),
+            Some(_) => format!("{} · {why}", t!("outcome.go.won.white")),
             None => why,
         }
     }
