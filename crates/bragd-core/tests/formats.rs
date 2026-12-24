@@ -3,17 +3,13 @@
 //! (`docs/reference/file-formats.md`).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use bragd_core::config::{self, Config};
 use bragd_core::format;
 use bragd_core::state::{self, AppState};
 
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bragd-core-formats-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(&format!("bragd-core-formats-{name}-")).tempdir().unwrap()
 }
 
 fn read(dir: &std::path::Path, name: &str) -> String {
@@ -35,7 +31,8 @@ fn every_committed_config_version_keeps_its_settings() {
     let all = format::versions("config");
     assert_eq!(all.last().map(|v| v.0), Some(config::FORMAT.version()), "the current version has no fixture");
     for (v, fixture) in all {
-        let p = dir(&format!("config-v{v}")).join("config.toml");
+        let d = dir(&format!("config-v{v}"));
+        let p = d.path().join("config.toml");
         std::fs::copy(fixture.join("config.toml"), &p).unwrap();
         // Read as Bragd reads it, then saved once, so its migration runs as it would.
         let c = Config::save_value_at(&p, &["look", "look"], "".into()).unwrap();
@@ -56,7 +53,8 @@ fn every_committed_config_version_keeps_its_settings() {
 
 #[test]
 fn a_config_from_a_newer_bragd_is_refused_and_never_saved_over() {
-    let p = dir("config-newer").join("config.toml");
+    let d = dir("config-newer");
+    let p = d.path().join("config.toml");
     let newer = format!("format = {}\nlanguage = \"da\"\n", config::FORMAT.version() + 1);
     std::fs::write(&p, &newer).unwrap();
     assert!(Config::save_value_at(&p, &["language"], "sv".into()).is_err());
@@ -89,7 +87,8 @@ fn state() -> AppState {
 
 #[test]
 fn the_current_state_format_is_the_one_committed() {
-    let p = dir("state-current").join("state.json");
+    let d = dir("state-current");
+    let p = d.path().join("state.json");
     state().save_to(&p).unwrap();
     let text = std::fs::read_to_string(&p).unwrap();
     format::snapshot("state", state::FORMAT.version(), "state.json", &text);
@@ -102,7 +101,8 @@ fn every_committed_state_version_keeps_its_values() {
     assert_eq!(all.last().map(|v| v.0), Some(state::FORMAT.version()), "the current version has no fixture");
     for (v, fixture) in all {
         // A copy: a file that does not read is moved aside.
-        let p = dir(&format!("state-v{v}")).join("state.json");
+        let d = dir(&format!("state-v{v}"));
+        let p = d.path().join("state.json");
         std::fs::copy(fixture.join("state.json"), &p).unwrap();
         assert_eq!(AppState::load_from(&p), state(), "v{v}");
     }
