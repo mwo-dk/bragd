@@ -144,21 +144,23 @@ The Tournament is never open to watchers outside the Club, unless the director m
 |---|---|
 | **Boards shown** | Tick the boards you want to follow |
 | The grid | Fits the window: one board a row in a narrow window, more side by side in a wide one |
-| Its place and size | Kept for the next time on X11, macOS and Windows. On Wayland the compositor places windows |
-| The focus | Opening or updating it never takes the focus from your Game |
+| Its size | Kept for the next time |
+| Its place | Kept for the next time on X11, macOS and Windows. On Wayland the compositor places windows |
+| The focus | Updating it never takes the focus from your Game. Opening it does not either, except on Wayland: there the compositor gives each new window the focus, unless a window rule says not to (below) |
 
 The window shows boards and clocks only. It has no Chat and no evaluation. The Bragd server sends no spectators' Chat to a player whose Game is on.
 
-The window's title is always `Bragd – Side boards`, in every language, and its app id is Bragd's own, so a window manager's rule can match it. In niri, for example, this rule in `~/.config/niri/config.kdl` opens it floating:
+The window's title is always `Bragd – Side boards`, in every language, and its app id is Bragd's own, so a window manager's rule can match it. In niri, for example, this rule in `~/.config/niri/config.kdl` opens it floating, and leaves the focus on your Game:
 
 ```kdl
 window-rule {
     match title="^Bragd – Side boards$"
     open-floating true
+    open-focused false
 }
 ```
 
-Sway and Hyprland have rules of the same kind that match on the title.
+In Sway, `for_window [title="^Bragd – Side boards$"] floating enable` and `no_focus [title="^Bragd – Side boards$"]` do the same. Hyprland has rules of the same kind that match on the title.
 
 ## Results and ratings
 
@@ -197,6 +199,10 @@ Yes. Link your own account to your member, and join as anyone else.
 #### Why does the Side boards window open somewhere else each time?
 
 On Wayland the compositor decides where windows go, and Bragd cannot place its own. Use a window rule that matches the title `Bragd – Side boards`, as shown in [Side boards](#side-boards).
+
+#### Why does opening Side boards take the focus from my Game on Wayland?
+
+A Wayland compositor gives a new window the focus, and does not let Bragd hand it back. The `open-focused false` line of the niri rule in [Side boards](#side-boards), or Sway's `no_focus`, keeps the focus on your Game. Once the window is open, its updates never take the focus.
 
 #### Why does White move first in my go Game?
 
