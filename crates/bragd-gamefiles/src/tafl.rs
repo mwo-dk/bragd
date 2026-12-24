@@ -421,8 +421,8 @@ mod tests {
         assert_eq!(unsupported("dim:13 start:/13/"), says("dim:13"));
         assert_eq!(unsupported("dim:11 ber:c start:/3ttttt3/5c5/11/t4T4t/t3NTT3t/tc1TTKTT1ct/t3TTT3t/t4T4t/11/5c5/3ttttt3/"), says("ber:c"));
         assert_eq!(unsupported("dim:7 start:/3t3/3c3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("start:/3t3/3c3/3T3/ttTKTtt/3T3/3t3/3t3/"));
-        assert_eq!(unsupported("dim:7 cor:g7, start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("cor:g7,"));
-        assert_eq!(unsupported("dim:7 spd:3 start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("spd:3"));
+        assert_eq!(unsupported("dim:7 cor:h8, start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("cor:h8,"));
+        assert_eq!(unsupported("dim:7 spd:3,4,5 start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("spd:3,4,5"));
         assert_eq!(unsupported("dim:7 zz:y start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/"), says("zz:y"));
         assert_eq!(parse("1. a1-a2").error, Some(Error::NoRules));
         assert_eq!(unsupported("dim:7"), Some(Error::NoRules));
@@ -443,6 +443,30 @@ mod tests {
         assert_eq!(full(&format!("dim:7 ka:a {brandubh}")), Some((false, true, false)));
         assert_eq!(full(&format!("dim:7 ka:h {brandubh}")), Some((true, false, false)));
         assert_eq!(full(&format!("dim:7 cenh:tTK {brandubh}")), Some((true, true, true)));
+    }
+
+    /// Other corners and centres, fortresses, speed limits and Linnaean capture (OpenTafl
+    /// Notation's `cor`, `cen`, `afor`, `spd`, `linc`) are played. OpenTafl's LinnaeanCaptureTest
+    /// as a record: c6-d6 takes d5 against the king's throne, which without `linc` it does not.
+    #[test]
+    fn other_squares_fortresses_speed_limits_and_linnaean_capture() {
+        let linnaeus = "dim:7 ks:w cenh: cenhe: linc:y start:/3t3/3t3/3t3/tttKttt/3T3/2t4/3t3/";
+        assert_eq!(record(linnaeus, "1. c6-d6xd5").error, None);
+        assert_eq!(record(&linnaeus.replace(" linc:y", ""), "1. c6-d6xd5").error, Some(Error::Captures { ply: 1, word: "c6-d6xd5".into() }));
+        // Foteviken tablut's fortresses, with no re-entry: the defender on b4 may not step into b5.
+        let foteviken = "dim:9 cor: afor:a4,a5,a6,b5,d1,e1,f1,e2,i4,i5,i6,h5,d9,e9,f9,e8, aforre: start:/3ttt3/4t4/4T4/t3T3t/ttTTKTTtt/t3T3t/4T4/4t4/3ttt3/";
+        let g = record(foteviken, "1. b5-b3 e4-b4 2. d9-c9 b4-b5");
+        assert!(matches!(g.error, Some(Error::Refused { ply: 4, .. })), "{:?}", g.error);
+        assert_eq!(record(&foteviken.replace(" aforre:", ""), "1. b5-b3 e4-b4 2. d9-c9 b4-b5").error, None);
+        let file = parse(include_str!("tafl-test/foteviken.otg"));
+        assert_eq!((file.error, file.plies.len()), (None, 5));
+        let rules = g.full_rules().unwrap();
+        assert_eq!((rules.corners.count(), rules.attacker_fortresses.squares.count(), rules.key), (0, 16, "tablut"));
+        // Magpie's king of speed one (OpenTafl's SpeedLimitTest) may not run from c4 to c7.
+        let magpie = "dim:7 ks:m spd:-1,-1,-1,-1,-1,-1,-1,1, starti:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/";
+        assert_eq!(record(magpie, "").full_rules().map(|r| r.speed_limits), Some([None, None, Some(1)]));
+        assert!(matches!(record(magpie, "1. d1-c1 c4-c3 2. c1-c2 d4-c4 3. c2-c1 c4-c7").error, Some(Error::Refused { ply: 6, .. })));
+        assert_eq!(record(&magpie.replace(" spd:-1,-1,-1,-1,-1,-1,-1,1,", ""), "1. d1-c1 c4-c3 2. c1-c2 d4-c4 3. c2-c1 c4-c7").error, None);
     }
 
     #[test]

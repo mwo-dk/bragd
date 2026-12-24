@@ -73,13 +73,17 @@ A money-play option. A player who is doubled may take and at once double again, 
 
 #### Which tafl records does Bragd not play?
 
-Bragd plays a record under the ruleset of its board's size that is nearest to its rules tag, with the tag's own choices in place: the escape (corners or edges), how the king is captured (also a king strong only on and beside the throne, `ks:c`), whether he takes part in captures (also only as the far side of one, `ka:a`, or only as the piece that moves, `ka:h`), what the throne is hostile to (also to the defenders with the king on it) and who may pass it, the shieldwall, the exit fort, encirclement, and who moves first. OpenTafl's own brandubh, with its weak king, is one of these. The *Rules* header shows the record's rules tag.
+Bragd plays a record under the ruleset of its board's size that is nearest to its rules tag, with the tag's own choices in place: the escape (corners or edges), how the king is captured (also a king strong only on and beside the throne, `ks:c`), whether he takes part in captures (also only as the far side of one, `ka:a`, or only as the piece that moves, `ka:h`), what the throne is hostile to (also to the defenders with the king on it) and who may pass it, which squares are the corners and the throne and whom they are hostile to (or none at all, as in Sea Battle), whether the king may return to the throne, fortresses, speed limits, Linnaean capture, the shieldwall, the exit fort, encirclement, and who moves first. OpenTafl's own brandubh, with its weak king, is one of these. The *Rules* header shows the record's rules tag.
+
+The board marks the throne, the corners and any fortresses alike. In Foteviken tablut the fortresses are the four squares in the middle of each edge, and only a piece already in one may step into one:
+
+![A Foteviken tablut record in replay, in a narrow window: the nine by nine board with no corner squares and the four fortresses of four squares marked in the middle of each edge](../screenshots/records-tafl-fortress-390.png)
+*A Foteviken tablut record with its fortresses, at 390 px wide.*
 
 What no ruleset of Bragd's can be made to play stops the record, and its replay names what it asks for. An import keeps its players and result without moves.
 
 | What the rules tag asks for | Issue |
 |---|---|
-| Other corners or centres, fortresses, speed limits, Linnaean capture | [#639](https://github.com/mwo-dk/bragd/issues/639) |
 | Berserk moves, knights, commanders, mercenaries and guards | [#640](https://github.com/mwo-dk/bragd/issues/640) |
 | A board other than 7, 9 or 11 squares | [#641](https://github.com/mwo-dk/bragd/issues/641) |
 | OpenTafl's threefold rule (`tfr`), which is not read: repetition follows Bragd's ruleset | [#642](https://github.com/mwo-dk/bragd/issues/642) |

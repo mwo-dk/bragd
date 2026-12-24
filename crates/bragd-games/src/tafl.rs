@@ -175,10 +175,10 @@ fn state(variant: Variant, game: &Game) -> State {
         }
     }
 
-    let mut highlights: Vec<Highlight> = std::iter::once(position.throne())
-        .chain(position.corners())
-        .map(|square| highlight(square, HighlightKind::Marked))
-        .collect();
+    // The squares the rules give a meaning: the throne, the corners and any fortresses.
+    let rules = game.full_rules();
+    let marked = rules.centre | rules.corners | rules.attacker_fortresses.squares | rules.defender_fortresses.squares;
+    let mut highlights: Vec<Highlight> = marked.map(|square| highlight(square, HighlightKind::Marked)).collect();
     if let Some(last) = game.moves().last() {
         highlights.push(highlight(last.from, HighlightKind::LastMove));
         highlights.push(highlight(last.to, HighlightKind::LastMove));
