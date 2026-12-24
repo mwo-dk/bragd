@@ -2,6 +2,7 @@
 # this list is under CC BY-SA 4.0. See docs/CREDITS.md.
 cabron
 cabrona
+cabronassa
 cabrones
 cabrons
 cabró
@@ -13,11 +14,15 @@ colló
 cony
 conys
 filldeputa
+follada
+follades
 follar
 follem
 follen
 folleu
 follin
+fotre
+gilipolla
 gilipollas
 gilipolles
 guarra
@@ -27,6 +32,8 @@ malfollada
 malfollades
 malfollat
 malfollats
+malparida
+malparides
 malparit
 malparits
 mamada
@@ -50,6 +57,7 @@ negrota
 negrotes
 parrussos
 parrús
+pixa
 puta
 putes
 putot

@@ -19,6 +19,7 @@ išpiso
 išpist
 keksiska
 kekšiška
+kekšių
 kekšės
 kiaušačiulpys
 kurva
@@ -54,7 +55,6 @@ pisami
 pisamos
 pisimas
 pisimasis
-pisk
 piskis
 piskitės
 piskk
@@ -62,9 +62,6 @@ piskmane
 pisliai
 pislys
 pisosi
-pist
-pisti
-pistis
 pisuokliai
 pizda
 pizdiec
@@ -109,10 +106,12 @@ yrašliūcha
 šiknius
 šiknos
 šikną
+šikti
 šliundra
 šliundros
 šliūcha
 šliūchos
+šūdai
 šūdas
 šūdausis
 šūdiški

@@ -1,12 +1,14 @@
 # Japanese. Masked in a stranger's Chat lines (src/words.rs). See docs/CREDITS.md.
+くそったれ
 ちんこ
+ちんぽ
 まんこ
 やりまん
 オマンコ
+クソ野郎
+チンポ
 ニガー
-ビッチ
+ファッカー
+ファッキン
 ファック
 マザーファッカー
-売春婦
-強姦犯
-輪姦

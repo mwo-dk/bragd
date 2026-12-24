@@ -81,6 +81,12 @@ hoorast
 hoorata
 hoori
 hoormajadel
+keppida
+keppima
+keppis
+keppisid
+kusipea
+kusipead
 libu
 libud
 libude
@@ -275,7 +281,6 @@ neegrites
 neegritesse
 neegritest
 neegriteta
-nikk
 nikku
 nikkuda
 nikkuma
@@ -297,6 +302,7 @@ paskadesse
 paskadest
 paskadeta
 paskasid
+peded
 pededega
 pededeks
 pededel
@@ -337,9 +343,10 @@ pederastist
 pederastita
 pedesid
 pedesse
+perseauk
+perseauku
 persed
 persega
-perseid
 perseks
 persel
 persele
@@ -714,7 +721,6 @@ türale
 türalt
 türana
 türani
-türas
 türasid
 türasse
 türast
@@ -744,9 +750,9 @@ vitule
 vitult
 vituna
 vituni
-vitus
 vitusse
 vitust
+vitut
 vituta
 värdja
 värdjad
