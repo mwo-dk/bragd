@@ -404,6 +404,18 @@
   "other": "{n} 局对局"
  },
  "db.import": "导入到库",
+ "db.import_title": "导入大文件吗？",
+ "db.import_games": "将导入{games}。",
+ "db.import_about": "约 {games}，按文件大小估算。",
+ "db.import_disk": "库最多增加 {size}。库中已有的对局不会再增加。",
+ "db.import_time": "在台式电脑上大约需要 {from} 到 {to}。期间库仍可使用。",
+ "db.import_short": "库所在磁盘只剩 {free} 可用。磁盘写满时导入会失败。",
+ "db.import_minutes": {
+  "other": "{n} 分钟"
+ },
+ "db.import_hours": {
+  "other": "{n} 小时"
+ },
  "db.more_unknown": "文件中还有多少对局，尚不清楚。",
  "db.no_board": "此对局的走法目前仅列出，不显示棋盘。",
  "db.no_game": "没有这盘对局",

@@ -406,6 +406,22 @@
   "many": "{n} di partite"
  },
  "db.import": "Importa in biblioteca",
+ "db.import_title": "Importare un file grande?",
+ "db.import_games": "Verranno importate {games}.",
+ "db.import_about": "Circa {games}, stimato dalla dimensione del file.",
+ "db.import_disk": "La biblioteca cresce fino a {size}. Le partite che contiene già non aggiungono nulla.",
+ "db.import_time": "Su un computer da scrivania richiede da {from} a {to} circa. Nel frattempo la biblioteca resta utilizzabile.",
+ "db.import_short": "Sul disco che ospita la biblioteca sono liberi solo {free}. L'importazione fallisce se il disco si riempie.",
+ "db.import_minutes": {
+  "one": "{n} minuto",
+  "many": "{n} di minuti",
+  "other": "{n} minuti"
+ },
+ "db.import_hours": {
+  "one": "{n} ora",
+  "many": "{n} di ore",
+  "other": "{n} ore"
+ },
  "db.more_unknown": "Non si sa quante partite in più contenga.",
  "db.no_board": "Le mosse di questa partita sono elencate per ora senza scacchiera.",
  "db.no_game": "Nessuna partita con questo nome",

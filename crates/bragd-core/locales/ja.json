@@ -404,6 +404,18 @@
   "other": "{n} 局"
  },
  "db.import": "ライブラリーに取り込む",
+ "db.import_title": "大きなファイルを取り込みますか？",
+ "db.import_games": "{games}を取り込みます。",
+ "db.import_about": "ファイルの大きさから見積もった、約 {games}。",
+ "db.import_disk": "ライブラリーは最大 {size} 増えます。すでに入っている対局は増えません。",
+ "db.import_time": "デスクトップのパソコンでおよそ {from} から {to} かかります。その間もライブラリーは使えます。",
+ "db.import_short": "ライブラリーのあるディスクの空きは {free} だけです。ディスクがいっぱいになると取り込みは失敗します。",
+ "db.import_minutes": {
+  "other": "{n} 分"
+ },
+ "db.import_hours": {
+  "other": "{n} 時間"
+ },
  "db.more_unknown": "ファイルにほかに何対局あるかは分かりません。",
  "db.no_board": "この対局の手は、今のところ盤なしで一覧表示されます。",
  "db.no_game": "該当する対局はありません",

@@ -405,6 +405,20 @@
   "other": "{n} Games"
  },
  "db.import": "Import into Library",
+ "db.import_title": "Import a large file?",
+ "db.import_games": "{games} will be imported.",
+ "db.import_about": "About {games}, estimated from the file's size.",
+ "db.import_disk": "The Library grows by up to {size}. Games it holds already add nothing.",
+ "db.import_time": "It takes roughly {from} to {to} on a desktop computer. The Library stays usable meanwhile.",
+ "db.import_short": "Only {free} is free on the disk that holds the Library. The import fails if the disk fills up.",
+ "db.import_minutes": {
+  "one": "{n} minute",
+  "other": "{n} minutes"
+ },
+ "db.import_hours": {
+  "one": "{n} hour",
+  "other": "{n} hours"
+ },
  "db.more_unknown": "How many more Games it holds is not known.",
  "db.no_board": "This Game's moves are listed without a board for now.",
  "db.no_game": "No such Game",

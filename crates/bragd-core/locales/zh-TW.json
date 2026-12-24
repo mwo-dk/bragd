@@ -404,6 +404,18 @@
   "other": "{n} 局對局"
  },
  "db.import": "匯入到收藏庫",
+ "db.import_title": "匯入大型檔案嗎？",
+ "db.import_games": "將匯入{games}。",
+ "db.import_about": "約 {games}，依檔案大小估算。",
+ "db.import_disk": "收藏庫最多增加 {size}。收藏庫中已有的對局不會再增加。",
+ "db.import_time": "在桌上型電腦上大約需要 {from} 到 {to}。期間收藏庫仍可使用。",
+ "db.import_short": "收藏庫所在磁碟只剩 {free} 可用。磁碟寫滿時匯入會失敗。",
+ "db.import_minutes": {
+  "other": "{n} 分鐘"
+ },
+ "db.import_hours": {
+  "other": "{n} 小時"
+ },
  "db.more_unknown": "檔案中還有多少對局，尚不清楚。",
  "db.no_board": "此對局的走法目前僅列出，不顯示棋盤。",
  "db.no_game": "沒有這盤對局",

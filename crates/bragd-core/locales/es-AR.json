@@ -406,6 +406,22 @@
   "many": "{n} de partidas"
  },
  "db.import": "Importar a la biblioteca",
+ "db.import_title": "¿Importar un archivo grande?",
+ "db.import_games": "Se importarán {games}.",
+ "db.import_about": "Unas {games}, calculadas a partir del tamaño del archivo.",
+ "db.import_disk": "La biblioteca crece hasta {size}. Las partidas que ya tiene no suman nada.",
+ "db.import_time": "Tarda entre {from} y {to} en una computadora de escritorio. La biblioteca sigue disponible mientras tanto.",
+ "db.import_short": "Solo hay {free} libres en el disco que aloja la biblioteca. La importación falla si el disco se llena.",
+ "db.import_minutes": {
+  "one": "{n} minuto",
+  "other": "{n} minutos",
+  "many": "{n} de minutos"
+ },
+ "db.import_hours": {
+  "one": "{n} hora",
+  "other": "{n} horas",
+  "many": "{n} de horas"
+ },
  "db.more_unknown": "No se sabe cuántas partidas más contiene.",
  "db.no_board": "Por ahora, las jugadas de este juego se listan sin tablero.",
  "db.no_game": "No hay ninguna partida con ese nombre",

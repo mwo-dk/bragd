@@ -405,6 +405,20 @@
   "other": "{n} partiid"
  },
  "db.import": "Impordi kogusse",
+ "db.import_title": "Kas importida suur fail?",
+ "db.import_games": "{games} imporditakse.",
+ "db.import_about": "Umbes {games}, hinnatud faili suuruse järgi.",
+ "db.import_disk": "Kogu kasvab kuni {size} võrra. Partiid, mis kogus juba on, ei lisa midagi.",
+ "db.import_time": "Lauaarvutis kulub umbes {from} kuni {to}. Kogu on selle aja jooksul kasutatav.",
+ "db.import_short": "Kettal, kus kogu asub, on vaba ainult {free}. Kui ketas täitub, import ebaõnnestub.",
+ "db.import_minutes": {
+  "one": "{n} minut",
+  "other": "{n} minutit"
+ },
+ "db.import_hours": {
+  "one": "{n} tund",
+  "other": "{n} tundi"
+ },
  "db.more_unknown": "Pole teada, mitu partiid veel failis on.",
  "db.no_board": "Selle partii käigud on praegu loetletud ilma laualta.",
  "db.no_game": "Sellist partiid pole",

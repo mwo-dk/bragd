@@ -28,6 +28,8 @@
   let job = $state(null);
   /** @type {any} */
   let confirm = $state(null);
+  /** What a big import will take, waiting for the user's yes. @type {any} */
+  let asking = $state(null);
   let message = $state("");
   let error = $state("");
   let version = $state(0);
@@ -57,6 +59,21 @@
   });
 
   const fail = (/** @type {any} */ e) => (error = k.why(e));
+
+  // A big import, or one the disk may have no room for, says what it will take and waits for a yes.
+  async function importFile() {
+    try {
+      const check = await k.dbImportCheck();
+      if (check.ask) asking = check;
+      else await startImport();
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function startImport() {
+    asking = null;
+    job = await k.dbImport().catch((e) => (fail(e), null));
+  }
 
   async function pick() {
     error = message = "";
@@ -115,7 +132,7 @@
   <div class="bar">
     <button class="primary" data-walk="db-open" onclick={pick}>{t("db.open")}</button>
     {#if file}
-      <button data-walk="db-import" onclick={async () => (job = await k.dbImport().catch((e) => (fail(e), null)))}>{t("db.import")}</button>
+      <button data-walk="db-import" onclick={importFile}>{t("db.import")}</button>
       <button onclick={saveAs}>{t("db.save_as")}</button>
       <button onclick={() => k.dbClose().then(() => ((file = null), (game = null)))}>{t("common.close")}</button>
     {/if}
@@ -144,6 +161,14 @@
       <p>{t("db.overwrite", { path: confirm.path })}</p>
       <button onclick={saveOver}>{t("db.overwrite_yes")}</button>
       <button class="primary" onclick={() => (confirm = null)}>{t("common.cancel")}</button>
+    </div>
+  {/if}
+  {#if asking}
+    <div class="notice" role="alertdialog" aria-label={t("db.import_title")}>
+      <p><strong>{t("db.import_title")}</strong></p>
+      {#each asking.lines as line, i (i)}<p class:error={asking.short && i === asking.lines.length - 1}>{line}</p>{/each}
+      <button class:primary={!asking.short} onclick={startImport}>{t("db.import")}</button>
+      <button class:primary={asking.short} onclick={() => (asking = null)}>{t("common.cancel")}</button>
     </div>
   {/if}
   {#if message}<p role="status">{message}</p>{/if}

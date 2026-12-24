@@ -406,6 +406,22 @@
   "many": "{n} de partides"
  },
  "db.import": "Importa a la biblioteca",
+ "db.import_title": "Importar un fitxer gran?",
+ "db.import_games": "{games} s'importaran.",
+ "db.import_about": "Unes {games}, calculades a partir de la mida del fitxer.",
+ "db.import_disk": "La biblioteca creix fins a {size}. Les partides que ja conté no afegeixen res.",
+ "db.import_time": "Triga entre {from} i {to} en un ordinador de sobretaula. La biblioteca segueix sent utilitzable mentrestant.",
+ "db.import_short": "Només hi ha {free} lliures al disc que conté la biblioteca. La importació falla si el disc s'omple.",
+ "db.import_minutes": {
+  "one": "{n} minut",
+  "other": "{n} minuts",
+  "many": "{n} de minuts"
+ },
+ "db.import_hours": {
+  "one": "{n} hora",
+  "other": "{n} hores",
+  "many": "{n} d'hores"
+ },
  "db.more_unknown": "No se sap quantes partides més conté.",
  "db.no_board": "De moment, les jugades d'aquesta partida es llisten sense tauler.",
  "db.no_game": "No hi ha cap partida amb aquest nom",

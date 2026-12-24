@@ -406,6 +406,22 @@
   "many": "{n} de parties"
  },
  "db.import": "Importer dans la bibliothèque",
+ "db.import_title": "Importer un gros fichier ?",
+ "db.import_games": "{games} seront importées.",
+ "db.import_about": "Environ {games}, estimé d’après la taille du fichier.",
+ "db.import_disk": "La bibliothèque grossit jusqu’à {size}. Les parties qu’elle contient déjà ne s’ajoutent pas.",
+ "db.import_time": "Il faut environ {from} à {to} sur un ordinateur de bureau. La bibliothèque reste utilisable pendant ce temps.",
+ "db.import_short": "Seuls {free} sont libres sur le disque qui contient la bibliothèque. L’import échoue si le disque se remplit.",
+ "db.import_minutes": {
+  "one": "{n} minute",
+  "many": "{n} de minutes",
+  "other": "{n} minutes"
+ },
+ "db.import_hours": {
+  "one": "{n} heure",
+  "many": "{n} d’heures",
+  "other": "{n} heures"
+ },
  "db.more_unknown": "Le nombre de parties supplémentaires qu’il contient n’est pas connu.",
  "db.no_board": "Les coups de cette partie sont listés sans échiquier pour l’instant.",
  "db.no_game": "Aucune partie de ce nom",

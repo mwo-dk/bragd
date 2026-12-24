@@ -406,6 +406,22 @@
   "other": "{n} partijas"
  },
  "db.import": "Importēt bibliotēkā",
+ "db.import_title": "Importēt lielu failu?",
+ "db.import_games": "Tiks importēts: {games}.",
+ "db.import_about": "Aptuveni {games}, novērtēts pēc faila izmēra.",
+ "db.import_disk": "Bibliotēka aug līdz {size}. Partijas, kas tajā jau ir, nepievieno neko.",
+ "db.import_time": "Galda datorā tas aizņem aptuveni no {from} līdz {to}. Šajā laikā bibliotēku var izmantot.",
+ "db.import_short": "Diskā, kurā ir bibliotēka, brīvi ir tikai {free}. Ja disks piepildīsies, imports neizdosies.",
+ "db.import_minutes": {
+  "zero": "{n} minūšu",
+  "one": "{n} minūte",
+  "other": "{n} minūtes"
+ },
+ "db.import_hours": {
+  "zero": "{n} stundu",
+  "one": "{n} stunda",
+  "other": "{n} stundas"
+ },
  "db.more_unknown": "Nav zināms, cik partiju tajā vēl ir.",
  "db.no_board": "Šīs partijas gājieni pagaidām tiek rādīti bez dēļa.",
  "db.no_game": "Tādas partijas nav",

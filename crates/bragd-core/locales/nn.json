@@ -405,6 +405,20 @@
   "other": "{n} parti"
  },
  "db.import": "Importer til bibliotek",
+ "db.import_title": "Importere ei stor fil?",
+ "db.import_games": "{games} blir importert.",
+ "db.import_about": "Om lag {games}, rekna ut frå storleiken på fila.",
+ "db.import_disk": "Biblioteket veks med opp til {size}. Parti som alt finst der, legg ikkje til noko.",
+ "db.import_time": "På ein stasjonær datamaskin tek det om lag {from} til {to}. Biblioteket kan brukast i mellomtida.",
+ "db.import_short": "Berre {free} er ledig på disken der biblioteket ligg. Importen fell ut viss disken blir full.",
+ "db.import_minutes": {
+  "one": "{n} minutt",
+  "other": "{n} minutt"
+ },
+ "db.import_hours": {
+  "one": "{n} time",
+  "other": "{n} timar"
+ },
  "db.more_unknown": "Det er ukjent kor mange fleire parti ho inneheld.",
  "db.no_board": "Trekka til dette partiet blir viste utan brett førebels.",
  "db.no_game": "Fann ikkje partiet",

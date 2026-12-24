@@ -623,6 +623,7 @@ fn main() {
             knowledge::db_rows,
             knowledge::db_game,
             knowledge::db_import,
+            knowledge::db_import_check,
             knowledge::db_save_as,
             knowledge::db_save_to,
             knowledge::libraries_list,
