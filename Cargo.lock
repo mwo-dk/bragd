@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-boards"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "bragd-gamefiles",
  "rules-chess",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-gamefiles"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "encoding_rs",
@@ -3951,7 +3951,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rules-tafl"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "rules-ur"
