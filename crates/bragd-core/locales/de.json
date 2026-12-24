@@ -396,6 +396,20 @@
   "other": "{n} Partien"
  },
  "db.import": "In Bibliothek importieren",
+ "db.import_title": "Große Datei importieren?",
+ "db.import_games": "{games} werden importiert.",
+ "db.import_about": "Etwa {games}, geschätzt anhand der Dateigröße.",
+ "db.import_disk": "Die Bibliothek wächst um bis zu {size}. Partien, die sie schon enthält, kommen nicht hinzu.",
+ "db.import_time": "Auf einem Desktop-Computer dauert es etwa {from} bis {to}. Die Bibliothek bleibt währenddessen nutzbar.",
+ "db.import_short": "Auf dem Datenträger mit der Bibliothek sind nur {free} frei. Der Import bricht ab, wenn er voll läuft.",
+ "db.import_minutes": {
+  "one": "{n} Minute",
+  "other": "{n} Minuten"
+ },
+ "db.import_hours": {
+  "one": "{n} Stunde",
+  "other": "{n} Stunden"
+ },
  "db.more_unknown": "Wie viele weitere Partien sie enthält, ist nicht bekannt.",
  "db.no_board": "Die Züge dieser Partie werden vorerst ohne Brett aufgelistet.",
  "db.no_game": "Keine solche Partie",

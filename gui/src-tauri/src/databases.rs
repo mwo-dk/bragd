@@ -209,6 +209,14 @@ impl OpenFile {
         &self.path
     }
 
+    /// How far the file is read.
+    pub fn progress(&self) -> bragd_gamefiles::Progress {
+        match &self.reader {
+            Reader::Table(t) => t.progress(),
+            Reader::Go(c) => c.progress(),
+        }
+    }
+
     pub fn view(&self, cfg: &Config) -> FileView {
         let (p, missing) = match &self.reader {
             Reader::Table(t) => (t.progress(), t.missing()),

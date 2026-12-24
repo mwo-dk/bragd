@@ -8,6 +8,7 @@
 #![allow(clippy::type_complexity)]
 
 pub mod chess;
+pub mod estimate;
 pub mod export;
 pub mod library;
 pub mod player;

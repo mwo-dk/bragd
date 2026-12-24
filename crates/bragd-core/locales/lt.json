@@ -397,6 +397,22 @@
   "other": "{n} partijų"
  },
  "db.import": "Importuoti į biblioteką",
+ "db.import_title": "Importuoti didelį failą?",
+ "db.import_games": "Bus importuota: {games}.",
+ "db.import_about": "Apie {games}, įvertinta pagal failo dydį.",
+ "db.import_disk": "Biblioteka padidės iki {size}. Partijos, kurių ji jau turi, nieko nepridės.",
+ "db.import_time": "Staliniame kompiuteryje tai trunka maždaug nuo {from} iki {to}. Tuo metu biblioteka lieka naudojama.",
+ "db.import_short": "Diske, kuriame yra biblioteka, laisva tik {free}. Jei diskas prisipildys, importavimas nepavyks.",
+ "db.import_minutes": {
+  "one": "{n} minutė",
+  "few": "{n} minutės",
+  "other": "{n} minučių"
+ },
+ "db.import_hours": {
+  "one": "{n} valanda",
+  "few": "{n} valandos",
+  "other": "{n} valandų"
+ },
  "db.more_unknown": "Nežinoma, kiek dar partijų jame yra.",
  "db.no_board": "Šios partijos ėjimai kol kas rodomi be lentos.",
  "db.no_game": "Tokios partijos nėra",

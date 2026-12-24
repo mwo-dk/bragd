@@ -396,6 +396,20 @@
   "other": "{n} partijen"
  },
  "db.import": "Importeer in bibliotheek",
+ "db.import_title": "Een groot bestand importeren?",
+ "db.import_games": "{games} worden geïmporteerd.",
+ "db.import_about": "Ongeveer {games}, geschat op basis van de bestandsgrootte.",
+ "db.import_disk": "De bibliotheek groeit met maximaal {size}. Partijen die er al in zitten, voegen niets toe.",
+ "db.import_time": "Op een desktopcomputer duurt dit ongeveer {from} tot {to}. De bibliotheek blijft in de tussentijd bruikbaar.",
+ "db.import_short": "Er is nog maar {free} vrij op de schijf waar de bibliotheek staat. De import mislukt als de schijf vol raakt.",
+ "db.import_minutes": {
+  "one": "{n} minuut",
+  "other": "{n} minuten"
+ },
+ "db.import_hours": {
+  "one": "{n} uur",
+  "other": "{n} uur"
+ },
  "db.more_unknown": "Hoeveel partijen het nog meer bevat, is niet bekend.",
  "db.no_board": "De zetten van deze partij worden voorlopig zonder bord getoond.",
  "db.no_game": "Geen zodanige partij",

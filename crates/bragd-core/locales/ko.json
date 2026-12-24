@@ -395,6 +395,18 @@
   "other": "대국 {n}개"
  },
  "db.import": "라이브러리로 가져오기",
+ "db.import_title": "큰 파일을 가져올까요?",
+ "db.import_games": "{games}을 가져옵니다.",
+ "db.import_about": "파일 크기로 추정한 약 {games}입니다.",
+ "db.import_disk": "라이브러리는 최대 {size}까지 커집니다. 이미 들어 있는 대국은 더해지지 않습니다.",
+ "db.import_time": "데스크톱 컴퓨터에서 대략 {from}에서 {to} 정도 걸립니다. 그동안에도 라이브러리는 사용할 수 있습니다.",
+ "db.import_short": "라이브러리가 있는 디스크에는 {free}만 남아 있습니다. 디스크가 가득 차면 가져오기가 실패합니다.",
+ "db.import_minutes": {
+  "other": "약 {n}분"
+ },
+ "db.import_hours": {
+  "other": "약 {n}시간"
+ },
  "db.more_unknown": "파일에 대국이 몇 개 더 있는지는 알 수 없습니다.",
  "db.no_board": "이 대국의 수는 당분간 보드 없이 나열됩니다.",
  "db.no_game": "해당 대국이 없습니다",

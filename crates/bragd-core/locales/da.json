@@ -396,6 +396,20 @@
   "other": "{n} partier"
  },
  "db.import": "Importer til bibliotek",
+ "db.import_title": "Importere en stor fil?",
+ "db.import_games": "{games} importeres.",
+ "db.import_about": "Cirka {games}, estimeret ud fra filens størrelse.",
+ "db.import_disk": "Biblioteket vokser med op til {size}. Partier, det allerede har, tilføjer intet.",
+ "db.import_time": "Det tager cirka {from} til {to} på en desktopcomputer. Biblioteket kan bruges imens.",
+ "db.import_short": "Kun {free} er ledig på disken med biblioteket. Importen fejler, hvis disken løber fuld.",
+ "db.import_minutes": {
+  "one": "{n} minut",
+  "other": "{n} minutter"
+ },
+ "db.import_hours": {
+  "one": "{n} time",
+  "other": "{n} timer"
+ },
  "db.more_unknown": "Det vides ikke, hvor mange flere partier den indeholder.",
  "db.no_board": "Dette partis træk vises for nu uden bræt.",
  "db.no_game": "Intet sådant parti",

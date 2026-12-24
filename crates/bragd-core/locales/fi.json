@@ -396,6 +396,20 @@
   "other": "{n} peliä"
  },
  "db.import": "Tuo kirjastoon",
+ "db.import_title": "Tuodaanko suuri tiedosto?",
+ "db.import_games": "{games} tuodaan.",
+ "db.import_about": "Noin {games}, arvio tiedoston koon perusteella.",
+ "db.import_disk": "Kirjasto kasvaa enintään {size}. Pelit, jotka se jo sisältää, eivät lisää mitään.",
+ "db.import_time": "Työpöytätietokoneella kestää noin {from} ja {to} välillä. Kirjasto on käytettävissä sillä aikaa.",
+ "db.import_short": "Kirjaston sisältävällä levyllä on vapaana vain {free}. Tuonti epäonnistuu, jos levy täyttyy.",
+ "db.import_minutes": {
+  "one": "{n} minuutti",
+  "other": "{n} minuuttia"
+ },
+ "db.import_hours": {
+  "one": "{n} tunti",
+  "other": "{n} tuntia"
+ },
  "db.more_unknown": "Ei tiedetä, montako peliä siinä on vielä.",
  "db.no_board": "Tämän pelin siirrot luetellaan toistaiseksi ilman lautaa.",
  "db.no_game": "Ei sellaista peliä",

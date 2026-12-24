@@ -397,6 +397,22 @@
   "other": "{n} partií"
  },
  "db.import": "Importovat do knihovny",
+ "db.import_title": "Importovat velký soubor?",
+ "db.import_games": "Importuje se {games}.",
+ "db.import_about": "Asi {games}, odhad podle velikosti souboru.",
+ "db.import_disk": "Knihovna naroste až o {size}. Partie, které už obsahuje, nepřidají nic.",
+ "db.import_time": "Na stolním počítači to trvá zhruba {from} až {to}. Knihovna je mezitím použitelná.",
+ "db.import_short": "Na disku s knihovnou je volných jen {free}. Pokud se disk zaplní, import selže.",
+ "db.import_minutes": {
+  "one": "{n} minuta",
+  "few": "{n} minuty",
+  "other": "{n} minut"
+ },
+ "db.import_hours": {
+  "one": "{n} hodina",
+  "few": "{n} hodiny",
+  "other": "{n} hodin"
+ },
  "db.more_unknown": "Není známo, kolik dalších partií soubor obsahuje.",
  "db.no_board": "Tahy této partie se zatím vypisují bez šachovnice.",
  "db.no_game": "Taková partie neexistuje",

@@ -396,6 +396,20 @@
   "other": "{n} partida"
  },
  "db.import": "Inportatu liburutegira",
+ "db.import_title": "Fitxategi handi bat inportatu?",
+ "db.import_games": "{games} inportatuko dira.",
+ "db.import_about": "{games} inguru, fitxategiaren tamainaren arabera kalkulatuta.",
+ "db.import_disk": "Liburutegia {size} arte hazten da. Dagoeneko duen partidek ez dute ezer gehitzen.",
+ "db.import_time": "Mahaigainean {from} eta {to} artean hartzen du. Liburutegia erabilgarri egoten jarraitzen du bitartean.",
+ "db.import_short": "Liburutegia duen diskoan {free} baino ez dago librea. Diskoa betetzen bada, inportazioak huts egingo du.",
+ "db.import_minutes": {
+  "one": "{n} minutu",
+  "other": "{n} minutu"
+ },
+ "db.import_hours": {
+  "one": "{n} ordu",
+  "other": "{n} ordu"
+ },
  "db.more_unknown": "Ez da jakiten zenbat partida gehiago dituen.",
  "db.no_board": "Partida honen jokaldiak taularik gabe zerrendatzen dira oraingoz.",
  "db.no_game": "Ez dago halako partidarik",

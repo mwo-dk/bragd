@@ -637,6 +637,31 @@ def databases():
         picker.unlink(missing_ok=True)
 
 
+def import_check():
+    """databases-import-check-390.png and -1100.png: a PGN file of 120,000 Games open, and the box
+    Import into Library shows before so large an import: its Games, disk and time."""
+    big = Path(_env()["DEMO_HOME"]) / "Games/big.pgn"
+    game = '[Event "Demo"]\n[White "White {n}"]\n[Black "Black"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n\n'
+    big.write_text("".join(game.format(n=n) for n in range(120_000)))
+    picker = stand_in_picker("/home/demo/Games/big.pgn")
+    config('[look]\nfile_picker = "coxswain"\n')
+    try:
+        def asking(d):
+            unfold(d)
+            nav(d, "chess", "Databases")
+            click(d, "Open a file…", "main")
+            d.wait(8)
+            click(d, "Import into Library", "main .bar")
+            d.wait(1.5)
+            js(d, "document.querySelector('main [role=alertdialog]')?.scrollIntoView({block: 'center'})")
+            d.wait(0.5)
+        widths("databases-import-check", asking)
+    finally:
+        config("")
+        picker.unlink(missing_ok=True)
+        big.unlink(missing_ok=True)
+
+
 # Game records read by their Family's own rules (`records`): the picture, the Family, the test
 # file, and how many steps into its replay the picture is taken.
 RECORDS = [("records-senet", "senet", "senet-test/full.senet", 40), ("records-ur", "ur", "ur-test/masters.ur", 30),
@@ -1592,7 +1617,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "berserk": berserk, "open-arenas": open_arenas, "families": families, "sources": sources, "databases": databases, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "berserk": berserk, "open-arenas": open_arenas, "families": families, "sources": sources, "databases": databases, "import-check": import_check, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":

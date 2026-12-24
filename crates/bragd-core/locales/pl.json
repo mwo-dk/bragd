@@ -398,6 +398,24 @@
   "other": "{n} partii"
  },
  "db.import": "Importuj do Biblioteki",
+ "db.import_title": "Zaimportować duży plik?",
+ "db.import_games": "Zostanie zaimportowane: {games}.",
+ "db.import_about": "Około {games}, oszacowane na podstawie rozmiaru pliku.",
+ "db.import_disk": "Biblioteka urośnie o maksymalnie {size}. Partie, które już w niej są, nic nie dodadzą.",
+ "db.import_time": "Na komputerze stacjonarnym zajmie to od {from} do {to}. Biblioteka pozostaje w tym czasie dostępna.",
+ "db.import_short": "Na dysku z Biblioteką wolne jest tylko {free}. Jeśli dysk się zapełni, import się nie uda.",
+ "db.import_minutes": {
+  "one": "{n} minuta",
+  "few": "{n} minuty",
+  "many": "{n} minut",
+  "other": "{n} minut"
+ },
+ "db.import_hours": {
+  "one": "{n} godzina",
+  "few": "{n} godziny",
+  "many": "{n} godzin",
+  "other": "{n} godzin"
+ },
  "db.more_unknown": "Nie wiadomo, ile partii jeszcze zawiera.",
  "db.no_board": "Ruchy tej partii na razie wyświetlono bez planszy.",
  "db.no_game": "Nie ma takiej partii",
