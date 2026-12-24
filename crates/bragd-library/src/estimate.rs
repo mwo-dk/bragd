@@ -4,9 +4,9 @@
 
 use bragd_gamefiles::Progress;
 
-/// Disk a Library takes for one chess Game of about 80 plies, most of it the index of the
-/// positions the Game reaches (`docs/knowledge/libraries.md`).
-pub const BYTES_PER_GAME: u64 = 4_700;
+/// Disk a Library takes for one chess Game of about 80 plies, about half of it the Game's
+/// positions: their keys in its row and the index of them (`docs/knowledge/libraries.md`).
+pub const BYTES_PER_GAME: u64 = 4_200;
 
 /// Bytes of PGN for one Game, headers and moves: the guess while none of the file is read yet.
 pub const PGN_BYTES_PER_GAME: u64 = 1_000;
@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn a_file_read_to_its_end_gives_its_count() {
         let e = Estimate::of(&read(1_000_000, 900_000_000, 900_000_000, true), None);
-        assert_eq!((e.games, e.exact, e.bytes), (1_000_000, true, 4_700_000_000));
+        assert_eq!((e.games, e.exact, e.bytes), (1_000_000, true, 4_200_000_000));
         // The measured million in 25 minutes is the quick end.
         assert_eq!(e.seconds, (1_500, 3_000));
         assert!(e.ask());
@@ -94,16 +94,16 @@ mod tests {
     fn a_file_not_yet_read_is_guessed_from_its_size() {
         let e = Estimate::of(&read(0, 0, 13_500_000_000, false), None);
         assert_eq!((e.games, e.exact), (13_500_000, false));
-        // LumbrasGigaBase: some 65 GB, and six hours or more.
-        assert_eq!(e.bytes, 63_450_000_000);
+        // LumbrasGigaBase: some 57 GB, and six hours or more.
+        assert_eq!(e.bytes, 56_700_000_000);
         assert_eq!(e.seconds, (20_250, 40_500));
     }
 
     #[test]
     fn a_full_disk_asks_even_for_a_small_import() {
         let small = read(1_000, 1, 1, true);
-        assert!(!Estimate::of(&small, Some(4_700_000)).short_of_space());
-        let tight = Estimate::of(&small, Some(4_699_999));
+        assert!(!Estimate::of(&small, Some(4_200_000)).short_of_space());
+        let tight = Estimate::of(&small, Some(4_199_999));
         assert!(tight.short_of_space() && tight.ask());
         assert!(!Estimate::of(&small, None).ask(), "a system that does not say is not short");
     }

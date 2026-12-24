@@ -165,7 +165,8 @@ impl Library {
             "BEGIN;
              INSERT INTO slice_out.games SELECT * FROM main.games WHERE id IN (SELECT id FROM temp.slice_ids);
              INSERT INTO slice_out.game_sources SELECT * FROM main.game_sources WHERE game_id IN (SELECT id FROM temp.slice_ids);
-             INSERT INTO slice_out.positions SELECT * FROM main.positions WHERE game_id IN (SELECT id FROM temp.slice_ids);
+             INSERT INTO slice_out.positions SELECT key_at(g.keys, s.value), s.value, g.id FROM main.games g, generate_series(1, length(g.keys) / 8) s
+                 WHERE g.id IN (SELECT id FROM temp.slice_ids) ORDER BY 1, 2, 3;
              INSERT INTO slice_out.near_duplicates SELECT * FROM main.near_duplicates
                  WHERE short_id IN (SELECT id FROM temp.slice_ids) AND long_id IN (SELECT id FROM temp.slice_ids);
              COMMIT;",
@@ -184,7 +185,7 @@ impl Library {
 /// A position the Games of a Slice reach, for background analysis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frequent {
-    /// Its key, as the `positions` table has it (`position_keys`).
+    /// Its key, as `positions` has it (`position_keys`).
     pub key: u64,
     pub family: String,
     pub variant: String,
@@ -198,7 +199,7 @@ pub struct Frequent {
 
 impl Library {
     /// The positions the Games `ids` of `family` (empty: any) reach most often, at most `top`, the most frequent first,
-    /// counted in the `positions` table; the start position is not among them, nor a position of
+    /// counted in their `games.keys`; the start position is not among them, nor a position of
     /// a Variant Bragd does not play. Each is played again from one Game that reaches it
     /// (`replay`), the first time it is there: a backgammon position before its roll.
     pub fn frequent(&self, ids: &[i64], family: &str, top: usize) -> Result<Vec<Frequent>> {
@@ -213,17 +214,16 @@ impl Library {
         // The catalogue's keys are plain words, safe to write into the statement.
         let known: Vec<String> = bragd_games::VARIANTS.iter().map(|v| format!("'{}'", v.key)).collect();
         let mut st = c.prepare(&format!(
-            "SELECT p.hash, g.family, g.variant, count(*) AS n, min(p.game_id) FROM positions p JOIN temp.picked k ON k.id = p.game_id JOIN games g ON g.id = p.game_id \
-             WHERE g.variant IN ({}) AND (?2 = '' OR g.family = ?2) GROUP BY p.hash, g.family, g.variant ORDER BY n DESC, p.hash LIMIT ?1",
+            "SELECT key_at(g.keys, s.value) AS hash, g.family, g.variant, count(*) AS n, min(g.id) FROM temp.picked k JOIN games g ON g.id = k.id, generate_series(1, length(g.keys) / 8) s \
+             WHERE g.variant IN ({}) AND (?2 = '' OR g.family = ?2) GROUP BY hash, g.family, g.variant ORDER BY n DESC, hash LIMIT ?1",
             known.join(", ")
         ))?;
         let rows: Vec<(i64, String, String, u32, i64)> = st.query_map(params![top as i64, family], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
         c.execute_batch("DELETE FROM temp.picked;")?;
-        let mut ply = c.prepare_cached("SELECT min(ply) FROM positions WHERE hash = ?1 AND game_id = ?2")?;
         let mut plies = Vec::with_capacity(rows.len());
         let mut deepest: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
         for (hash, _, _, _, game) in &rows {
-            let n = ply.query_row(params![hash, game], |r| r.get::<_, i64>(0))? as usize;
+            let n = self.keys(*game, usize::MAX)?.iter().position(|&k| k == *hash as u64).map_or(0, |i| i + 1);
             let d = deepest.entry(*game).or_default();
             *d = (*d).max(n);
             plies.push(n);

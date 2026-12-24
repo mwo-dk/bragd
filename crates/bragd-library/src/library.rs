@@ -114,8 +114,29 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
             file_of!("source_ref"),
             " ORDER BY fetched_at DESC, rowid DESC) AS n FROM game_sources) WHERE n = 1);"
         ),
+        // 3: each Game's position keys kept in its row (`games.keys`, 8 bytes a ply), and
+        // `positions` one tree by position, with no row a ply in Game order (#671). Every
+        // Library is indexed again.
+        KEYS_IN_GAMES,
     ],
 };
+
+/// Migration 3 (#671).
+const KEYS_IN_GAMES: &str = "
+ALTER TABLE games ADD COLUMN keys BLOB NOT NULL DEFAULT x'';
+UPDATE games SET keys = k.b FROM (SELECT game_id, unhex(group_concat(printf('%016llx', hash), '' ORDER BY ply)) AS b FROM positions GROUP BY game_id) AS k WHERE k.game_id = games.id;
+CREATE TABLE positions_by_key (
+    -- Every position each Game reaches, by its key, to find the Games that reach a position.
+    -- A Game's keys in its order are `games.keys`.
+    hash INTEGER NOT NULL,
+    ply INTEGER NOT NULL,
+    game_id INTEGER NOT NULL,
+    PRIMARY KEY (hash, ply, game_id)
+) WITHOUT ROWID;
+INSERT OR IGNORE INTO positions_by_key SELECT hash, ply, game_id FROM positions ORDER BY hash, ply, game_id;
+DROP TABLE positions;
+ALTER TABLE positions_by_key RENAME TO positions;
+";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS games (
@@ -155,7 +176,7 @@ CREATE TABLE IF NOT EXISTS game_sources (
     notes TEXT,
     PRIMARY KEY (game_id, source, source_ref)
 );
--- Kept in the order Games come, so an import appends to it; `positions_hash` finds a position.
+-- Made over by migration 3: one tree by position, and the keys in Game order in `games.keys`.
 CREATE TABLE IF NOT EXISTS positions (
     hash INTEGER NOT NULL,
     game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
@@ -200,8 +221,7 @@ END;
 ";
 
 /// The indexes a big import sets aside and makes again once at its end (`Bulk`): what Slices
-/// filter on, and the positions by key. Made again on open too, should an import have been cut
-/// off before its end.
+/// filter on. Made again on open too, should an import have been cut off before its end.
 const LATER_INDEXES: &str = "
 CREATE INDEX IF NOT EXISTS games_white ON games (white);
 CREATE INDEX IF NOT EXISTS games_black ON games (black);
@@ -209,11 +229,46 @@ CREATE INDEX IF NOT EXISTS games_eco ON games (eco);
 CREATE INDEX IF NOT EXISTS games_date ON games (date);
 CREATE INDEX IF NOT EXISTS games_white_elo ON games (white_elo);
 CREATE INDEX IF NOT EXISTS games_black_elo ON games (black_elo);
-CREATE INDEX IF NOT EXISTS positions_hash ON positions (hash);
 ";
 
 /// `LATER_INDEXES` by name, to set them aside.
-const LATER_NAMES: [&str; 7] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo", "positions_hash"];
+const LATER_NAMES: [&str; 6] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo"];
+
+/// Every ply of the Games `g` as a row of `positions` (key, ply, Game), read from `games.keys`:
+/// add a `WHERE` on `g`.
+const PLY_ROWS: &str = "SELECT key_at(g.keys, s.value), s.value, g.id FROM games g, generate_series(1, length(g.keys) / 8) s";
+
+/// A Game's position keys as `games.keys` holds them: 8 bytes a ply, big-endian.
+fn key_blob(keys: &[u64]) -> Vec<u8> {
+    keys.iter().flat_map(|k| k.to_be_bytes()).collect()
+}
+
+/// The keys in `games.keys`, after each move in turn.
+pub(crate) fn keys_of(blob: &[u8]) -> Vec<u64> {
+    blob.as_chunks::<8>().0.iter().map(|b| u64::from_be_bytes(*b)).collect()
+}
+
+/// `key_at(keys, ply)`: the key after move `ply` (from 1) in a `games.keys`, NULL past its end;
+/// and `generate_series`, to make `PLY_ROWS` of it.
+fn key_functions(conn: &Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    conn.create_scalar_function("key_at", 2, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+        let keys = match ctx.get_raw(0) {
+            rusqlite::types::ValueRef::Blob(b) => b,
+            _ => &[],
+        };
+        let at = usize::try_from(ctx.get::<i64>(1)?).ok().and_then(|ply| ply.checked_sub(1)).and_then(|i| keys.get(i * 8..i * 8 + 8));
+        Ok(at.map(|b| i64::from_be_bytes(b.try_into().expect("8 bytes"))))
+    })?;
+    rusqlite::vtab::series::load_module(conn)
+}
+
+/// Puts the positions of the Games from `from` on into `positions`, read from their
+/// `games.keys` and sorted first, so that each page of the tree is written once, not once a ply.
+fn index_positions(conn: &Connection, from: i64) -> Result<()> {
+    conn.execute(&format!("INSERT OR IGNORE INTO positions (hash, ply, game_id) {PLY_ROWS} WHERE g.id >= ?1 ORDER BY 1, 2, 3"), [from])?;
+    Ok(())
+}
 
 /// A Game as it goes into a Library, from any reader.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -700,6 +755,7 @@ impl Library {
         // A big import looks up each Game's chain of positions in `games_chain`: 64 MB keeps
         // that index of a few million Games in memory. Pages are taken only as they are read.
         conn.execute_batch("PRAGMA journal_size_limit = 67108864; PRAGMA cache_size = -65536;")?;
+        key_functions(&conn)?;
         FORMAT.open(&mut conn)?;
         let lib = Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games, bulk_after: BULK_AFTER };
         lib.indexes_again()?;
@@ -715,6 +771,14 @@ impl Library {
         }
         let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(lock_path(&self.path))?;
         if lock.try_lock().is_ok() {
+            // The Games it added have no rows in `positions` yet: found by their last position.
+            self.conn.execute_batch(&format!(
+                "CREATE TEMP TABLE IF NOT EXISTS unplaced (id INTEGER PRIMARY KEY); DELETE FROM temp.unplaced;
+                 INSERT INTO temp.unplaced SELECT g.id FROM games g WHERE length(g.keys) > 0
+                     AND NOT EXISTS (SELECT 1 FROM positions p WHERE p.hash = key_at(g.keys, length(g.keys) / 8) AND p.ply = length(g.keys) / 8 AND p.game_id = g.id);
+                 INSERT OR IGNORE INTO positions (hash, ply, game_id) {PLY_ROWS} WHERE g.id IN (SELECT id FROM temp.unplaced) ORDER BY 1, 2, 3;
+                 DROP TABLE temp.unplaced;"
+            ))?;
             self.conn.execute_batch(LATER_INDEXES)?;
             drop(lock);
             let _ = std::fs::remove_file(lock_path(&self.path));
@@ -963,7 +1027,13 @@ impl Library {
                 let tx = self.conn.transaction()?;
                 {
                     let mut del = tx.prepare_cached("DELETE FROM games WHERE id = ?")?;
+                    let mut keys = tx.prepare_cached("SELECT keys FROM games WHERE id = ?")?;
+                    let mut unplace = tx.prepare_cached("DELETE FROM positions WHERE hash = ?1 AND ply = ?2 AND game_id = ?3")?;
                     for id in &doomed {
+                        // Its positions first, each found by its key: `positions` has no index by Game.
+                        for (ply, k) in keys_of(&keys.query_row([id], |r| r.get::<_, Vec<u8>>(0))?).into_iter().enumerate() {
+                            unplace.execute(params![k as i64, ply as i64 + 1, id])?;
+                        }
                         del.execute([id])?;
                     }
                 }
@@ -1259,7 +1329,8 @@ fn parse_all(texts: &[(Format, Vec<u8>, String)]) -> Vec<NewGame> {
 }
 
 /// `Library::add` inside the transaction `tx`; with the Near-duplicate pairs it found. `longer`:
-/// look for the longer Games it is the start of now (not in a big import, `Bulk`).
+/// not in a big import (`Bulk`), so put its positions in `positions` and look for the longer
+/// Games it is the start of now; a big import does both at its end.
 fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, source_ref: &str, longer: bool) -> Result<(Added, usize)> {
     let chain = g.chain();
     let hash = *chain.last().expect("the chain has its start") as i64;
@@ -1290,14 +1361,16 @@ fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, sourc
     // A new Game has one Source: its headers are merged here, written once with the row.
     let m = Merged::of([own.as_str()], &g.result);
     tx.prepare_cached(
-        "INSERT INTO games (family, variant, headers, white, black, white_elo, black_elo, date, event, site, eco, opening, result, moves, start, ply_count, zobrist_final, zobrist_chain_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO games (family, variant, headers, white, black, white_elo, black_elo, date, event, site, eco, opening, result, moves, start, ply_count, zobrist_final, zobrist_chain_hash, keys)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )?
-    .execute(params![g.family, g.variant, m.headers, m.white, m.black, m.white_elo, m.black_elo, m.date, m.event, m.site, m.eco, m.opening, m.result, moves, g.start, n as i64, last as i64, hash])?;
+    .execute(params![g.family, g.variant, m.headers, m.white, m.black, m.white_elo, m.black_elo, m.date, m.event, m.site, m.eco, m.opening, m.result, moves, g.start, n as i64, last as i64, hash, key_blob(&g.keys)])?;
     let id = tx.last_insert_rowid();
     tx.prepare_cached("INSERT INTO game_sources (game_id, source, source_ref, fetched_at, headers, notes) VALUES (?, ?, ?, ?, ?, ?)")?.execute(params![id, source, source_ref, fetched, own, notes])?;
-    // One statement for all its positions: an import writes some eighty a Game.
-    tx.prepare_cached("INSERT INTO positions (hash, game_id, ply) SELECT value, ?1, key + 1 FROM json_each(?2)")?.execute(params![id, json_keys(&g.keys)])?;
+    if longer {
+        // One statement for all its positions: some eighty a Game.
+        tx.prepare_cached("INSERT OR IGNORE INTO positions (hash, ply, game_id) SELECT value, key + 1, ?1 FROM json_each(?2)")?.execute(params![id, json_keys(&g.keys)])?;
+    }
     let near = if n < NEAR_MIN_PLIES { 0 } else { near_duplicates(tx, g, id, &moves, &chain, longer)? };
     Ok((Added::New(id), near))
 }
@@ -1373,7 +1446,8 @@ pub const BULK_AFTER: usize = 20_000;
 /// A big import's indexes set aside. Kept up Game by Game, an index takes a random place on disk
 /// for each Game, or each position, which slows an import as the Library outgrows memory. Once
 /// an import has added as many Games as the Library had (and at least `Library::bulk_after`), it
-/// drops `LATER_INDEXES` and makes them again at its end in one sorted pass. Duplicates are still
+/// drops `LATER_INDEXES` and makes them again at its end in one sorted pass. Its Games' rows in
+/// `positions` wait in their `games.keys` and go in sorted at the end too. Duplicates are still
 /// found as the Games come, by `games_chain`; the Near-duplicates a new Game is the start of are
 /// looked for at the end. While the indexes are aside, the import holds a lock on the file
 /// `<library>-import`, so that another process opening the Library leaves them to it.
@@ -1415,6 +1489,7 @@ impl Bulk {
     /// Makes the indexes again and finds the Near-duplicates left for the end: how many.
     fn finish(&mut self, conn: &Connection, path: &Path) -> Result<usize> {
         let Some((from, lock)) = self.aside.take() else { return Ok(0) };
+        index_positions(conn, from)?;
         conn.execute_batch(LATER_INDEXES)?;
         let mut found = 0;
         {
@@ -2222,20 +2297,54 @@ pub(crate) mod tests {
         assert!(!lock_path(bulk.path()).exists(), "the lock is gone with the import");
     }
 
-    /// Indexes an import set aside and did not make again (it was cut off) come back when the
-    /// Library is opened, unless an import still holds them.
+    /// A ply's position takes a Library about 28 bytes: 8 in its Game's `games.keys`, the rest in
+    /// the `positions` tree, kept up Game by Game or filled in order by a big import. It took about
+    /// 37, a row in Game order and its index by key, before the keys moved into the Game (#671).
+    #[test]
+    fn a_ply_takes_few_bytes_for_its_position() {
+        let d = Dir::new("bytes");
+        let file = d.0.join("g.pgn");
+        std::fs::write(&file, random_games(400).into_iter().map(|g| g.0).collect::<String>()).unwrap();
+        for (name, bulk_after) in [("kept.bragd", usize::MAX), ("bulk.bragd", 100)] {
+            let (_, lib, _) = import_counting_pages(&d, name, &file, bulk_after, &mut false);
+            let (tree, keys, plies): (i64, i64, i64) = lib
+                .conn
+                .query_row("SELECT (SELECT sum(pgsize) FROM dbstat WHERE name LIKE 'positions%'), (SELECT sum(length(keys)) FROM games), (SELECT sum(ply_count) FROM games)", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .unwrap();
+            let per_ply = (tree + keys) as f64 / plies as f64;
+            assert!(per_ply < 32.0, "{name}: {per_ply:.1} B a ply");
+        }
+    }
+
+    /// Indexes an import set aside and did not make again (it was cut off), and the positions of
+    /// the Games it added, come back when the Library is opened, unless an import still holds them.
     #[test]
     fn indexes_set_aside_come_back_on_open() {
         let d = Dir::new("aside");
         let path = d.0.join("lib.bragd");
-        let missing = |lib: &Library| -> i64 { lib.conn.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'positions_hash'", [], |r| r.get::<_, i64>(0)).unwrap() };
-        let lib = Library::open(&path).unwrap();
-        lib.conn.execute_batch("DROP INDEX positions_hash;").unwrap();
+        let mut lib = Library::open(&path).unwrap();
+        for (i, (text, _)) in random_games(3).iter().enumerate() {
+            lib.add(&NewGame::from_chess(&pgn::parse(text)), "mine", &format!("r#{i}")).unwrap();
+        }
+        let key = lib.keys(2, 20).unwrap()[19];
+        let at = crate::slice::Query { position: Some(key), ..Default::default() };
+        assert_eq!(lib.find(&at).unwrap(), [2]);
+        // As a big import cut off after Game 1 leaves them, with Game 3 added meanwhile by
+        // another window.
+        lib.conn.execute_batch("DROP INDEX games_eco; DELETE FROM positions WHERE game_id = 2;").unwrap();
         drop(lib);
+        let missing = |lib: &Library| -> i64 { lib.conn.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'games_eco'", [], |r| r.get::<_, i64>(0)).unwrap() };
         let lock = std::fs::File::create(lock_path(&path)).unwrap();
         lock.lock().unwrap();
-        assert_eq!(missing(&Library::open(&path).unwrap()), 0, "an import still has them aside");
-        drop(lock);
-        assert_eq!(missing(&Library::open(&path).unwrap()), 1);
+        let held = Library::open(&path).unwrap();
+        assert_eq!((missing(&held), held.find(&at).unwrap()), (0, vec![]), "an import still has them aside");
+        drop((held, lock));
+        let lib = Library::open(&path).unwrap();
+        assert_eq!((missing(&lib), lib.find(&at).unwrap()), (1, vec![2]));
+        let rows: i64 = lib.conn.query_row("SELECT count(*) FROM positions", [], |r| r.get(0)).unwrap();
+        let plies: i64 = lib.conn.query_row("SELECT sum(ply_count) FROM games", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, plies, "every ply of every Game, once");
     }
 }

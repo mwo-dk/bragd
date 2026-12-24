@@ -73,11 +73,15 @@ A PGN or PDN file, packed or not, and every zip is read as a stream, one Game at
 
 #### How long does a very large import take, and how much space?
 
-A Library takes about 4.7 KB a chess Game of 80 plies. Most of it is the index of every position each Game reaches, which finds the Games that reach a position. A million Games took 25 minutes on a busy desktop, about half of it making the indexes at the end. LumbrasGigaBase's 13.5 million Games take some six hours there and about 65 GB of disk.
+A Library takes about 4.2 KB a chess Game of 80 plies: a month of Lichess Games, 68 plies a Game on average, took 3.8 KB a Game. About 28 bytes a ply are the positions: 8 for the key of each position in the Game's own row, and about 20 in the index of every position, which finds the Games that reach a position. A million Games took 25 minutes on a busy desktop, about half of it making the indexes at the end. LumbrasGigaBase's 13.5 million Games take some six hours there and about 57 GB of disk.
 
 Before an import of more than 100,000 Games starts, Bragd says how many Games it will add, the disk and a range of time, and warns when the disk has less room ([Before a large import](foreign-databases.md#before-a-large-import)).
 
-Once an import has added as many Games as the Library had before (and at least 20,000), it sets the Library's search indexes aside and makes them again at its end, in one pass. Duplicates are still merged as the Games come in. Meanwhile the Library stays usable, but searches by player, ECO, date, rating or position are slow until the import ends. The last minutes of such an import go to making the indexes again, with its count standing still. If the import is cut off, the indexes are made again the next time the Library is opened.
+Once an import has added as many Games as the Library had before (and at least 20,000), it sets the Library's search indexes aside and makes them again at its end, in one pass. Duplicates are still merged as the Games come in. Meanwhile the Library stays usable, but searches by player, ECO, date or rating are slow, and a search by position finds the Games the import brings only once it ends. The last minutes of such an import go to making the indexes again, with its count standing still. If the import is cut off, the indexes are made again the next time the Library is opened.
+
+#### Why is my Library indexed again after an update?
+
+Bragd now keeps a Library's positions in a smaller layout: each Game holds the keys of its positions in its own row, and one index of every position finds the Games that reach it. The first time the new Bragd opens a Library made before, it moves the Library to that layout and indexes its positions again. A small Library takes a moment; one of millions of Games takes a while, once. Its Games, Sources and Slices stay as they were, and the file ends up about 13% smaller.
 
 #### Does the Games list show only the Family I came from?
 

@@ -55,6 +55,11 @@ fn every_committed_version_opens_with_its_games() {
         assert_eq!(lib.slice_games("Anna").unwrap(), [1, 2], "v{v}");
         assert_eq!(lib.find(&Query { date_from: Some("1999".into()), ..Query::default() }).unwrap(), [1], "v{v}");
         assert_eq!(players(&lib), [("Anna Berg".into(), 2)], "v{v}");
+        // Each Game's keys, and the Games that reach a position, as a Game added now has them.
+        let keys = NewGame::from_chess(&pgn::parse(ANNA)).keys;
+        assert_eq!(lib.keys(1, 9).unwrap(), keys, "v{v}");
+        assert_eq!(lib.find(&Query { position: Some(keys[2]), ..Query::default() }).unwrap(), [1], "v{v}");
+        assert_eq!(lib.find(&Query { position: Some(NewGame::from_chess(&pgn::parse(DORA)).keys[0]), ..Query::default() }).unwrap(), [2], "v{v}");
     }
 }
 
