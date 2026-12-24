@@ -24,6 +24,7 @@ mod ur;
 mod xiangqi;
 
 pub use catalogue::{Family, Geometry, VARIANTS, Variant, VariantInfo};
+pub use tafl::REASONS as TAFL_REASONS;
 
 use serde::Serialize;
 use std::collections::BTreeMap;

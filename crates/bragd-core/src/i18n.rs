@@ -1020,6 +1020,16 @@ mod tests {
         }
     }
 
+    /// Every reason a tafl Game can end for has its text, shown when the Game is over.
+    #[test]
+    fn i18n_every_tafl_ending_has_its_text() {
+        let reference = catalogue(REFERENCE);
+        for r in bragd_games::TAFL_REASONS {
+            let key = format!("outcome.tafl.{r}");
+            assert!(reference.get(&key).and_then(|v| v.as_str()).is_some_and(|t| !t.is_empty()), "no text {key}");
+        }
+    }
+
     /// Every Learn to play step names its goal and the rule it teaches.
     #[test]
     fn i18n_every_learn_step_has_its_texts() {
