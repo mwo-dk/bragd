@@ -28,5 +28,5 @@ pub mod ruleset;
 pub use board::{Bitboard, Direction, Square};
 pub use game::{AttackerWin, DefenderWin, DrawReason, Game, MoveError, Outcome, PLY_CAP};
 pub use position::{Move, Piece, Position, Role, Side, corners, throne};
-pub use rules::Rules;
+pub use rules::{Berserk, Jump, Jumps, Rules, Threefold};
 pub use ruleset::{BRANDUBH, COPENHAGEN, Escape, FETLAR, KingCapture, Ruleset, Shieldwall, TABLUT};

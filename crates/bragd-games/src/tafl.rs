@@ -2,7 +2,10 @@
 //!
 //! A move is its two squares run together, `f6f9`. A position is a picture of
 //! the board, top rank first, rows joined by `/`: `X` attacker, `O` defender,
-//! `K` king, `.` empty. The attackers move first from it.
+//! `K` king, `.` empty, and OpenTafl's letters for the other pieces, lower case
+//! for the attackers: `n` knight, `c` commander, `m` mercenary, `g` guard. Its
+//! board is as wide as the picture, from 7 to 19 squares. The attackers move
+//! first from it.
 //!
 //! An initial position may follow its picture with OpenTafl's spelling of the
 //! rules where they differ from the Variant's, as a game record from elsewhere
@@ -14,7 +17,7 @@ use crate::{
     Awaiting, Board, GameError, Highlight, HighlightKind, LegalMove, Outcome, Placed, Seat, State,
     Variant,
 };
-use rules_tafl::{AttackerWin, DefenderWin, DrawReason, Game, Outcome as TaflOutcome, Position, Role, Rules, Ruleset, Side, Square};
+use rules_tafl::{AttackerWin, DefenderWin, DrawReason, Game, Outcome as TaflOutcome, Piece, Position, Role, Rules, Ruleset, Side, Square};
 use std::collections::BTreeMap;
 
 fn rules(variant: Variant) -> Ruleset {
@@ -32,9 +35,12 @@ pub(crate) fn replay(
 ) -> Result<State, GameError> {
     let mut game = match initial {
         Some(text) => {
-            let (rules, first) = set_up(Rules::from(rules(variant)), text)?;
             let picture = text.split_whitespace().next().unwrap_or_default();
-            Game::from_rules(rules, parse_picture(picture, rules.size, first)?)
+            // The board is the picture's; the rest of the rules the Variant's.
+            let size = u8::try_from(picture.split('/').count()).unwrap_or(0);
+            let base = Ruleset { size, ..rules(variant) };
+            let (rules, first) = set_up(Rules::from(base), text)?;
+            Game::from_rules(rules, parse_picture(picture, size, first)?)
         }
         None => Game::new(rules(variant)),
     };
@@ -53,12 +59,7 @@ pub(crate) fn picture(position: &Position) -> String {
             (0..size)
                 .map(|file| {
                     let square = Square::from_file_rank(file, rank).expect("on the board");
-                    match position.piece_at(square) {
-                        Some(piece) if piece.side == Side::Attackers => 'X',
-                        Some(piece) if piece.role == Role::King => 'K',
-                        Some(_) => 'O',
-                        None => '.',
-                    }
+                    position.piece_at(square).map_or('.', |piece| piece.picture())
                 })
                 .collect::<String>()
         })
@@ -93,6 +94,9 @@ pub(crate) fn setup(position: &Position, rules: &Rules) -> String {
 
 /// Checks a stored picture before the crate reads it, because the crate panics on a bad one.
 fn parse_picture(text: &str, size: u8, first: Side) -> Result<Position, GameError> {
+    if !rules_tafl::board::SIZES.contains(&size) {
+        return Err(GameError::bad_position(format!("a tafl board is not {size} squares wide")));
+    }
     let rows: Vec<&str> = text.split('/').collect();
     if rows.len() != size as usize {
         return Err(GameError::bad_position(format!(
@@ -109,8 +113,9 @@ fn parse_picture(text: &str, size: u8, first: Side) -> Result<Position, GameErro
         }
         for character in row.chars() {
             match character {
-                'X' | 'O' | '.' => {}
+                '.' => {}
                 'K' => kings += 1,
+                other if Piece::from_picture(other).is_some() => {}
                 other => {
                     return Err(GameError::bad_position(format!("{other:?} is not a piece")));
                 }
@@ -159,16 +164,24 @@ fn state(variant: Variant, game: &Game) -> State {
         for file in 0..size {
             let square = Square::from_file_rank(file, rank).expect("on the board");
             if let Some(piece) = position.piece_at(square) {
-                let sprite = match (piece.side, piece.role) {
-                    (Side::Attackers, _) => "tafl-aS",
-                    (Side::Defenders, Role::King) => "tafl-dK",
-                    (Side::Defenders, _) => "tafl-dS",
+                let side = match piece.side {
+                    Side::Attackers => 'a',
+                    Side::Defenders => 'd',
                 };
+                let role = match piece.role {
+                    Role::King => 'K',
+                    Role::Knight => 'N',
+                    Role::Commander => 'C',
+                    Role::Mercenary => 'M',
+                    Role::Guard => 'G',
+                    _ => 'S',
+                };
+                let sprite = format!("tafl-{side}{role}");
                 pieces.push(Placed {
                     x: file,
                     y: rank,
                     square: square.to_string(),
-                    sprite: sprite.to_string(),
+                    sprite,
                     count: 1,
                 });
             }
@@ -204,8 +217,8 @@ fn state(variant: Variant, game: &Game) -> State {
         board: Board {
             cells: (0..size).flat_map(|y| (0..size).map(move |x| (x, y))).map(|(x, y)| crate::Cell { x, y, square: Square::from_file_rank(x, y).expect("on the board").to_string() }).collect(),
             geometry: info.geometry,
-            files: info.files,
-            ranks: info.ranks,
+            files: size,
+            ranks: size,
             chequered: info.chequered,
             pieces,
             highlights,
@@ -229,6 +242,11 @@ fn reason(outcome: TaflOutcome) -> &'static str {
         TaflOutcome::Defenders(DefenderWin::AttackersStuck) => "attackersStuck",
         TaflOutcome::Draw(DrawReason::TooLong) => "tooLong",
         TaflOutcome::Draw(DrawReason::Agreement) => "agreement",
+        TaflOutcome::Attackers(AttackerWin::Repetition) => "repetition",
+        TaflOutcome::Defenders(DefenderWin::Repetition) => "repetition",
+        TaflOutcome::Draw(DrawReason::Repetition) => "repetition",
+        // An ending a newer rules-tafl adds: the Game shows who won, with no reason line.
+        _ => "",
     }
 }
 
@@ -261,9 +279,13 @@ mod tests {
             TaflOutcome::Defenders(DefenderWin::AttackersStuck),
             TaflOutcome::Draw(DrawReason::TooLong),
             TaflOutcome::Draw(DrawReason::Agreement),
+            TaflOutcome::Attackers(AttackerWin::Repetition),
+            TaflOutcome::Defenders(DefenderWin::Repetition),
+            TaflOutcome::Draw(DrawReason::Repetition),
         ];
         let reasons = all.map(reason);
         assert!(reasons.iter().all(|r| REASONS.contains(r)), "{reasons:?}");
-        assert_eq!(reasons.iter().collect::<std::collections::BTreeSet<_>>().len(), all.len(), "two endings share a reason");
+        // Only the threefold rule shares its reason, whoever it gives the Game to.
+        assert_eq!(reasons.iter().copied().collect::<std::collections::BTreeSet<_>>(), REASONS.into_iter().collect(), "a listed reason no ending has");
     }
 }

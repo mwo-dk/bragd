@@ -110,4 +110,52 @@
 			stroke-linecap="round"
 		/>
 	</symbol>
+	<symbol id="tafl-aN" viewBox="0 0 45 45">
+		<title>attacking knight</title>
+		<!-- The attacking side's shape, and a chevron pointing over: the knight jumps, and takes what he jumps. -->
+		<path d="M 22.5 7.5 L 37.5 22.5 L 22.5 37.5 L 7.5 22.5 Z" fill="var(--piece-dark-fill, #2b2b2b)" stroke="var(--piece-dark-line, #111)" stroke-width="1.5" stroke-linejoin="round" />
+		<path d="M 16 27 L 22.5 18 L 29 27" fill="none" stroke="var(--piece-light-fill, #f3ece0)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+	</symbol>
+	<symbol id="tafl-aC" viewBox="0 0 45 45">
+		<title>attacking commander</title>
+		<!-- The attacking side's shape, and a star: the commander, who with another commander takes the king. -->
+		<path d="M 22.5 7.5 L 37.5 22.5 L 22.5 37.5 L 7.5 22.5 Z" fill="var(--piece-dark-fill, #2b2b2b)" stroke="var(--piece-dark-line, #111)" stroke-width="1.5" stroke-linejoin="round" />
+		<path d="M 22.5 14.5 L 24.6 20.1 L 30.5 20.3 L 25.9 24 L 27.5 29.7 L 22.5 26.4 L 17.5 29.7 L 19.1 24 L 14.5 20.3 L 20.4 20.1 Z" fill="var(--piece-light-fill, #f3ece0)" />
+	</symbol>
+	<symbol id="tafl-aM" viewBox="0 0 45 45">
+		<title>attacking mercenary</title>
+		<!-- The attacking side's shape, and half in the other side's colour, because a mercenary taken changes sides. -->
+		<path d="M 22.5 7.5 L 37.5 22.5 L 22.5 37.5 L 7.5 22.5 Z" fill="var(--piece-dark-fill, #2b2b2b)" stroke="var(--piece-dark-line, #111)" stroke-width="1.5" stroke-linejoin="round" />
+		<path d="M 22.5 7.5 L 37.5 22.5 L 22.5 37.5 Z" fill="var(--piece-light-fill, #f3ece0)" stroke="var(--piece-dark-line, #111)" stroke-width="1.5" stroke-linejoin="round" />
+	</symbol>
+	<symbol id="tafl-aG" viewBox="0 0 45 45">
+		<title>attacking guard</title>
+		<!-- The attacking side's shape, and a square block: a guard is neither taken nor takes. -->
+		<path d="M 22.5 7.5 L 37.5 22.5 L 22.5 37.5 L 7.5 22.5 Z" fill="var(--piece-dark-fill, #2b2b2b)" stroke="var(--piece-dark-line, #111)" stroke-width="1.5" stroke-linejoin="round" />
+		<rect x="17" y="17" width="11" height="11" fill="none" stroke="var(--piece-light-fill, #f3ece0)" stroke-width="3" />
+	</symbol>
+	<symbol id="tafl-dN" viewBox="0 0 45 45">
+		<title>defending knight</title>
+		<!-- The defending side's shape, and a chevron pointing over: the knight jumps, and takes what he jumps. -->
+		<circle cx="22.5" cy="22.5" r="15" fill="var(--piece-light-fill, #f3ece0)" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="1.5" />
+		<path d="M 16 27 L 22.5 18 L 29 27" fill="none" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+	</symbol>
+	<symbol id="tafl-dC" viewBox="0 0 45 45">
+		<title>defending commander</title>
+		<!-- The defending side's shape, and a star: the commander, who with another commander takes the king. -->
+		<circle cx="22.5" cy="22.5" r="15" fill="var(--piece-light-fill, #f3ece0)" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="1.5" />
+		<path d="M 22.5 14.5 L 24.6 20.1 L 30.5 20.3 L 25.9 24 L 27.5 29.7 L 22.5 26.4 L 17.5 29.7 L 19.1 24 L 14.5 20.3 L 20.4 20.1 Z" fill="var(--piece-light-line, #3a3a3a)" />
+	</symbol>
+	<symbol id="tafl-dM" viewBox="0 0 45 45">
+		<title>defending mercenary</title>
+		<!-- The defending side's shape, and half in the other side's colour, because a mercenary taken changes sides. -->
+		<circle cx="22.5" cy="22.5" r="15" fill="var(--piece-light-fill, #f3ece0)" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="1.5" />
+		<path d="M 22.5 7.5 A 15 15 0 0 1 22.5 37.5 Z" fill="var(--piece-dark-fill, #2b2b2b)" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="1.5" />
+	</symbol>
+	<symbol id="tafl-dG" viewBox="0 0 45 45">
+		<title>defending guard</title>
+		<!-- The defending side's shape, and a square block: a guard is neither taken nor takes. -->
+		<circle cx="22.5" cy="22.5" r="15" fill="var(--piece-light-fill, #f3ece0)" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="1.5" />
+		<rect x="17" y="17" width="11" height="11" fill="none" stroke="var(--piece-light-line, #3a3a3a)" stroke-width="3" />
+	</symbol>
 </svg>

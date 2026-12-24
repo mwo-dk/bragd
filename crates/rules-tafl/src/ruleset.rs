@@ -23,6 +23,7 @@ use crate::board::{Bitboard, Square};
 use crate::position::{Move, Position, Side};
 
 /// Where the king has to get to.
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Escape {
     /// The four corners. The modern standard, and much the harder of the two.
@@ -32,6 +33,7 @@ pub enum Escape {
 }
 
 /// How many hostile sides it takes to capture the king.
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum KingCapture {
     /// Two, like any other piece.
@@ -51,7 +53,7 @@ pub enum KingCapture {
 /// One reconstruction of the game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Ruleset {
-    /// How wide the board is: 7, 9 or 11.
+    /// How wide the board is: an odd number from 7 to 19.
     ///
     /// On the ruleset rather than chosen at the call site, because a ruleset
     /// and a board size are not independently selectable — brandubh's rules are
@@ -105,6 +107,7 @@ pub struct Ruleset {
 /// The one capture that is not custody, and Copenhagen's own addition to
 /// Fetlar. It is also the only way an edge is ever involved in a capture, which
 /// is why "the edge is not hostile" and "a shieldwall exists" are both true.
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shieldwall {
     /// Not played. Fetlar.
@@ -275,11 +278,19 @@ impl Ruleset {
     ///
     /// On the ruleset because the layout follows from the board, and the board
     /// follows from the ruleset — see the note on `size`.
+    ///
+    /// A board of another size has no layout of its own here, and a game on it
+    /// starts from its record's: this is then the king alone on the throne.
     pub fn starting_position(&self) -> Position {
         match self.size {
             7 => Position::brandubh(),
             9 => Position::tablut(),
-            _ => Position::standard(),
+            11 => Position::standard(),
+            size => {
+                let row = |rank: u8| (0..size).map(|file| if rank == size / 2 && file == size / 2 { 'K' } else { '.' }).collect::<String>();
+                let rows: Vec<String> = (0..size).map(row).collect();
+                Position::from_picture(&rows.iter().map(String::as_str).collect::<Vec<_>>(), Side::Attackers)
+            }
         }
     }
 

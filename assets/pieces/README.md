@@ -49,7 +49,7 @@ A **helper** (a shared disc, tile or gradient) is `<sheet>-<words>`, all lower c
 | `xiangqi` | `r` red, `b` black | `K A B N R C P` | `xiangqi-rR` |
 | `janggi` | `r` Cho (**green**, moves first), `b` Han (red) | `K A B N R C P` | `janggi-rK` |
 | `draughts` | `w`, `b` | `M` man, `K` king | `draughts-wM` |
-| `tafl` | `a` attacker, `d` defender | `S` soldier, `K` king | `tafl-dK` |
+| `tafl` | `a` attacker, `d` defender | `S` soldier, `K` king, `N` knight, `C` commander, `M` mercenary, `G` guard | `tafl-aC` |
 | `go` | `b`, `w` | none: a stone has no role | `go-b` |
 | `backgammon` | `w`, `b` | none: a checker | `backgammon-w` |
 | `ur` | `l` light, `d` dark | none | `ur-l` |

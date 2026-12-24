@@ -70,6 +70,110 @@ pub struct Rules {
     /// three sides held by attackers, is taken against the throne by an
     /// attacker arriving on its far side (`linc`).
     pub linnaean_capture: bool,
+    /// How each piece may jump: the king, knights, commanders, mercenaries and
+    /// guards (`kj`, `nj`, `cj`, `mj`, `gj`). Soldiers never jump.
+    pub jumps: Jumps,
+    /// Whether a piece that captures moves again (`ber`).
+    pub berserk: Berserk,
+    /// What a position seen for the third time does (`tfr`).
+    pub threefold: Threefold,
+}
+
+/// How a piece may jump: one square over an enemy next to it, onto the empty
+/// square beyond, where it may stop. Never over the king, a knight or a
+/// commander. OpenTafl Notation's jump types.
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Jump {
+    /// No jumps (`n`).
+    None,
+    /// Only from or to the throne, a corner or a fortress, capturing nothing
+    /// (`r`).
+    Restricted,
+    /// Over an enemy, capturing nothing (`j`).
+    Over,
+    /// Over an enemy, taking him (`c`).
+    Capturing,
+}
+
+impl Jump {
+    fn of_otn(v: &str) -> Option<Jump> {
+        Some(match v {
+            "n" => Jump::None,
+            "r" => Jump::Restricted,
+            "j" => Jump::Over,
+            "c" => Jump::Capturing,
+            _ => return None,
+        })
+    }
+
+    fn otn(self) -> &'static str {
+        match self {
+            Jump::None => "n",
+            Jump::Restricted => "r",
+            Jump::Over => "j",
+            Jump::Capturing => "c",
+        }
+    }
+}
+
+/// How each kind of piece may jump. Soldiers never do.
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct Jumps {
+    pub king: Jump,
+    pub knight: Jump,
+    pub commander: Jump,
+    pub mercenary: Jump,
+    pub guard: Jump,
+}
+
+impl Jumps {
+    /// OpenTafl's defaults: knights jump and capture, commanders jump, nobody
+    /// else does.
+    pub const OTN: Jumps = Jumps { king: Jump::None, knight: Jump::Capturing, commander: Jump::Over, mercenary: Jump::None, guard: Jump::None };
+
+    pub const fn of(&self, role: Role) -> Jump {
+        match role {
+            Role::King => self.king,
+            Role::Knight => self.knight,
+            Role::Commander => self.commander,
+            Role::Mercenary => self.mercenary,
+            Role::Guard => self.guard,
+            _ => Jump::None,
+        }
+    }
+}
+
+/// Whether a piece that captures moves again in the same turn: a berserk turn.
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Berserk {
+    /// No berserk moves (`ber:n`).
+    None,
+    /// The piece moves again while it has a capture to make, and must make
+    /// one; the king may instead end the turn by escaping (`ber:c`, and
+    /// Berserk Hnefatafl's rule 6).
+    Capture,
+    /// The piece that captured must move again, capturing or not (`ber:m`).
+    Move,
+}
+
+/// What a position seen for the third time does: OpenTafl's threefold rule
+/// (`tfr`). The position counts whole: the pieces and the side to move.
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Threefold {
+    /// Nothing (`tfr:i`), and the ruleset's own repetition ban, if any.
+    Ignored,
+    /// The game is drawn (`tfr:d`, OpenTafl's default).
+    Draw,
+    /// The side that made the move bringing it about loses (`tfr:w`: "the
+    /// player who moves into the threefold-repeated board state wins", the one
+    /// to move then).
+    RepeaterLoses,
+    /// The side that made the move bringing it about wins (`tfr:l`).
+    RepeaterWins,
 }
 
 /// Which of the pieces a rule names: the attackers' soldiers, the defenders'
@@ -92,6 +196,8 @@ impl Pieces {
         Pieces { attackers, defenders, king }
     }
 
+    /// Whether the list holds `piece`. A knight, commander, mercenary or guard
+    /// is in it with its side's soldiers.
     pub const fn contains(self, piece: Piece) -> bool {
         match (piece.side, piece.role) {
             (_, Role::King) => self.king,
@@ -100,10 +206,18 @@ impl Pieces {
         }
     }
 
-    /// OpenTafl's piece-type list (`tcnkmTCNKM`), as it bears on these
+    /// OpenTafl's piece-type list (`tcnkmgTCNKMG`), as it bears on these
     /// pieces: `t`, `T` and `K`.
     fn of_otn(v: &str) -> Pieces {
         Pieces::new(v.contains('t'), v.contains('T'), v.contains('K'))
+    }
+
+    /// Whether a piece-type list can be read as [`Pieces`]: one that names a
+    /// side's knights, commanders, mercenaries or guards names its soldiers
+    /// too. One that does not is a rule of its own, not played.
+    fn agree(v: &str) -> bool {
+        let names = |letters: &str, soldier: char| !letters.chars().any(|c| v.contains(c)) || v.contains(soldier);
+        names("cnmg", 't') && names("CNMG", 'T')
     }
 
     fn otn(self) -> String {
@@ -169,6 +283,9 @@ impl From<Ruleset> for Rules {
             defender_fortresses: Fortress::DEFENDERS,
             speed_limits: [None; 3],
             linnaean_capture: false,
+            jumps: Jumps::OTN,
+            berserk: Berserk::None,
+            threefold: Threefold::Ignored,
         }
     }
 }
@@ -217,6 +334,8 @@ impl Rules {
     /// part in captures at all, rather than one who merely makes none.
     fn closes(&self, position: &Position, square: Square, side: Side) -> bool {
         match position.piece_at(square) {
+            // A guard takes part in no capture (OpenTafl's GuardTest).
+            Some(piece) if piece.side != side && piece.role == Role::Guard => false,
             Some(piece) if piece.side != side && (piece.role != Role::King || self.king_is_anvil) => true,
             _ => self.is_hostile_square(position, square, side),
         }
@@ -286,11 +405,99 @@ impl Rules {
                 steps += 1;
             }
         }
-        reachable
+        reachable | self.jumps_from(position, from, piece)
     }
 
-    /// Every legal move for the side to move.
+    /// The squares a piece on `from` may jump to.
+    fn jumps_from(&self, position: &Position, from: Square, piece: Piece) -> Bitboard {
+        let mode = self.jumps.of(piece.role);
+        if mode == Jump::None {
+            return Bitboard::EMPTY;
+        }
+        let size = position.size();
+        let special = self.corners | self.centre | self.attacker_fortresses.squares | self.defender_fortresses.squares;
+        let mut landing = Bitboard::EMPTY;
+        for direction in Direction::ALL {
+            let (Some(over), Some(to)) = (from.step(direction, 1, size), from.step(direction, 2, size)) else {
+                continue;
+            };
+            let jumpable = position
+                .piece_at(over)
+                .is_some_and(|p| p.side != piece.side && !matches!(p.role, Role::King | Role::Knight | Role::Commander));
+            let restricted = mode == Jump::Restricted && !special.contains(from) && !special.contains(to);
+            if jumpable && !restricted && !position.occupied().contains(to) && self.lets(piece, from, to, true) {
+                landing = landing.with(to);
+            }
+        }
+        landing
+    }
+
+    /// The square a move jumps over, if it is a jump: two squares in a line
+    /// with a piece between, which no slide passes.
+    fn jumped(position: &Position, mv: Move) -> Option<Square> {
+        let (df, dr) = (mv.to.file() as i16 - mv.from.file() as i16, mv.to.rank() as i16 - mv.from.rank() as i16);
+        if (df.abs(), dr.abs()) != (2, 0) && (df.abs(), dr.abs()) != (0, 2) {
+            return None;
+        }
+        let over = Square::from_file_rank((mv.from.file() as i16 + df / 2) as u8, (mv.from.rank() as i16 + dr / 2) as u8)?;
+        position.occupied().contains(over).then_some(over)
+    }
+
+    /// Everything `mv` takes, played from `position`: a capturing jump's
+    /// jumped piece, then custody and the shieldwall where it lands.
+    pub fn move_captures(&self, position: &Position, mv: Move) -> Bitboard {
+        self.captures_after(position, &position.slide(mv), mv)
+    }
+
+    /// [`Rules::move_captures`], given the position the move slid to.
+    fn captures_after(&self, position: &Position, after: &Position, mv: Move) -> Bitboard {
+        let mut taken = self.all_captures(after, mv.to);
+        if let (Some(over), Some(piece)) = (Self::jumped(position, mv), position.piece_at(mv.from))
+            && self.jumps.of(piece.role) == Jump::Capturing
+        {
+            taken = taken.with(over);
+        }
+        taken
+    }
+
+    /// The position `mv` leads to: the piece moved, what it takes taken, and,
+    /// in a berserk turn, the same piece to move again.
+    pub fn play(&self, position: &Position, mv: Move) -> Position {
+        let mut next = position.slide(mv);
+        let taken = self.captures_after(position, &next, mv);
+        for square in taken {
+            next = next.capture(square);
+        }
+        if self.berserk != Berserk::None && !taken.is_empty() {
+            let again = next.with_berserker(Some(mv.to));
+            if !self.berserk_moves(&again, mv.to).is_empty() {
+                return again;
+            }
+        }
+        next
+    }
+
+    /// The moves a berserker on `from` may make: under [`Berserk::Capture`]
+    /// those that capture, and the king's escapes.
+    fn berserk_moves(&self, position: &Position, from: Square) -> Vec<Move> {
+        let moves = self.destinations(position, from).map(|to| Move::new(from, to));
+        match self.berserk {
+            Berserk::Capture => moves
+                .filter(|&mv| {
+                    !self.move_captures(position, mv).is_empty()
+                        || (position.piece_at(from).is_some_and(|p| p.role == Role::King) && self.king_has_escaped(&position.slide(mv)))
+                })
+                .collect(),
+            _ => moves.collect(),
+        }
+    }
+
+    /// Every legal move for the side to move. In a berserk turn, only the
+    /// berserker's.
     pub fn legal_moves(&self, position: &Position) -> Vec<Move> {
+        if let Some(berserker) = position.berserker() {
+            return self.berserk_moves(position, berserker);
+        }
         let mut moves = Vec::new();
         for from in position.side(position.to_move()) {
             for to in self.destinations(position, from) {
@@ -307,8 +514,8 @@ impl Rules {
             .expect("captures are resolved after the move lands");
 
         // A king who is not the hammer completes no sandwich, so moving him
-        // next to an enemy takes nothing.
-        if mover.role == Role::King && !self.armed_king {
+        // next to an enemy takes nothing. Nor does a guard.
+        if (mover.role == Role::King && !self.armed_king) || mover.role == Role::Guard {
             return Bitboard::EMPTY;
         }
 
@@ -320,13 +527,7 @@ impl Rules {
             let Some(victim) = position.piece_at(victim_square) else {
                 continue;
             };
-            if victim.side == mover.side {
-                continue;
-            }
-
-            // A strong king is not taken by an ordinary sandwich;
-            // `king_is_captured` asks about all four sides of him at once.
-            if victim.role == Role::King && self.king_is_strong(position, victim_square) {
+            if victim.side == mover.side || victim.role == Role::Guard {
                 continue;
             }
 
@@ -334,6 +535,17 @@ impl Rules {
             let Some(anchor) = to.step(direction, 2, position.size()) else {
                 continue;
             };
+
+            // A strong king is not taken by an ordinary sandwich;
+            // `king_is_captured` asks about all four sides of him at once. A
+            // commander's may take him.
+            if victim.role == Role::King && self.king_is_strong(position, victim_square) {
+                if self.commander_takes_the_king(position, mover, victim_square, anchor) {
+                    taken |= Bitboard::from_square(victim_square);
+                }
+                continue;
+            }
+
             if self.closes(position, anchor, victim.side) {
                 taken |= Bitboard::from_square(victim_square);
             }
@@ -342,6 +554,20 @@ impl Rules {
             taken |= self.linnaean(position, to);
         }
         taken
+    }
+
+    /// Whether a commander (or knight) arriving beside the king takes him with
+    /// a commander or knight on his far side, or a corner hostile to him: "When
+    /// the king is not on or next to the throne, two Viking commanders can
+    /// sandwich and capture the king, and one commander can capture the king
+    /// against one of the four restricted corner squares" (Berserk Hnefatafl,
+    /// rule 5b, aagenielsen.dk). OpenTafl counts knights with commanders.
+    fn commander_takes_the_king(&self, position: &Position, mover: Piece, king: Square, anchor: Square) -> bool {
+        let commander = |p: Piece| p.side != Side::Defenders && matches!(p.role, Role::Commander | Role::Knight);
+        let by_the_throne = self.centre.contains(king)
+            || Direction::ALL.into_iter().any(|d| king.step(d, 1, position.size()).is_some_and(|s| self.centre.contains(s)));
+        let far = position.piece_at(anchor).map_or(self.corners.contains(anchor) && self.corners_hostile_to[Side::Defenders.index()], commander);
+        commander(mover) && !by_the_throne && far
     }
 
     /// The defender a Linnaean capture takes, if the attacker that landed on
@@ -357,7 +583,7 @@ impl Rules {
                 continue;
             }
             let Some(between) = king.step(direction, 1, size) else { continue };
-            let defender = position.piece_at(between).is_some_and(|p| p.side == Side::Defenders && p.role == Role::Soldier);
+            let defender = position.piece_at(between).is_some_and(|p| p.side == Side::Defenders && !matches!(p.role, Role::King | Role::Guard));
             let held = Direction::ALL
                 .into_iter()
                 .filter_map(|d| king.step(d, 1, size))
@@ -375,7 +601,7 @@ impl Rules {
         if self.shieldwall == Shieldwall::None {
             return Bitboard::EMPTY;
         }
-        let Some(mover) = position.piece_at(to) else {
+        let Some(mover) = position.piece_at(to).filter(|p| p.role != Role::Guard) else {
             return Bitboard::EMPTY;
         };
         // The mover has to be *on* the edge line the wall runs along, because it
@@ -436,11 +662,9 @@ impl Rules {
             }
         }
 
-        // The king counts towards the row's length and is then spared.
-        if let Some(king) = position.king_square() {
-            taken = taken.without(king);
-        }
-        taken
+        // The king counts towards the row's length and is then spared, and so
+        // are guards.
+        taken.minus(position.role(Role::King) | position.role(Role::Guard))
     }
 
     /// Everything a move takes: custody, then the shieldwall.
@@ -499,6 +723,7 @@ pub const OTN_DEFAULTS: &[(&str, &str)] = &[
     ("cenp", "tcnkmTCNKM"),
     ("cenhe", "tcnkmTCNKM"),
     ("cenh", "tcnkm"),
+    ("tfr", "d"),
 ];
 
 fn yes(v: &str) -> Option<bool> {
@@ -528,6 +753,12 @@ impl Rules {
     fn apply_otn(&mut self, key: &str, v: &str) -> Option<()> {
         let size = self.ruleset.size;
         let Pieces { attackers: t, defenders: tt, king: k } = Pieces::of_otn(v);
+        const LISTS: [&str; 17] = [
+            "corh", "cenh", "cenhe", "aforh", "dforh", "corp", "cenp", "aforp", "dforp", "cors", "cens", "afors", "dfors", "corre", "cenre", "aforre", "dforre",
+        ];
+        if LISTS.contains(&key) && !Pieces::agree(v) {
+            return None;
+        }
         match key {
             "esc" => {
                 self.ruleset.escape = match v {
@@ -585,6 +816,31 @@ impl Rules {
             "corp" | "cors" if [t, tt, k] == [false, false, true] => {}
             "swf" if v == "y" => {}
             "linc" => self.linnaean_capture = yes(v)?,
+            "kj" => self.jumps.king = Jump::of_otn(v)?,
+            "nj" => self.jumps.knight = Jump::of_otn(v)?,
+            "cj" => self.jumps.commander = Jump::of_otn(v)?,
+            "mj" => self.jumps.mercenary = Jump::of_otn(v)?,
+            "gj" => self.jumps.guard = Jump::of_otn(v)?,
+            "ber" => {
+                self.berserk = match v {
+                    "n" => Berserk::None,
+                    "c" => Berserk::Capture,
+                    "m" => Berserk::Move,
+                    _ => return None,
+                }
+            }
+            // OpenTafl's threefold rule in place of the ruleset's own: a
+            // record played there had no other.
+            "tfr" => {
+                self.threefold = match v {
+                    "i" => Threefold::Ignored,
+                    "d" => Threefold::Draw,
+                    "w" => Threefold::RepeaterLoses,
+                    "l" => Threefold::RepeaterWins,
+                    _ => return None,
+                };
+                self.ruleset.repetition_ban = false;
+            }
             "spd" => self.speed_limits = speeds(v)?,
             "afor" => self.attacker_fortresses.squares = squares(v, size)?,
             "dfor" => self.defender_fortresses.squares = squares(v, size)?,
@@ -674,15 +930,34 @@ impl Rules {
             }
         }
         if self.speed_limits != base.speed_limits {
-            // In OpenTafl's order of ten, `tcnkmTCNKM`: Bragd's pieces are the first, the sixth
-            // and the ninth.
+            // In OpenTafl's order of ten, `tcnkmTCNKM`: each side's pieces alike, and the king
+            // ninth; the attackers have none.
             let n = |s: Option<u8>| s.map_or("-1".to_string(), |s| s.to_string());
             let [a, d, k] = self.speed_limits;
-            let ten = [n(a), "-1".into(), "-1".into(), "-1".into(), "-1".into(), n(d), "-1".into(), "-1".into(), n(k), "-1".into()];
+            let ten = [n(a), n(a), n(a), "-1".into(), n(a), n(d), n(d), n(d), n(k), n(d)];
             words.push(format!("spd:{}", ten.join(",")));
         }
         if self.linnaean_capture != base.linnaean_capture {
             words.push(format!("linc:{}", yn(self.linnaean_capture)));
+        }
+        let (j, bj) = (self.jumps, base.jumps);
+        for (key, a, b) in [("kj", j.king, bj.king), ("nj", j.knight, bj.knight), ("cj", j.commander, bj.commander), ("mj", j.mercenary, bj.mercenary), ("gj", j.guard, bj.guard)] {
+            if a != b {
+                words.push(format!("{key}:{}", a.otn()));
+            }
+        }
+        if self.berserk != base.berserk {
+            words.push(format!("ber:{}", match self.berserk { Berserk::None => "n", Berserk::Capture => "c", Berserk::Move => "m" }));
+        }
+        let tfr = |x: &Rules| (x.threefold, x.repetition_ban);
+        if tfr(self) != tfr(base) {
+            let v = match self.threefold {
+                Threefold::Ignored => "i",
+                Threefold::Draw => "d",
+                Threefold::RepeaterLoses => "w",
+                Threefold::RepeaterWins => "l",
+            };
+            words.push(format!("tfr:{v}"));
         }
         words
     }
@@ -703,22 +978,28 @@ fn square_list(set: Bitboard) -> String {
 
 /// OpenTafl's speed limits (`spd`): one for every piece, one for each side,
 /// or one for each piece type in its order of eight, ten or twelve (`tcnk`,
-/// `tcnkm`, `tcnkmg`, then the defenders'). `-1` is none. Bragd's pieces are
-/// the attackers' and defenders' soldiers and the defenders' king.
+/// `tcnkm`, `tcnkmg`, then the defenders'). `-1` is none. Bragd keeps one for
+/// each side's pieces and one for the king, so a list that gives a side's
+/// knights, commanders, mercenaries or guards another limit than its soldiers
+/// is not played.
 fn speeds(v: &str) -> Option<[Option<u8>; 3]> {
     let n: Vec<i16> = v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| s.parse().ok()).collect::<Option<_>>()?;
     let limit = |i: usize| -> Option<Option<u8>> {
         let n = n[i];
         if n < 0 { Some(None) } else { u8::try_from(n).ok().map(Some) }
     };
-    let [a, d, k] = match n.len() {
-        1 => [0, 0, 0],
-        2 => [0, 1, 1],
-        8 => [0, 4, 7],
-        10 => [0, 5, 8],
-        12 => [0, 6, 9],
+    // Each side's soldier, the side's other pieces but the king, and the king.
+    let (a, d, k, same): (usize, usize, usize, &[(usize, usize)]) = match n.len() {
+        1 => (0, 0, 0, &[]),
+        2 => (0, 1, 1, &[]),
+        8 => (0, 4, 7, &[(0, 1), (0, 2), (4, 5), (4, 6)]),
+        10 => (0, 5, 8, &[(0, 1), (0, 2), (0, 4), (5, 6), (5, 7), (5, 9)]),
+        12 => (0, 6, 9, &[(0, 1), (0, 2), (0, 4), (0, 5), (6, 7), (6, 8), (6, 10), (6, 11)]),
         _ => return None,
     };
+    if same.iter().any(|&(x, y)| n[x].max(-1) != n[y].max(-1)) {
+        return None;
+    }
     Some([limit(a)?, limit(d)?, limit(k)?])
 }
 
@@ -774,6 +1055,11 @@ mod tests {
             "spd:2,4",
             "spd:-1,-1,-1,-1,-1,-1,-1,1,",
             "linc:y",
+            "kj:r ber:c tfr:w",
+            "nj:n cj:c mj:j gj:r",
+            "tfr:i",
+            "tfr:d",
+            "tfr:l ber:m",
         ] {
             let rules = otn(COPENHAGEN, entries);
             assert_ne!(rules, base, "{entries}");
@@ -786,7 +1072,7 @@ mod tests {
         }
         // A value Bragd does not play leaves the rules as they were.
         let mut rules = base;
-        for (k, v) in [("ks", "x"), ("cenh", "T"), ("cenhe", "K"), ("cenp", "t"), ("dim", "11"), ("ber", "c"), ("cor", "z9"), ("cor", "l1"), ("spd", "1,2,3"), ("cens", "tTK"), ("corre", "tT")] {
+        for (k, v) in [("ks", "x"), ("cenh", "T"), ("cenhe", "K"), ("cenp", "t"), ("dim", "11"), ("ber", "x"), ("tfr", "n"), ("kj", "y"), ("cenh", "c"), ("corh", "tCK"), ("spd", "1,2,1,1,1,1,1,1"), ("cor", "z9"), ("cor", "l1"), ("spd", "1,2,3"), ("cens", "tTK"), ("corre", "tT")] {
             assert!(!rules.set_otn(k, v), "{k}:{v}");
         }
         assert_eq!(rules, base);

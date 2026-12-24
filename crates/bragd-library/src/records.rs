@@ -359,19 +359,30 @@ mod tests {
         // In a match, the same beaver is refused on replay.
         let r = read(Format::Backgammon, &mat.replace(" 0 point", " 5 point")).unwrap();
         assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Word("double".into())), 6));
-        // OpenTafl's own brandubh, a weak king and a throne hostile to nobody: under brandubh,
-        // with its rules after its start.
+        // OpenTafl's own brandubh, a weak king and a throne hostile to nobody, and its threefold
+        // draw in place of brandubh's ban on repeating: under brandubh, with its rules after its
+        // start.
         let otg = "[attackers:Anna]\n[rules:dim:7 ks:n cenhe: cenh: start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6";
         let r = read(Format::Tafl, otg).unwrap();
         assert_eq!((r.stop, r.game.variant.as_str(), r.game.moves.len()), (None, "brandubh", 1));
-        assert_eq!(r.game.start.as_deref(), Some("...X.../...X.../...O.../XXOKOXX/...O.../...X.../...X... ks:w cenhe: cenh:"));
+        assert_eq!(r.game.start.as_deref(), Some("...X.../...X.../...O.../XXOKOXX/...O.../...X.../...X... ks:w cenhe: cenh: tfr:d"));
         // Rules no ruleset can be made to play: the record's tags, and what it asks for.
-        let r = read(Format::Tafl, &otg.replace("ks:n", "ber:c")).unwrap();
-        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Unsupported("ber:c".into())), 0));
+        let r = read(Format::Tafl, &otg.replace("ks:n", "ber:x")).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (Some(Stop::Unsupported("ber:x".into())), 0));
+        // A berserk turn and a board of nineteen are played on their boards.
+        let berserk = "[rules:dim:11 surf:n atkf:n kj:r ber:c tfr:l start:/11/4c6/11/4t6/4N6/5Kc4/c4t5/T10/5t4c/T1T7T/2t8/]\n\n1. Ne5^e3xe4 ca7^a9xa10 ca9=c9xc10 2. Kf6^f8xf7";
+        let r = read(Format::Tafl, berserk).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (None, 4));
+        assert!(r.game.start.as_deref().is_some_and(|s| s.contains(" ber:c") && s.contains(" kj:r") && s.ends_with(" atkf:n")), "{:?}", r.game.start);
+        let alea = "[rules:dim:19 cor:a1,a2,b1,b2,a18,b18,a19,b19,r1,r2,s1,s2,r18,r19,s18,s19, start:/19/19/19/19/19/19/19/19/19/9K9/19/19/19/19/19/19/19/19/10t8/]\n\n1. k19-k11 j10-j18";
+        let r = read(Format::Tafl, alea).unwrap();
+        assert_eq!((r.stop, r.game.moves.len()), (None, 2));
+        let state = bragd_games::replay(&r.game.variant, r.game.start.as_deref(), &r.game.moves).unwrap();
+        assert_eq!((state.board.files, state.board.ranks), (19, 19));
         // A king strong only by the throne is played, and stored after the start.
         let r = read(Format::Tafl, &otg.replace("ks:n", "ks:c")).unwrap();
         assert_eq!((r.stop, r.game.moves.len()), (None, 1));
-        assert!(r.game.start.as_deref().is_some_and(|s| s.ends_with(" ks:c cenhe: cenh:")), "{:?}", r.game.start);
+        assert!(r.game.start.as_deref().is_some_and(|s| s.ends_with(" ks:c cenhe: cenh: tfr:d")), "{:?}", r.game.start);
     }
 
     /// A Game played in Bragd, written as a file and read back, is the same Game: its Variant,
