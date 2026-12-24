@@ -14,7 +14,9 @@ FROM docker.io/library/alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50
 ARG TARGETARCH
 RUN apk add --no-cache build-base curl pkgconf bison flex glib-dev glib-static gettext-static pcre2-static libffi-dev zlib-static
 WORKDIR /src
-RUN curl -fsSLo gnubg.tar.gz https://ftp.gnu.org/gnu/gnubg/gnubg-release-1.08.003-sources.tar.gz \
+# ftp.gnu.org is down at times; any GNU mirror serves the same file, and the hash below checks it.
+RUN (curl -fsSL --connect-timeout 20 -o gnubg.tar.gz https://ftp.gnu.org/gnu/gnubg/gnubg-release-1.08.003-sources.tar.gz \
+     || curl -fsSL --connect-timeout 20 --retry 3 -o gnubg.tar.gz https://ftpmirror.gnu.org/gnu/gnubg/gnubg-release-1.08.003-sources.tar.gz) \
  && echo "6f7d969b13cfff786fba90ff8cc5e5d564b97f4f0aa69afe4f3838f18c445979  gnubg.tar.gz" | sha256sum -c - \
  && tar xzf gnubg.tar.gz --strip-components=1 && rm gnubg.tar.gz
 # A build that runs on any CPU of its kind: SSE2 on amd64, plain code on arm64. Only the data a
