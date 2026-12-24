@@ -22,6 +22,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request or to master cancels its older run, which checked older files.
+concurrency:
+  group: deps-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   cargo:
     name: cargo deny
