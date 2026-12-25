@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- A backgammon `.mat` line with many tabs is read in one pass instead of in time that grows with the square of its length.
+
 ## 0.3.0 (2026-12-24)
 
 **Breaking**, with rules-tafl 0.2.0, whose changes its tafl reader hands on (`tafl::Ply::after` is a `rules_tafl::Position`).

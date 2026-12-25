@@ -408,12 +408,16 @@ fn score_line(t: &str) -> Option<([String; 2], [u16; 2])> {
 fn mat_line(r: &mut Reading, line: &str) -> Result<(), Error> {
     // Columns as written, tabs every 8.
     let mut cols = String::with_capacity(line.len());
+    let mut col = 0;
     for c in line.chars() {
+        visited(1);
+        let n = if c == '\t' { 8 - col % 8 } else { 1 };
         if c == '\t' {
-            cols.push_str(&" ".repeat(8 - cols.chars().count() % 8));
+            cols.extend(std::iter::repeat_n(' ', n));
         } else {
             cols.push(c);
         }
+        col += n;
     }
     let mut words: Vec<(usize, &str)> = vec![];
     let mut col = 0;
@@ -450,6 +454,17 @@ fn mat_line(r: &mut Reading, line: &str) -> Result<(), Error> {
         mat_entry(r, side, e)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Characters `mat_line` has walked while expanding tabs: its work, counted for the tests.
+    static VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn visited(_n: usize) {
+    #[cfg(test)]
+    VISITED.with(|v| v.set(v.get() + _n));
 }
 
 /// The dice of `52:`.
@@ -815,6 +830,17 @@ mod tests {
 
     fn outcome(g: &Game) -> Option<(Side, WinReason, u16)> {
         g.outcome.map(|o| (o.winner, o.reason, o.points))
+    }
+
+    #[test]
+    fn many_tabs_on_a_line_are_read_in_one_pass() {
+        let tabs = 200_000;
+        let text = format!(" Game 1\n A : 0   B : 0\n 1) {}x\n", "\t".repeat(tabs));
+        VISITED.with(|v| v.set(0));
+        let m = parse(&text);
+        let work = VISITED.with(|v| v.get());
+        assert!(matches!(m.games[0].error, Some(Error::Unreadable { ref word, .. }) if word == "x"));
+        assert!(work <= 8 * (tabs + 5), "{work} characters walked for a line of {} characters", tabs + 5);
     }
 
     #[test]
