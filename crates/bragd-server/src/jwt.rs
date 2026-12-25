@@ -262,7 +262,7 @@ mod tests {
             let v = v.clone();
             move || v.check_at(&stalled, NOW)
         });
-        let (_held, _) = listener.accept().unwrap(); // the first check is now reading the JWKS
+        let (held, _) = listener.accept().unwrap(); // the first check is now reading the JWKS
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || tx.send((v.check_at(&known, NOW), v.check_at(&unknown, NOW))).unwrap());
         // Hang guard only: before the fix the second thread waits for the lock forever.
@@ -270,5 +270,11 @@ mod tests {
         assert_eq!(known.unwrap().id, id());
         assert_eq!(unknown.unwrap_err(), "unknown key", "a second fetch within the minute is refused");
         assert!(!first.is_finished(), "the first check is still reading the stalled JWKS");
+        // The stalled read gives up on its own time limit while the listener still holds it open.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(first.join().unwrap()).unwrap());
+        let err = rx.recv_timeout(Duration::from_secs(30)).expect("the JWKS read has no time limit").unwrap_err();
+        assert!(err.starts_with("JWKS"), "{err}");
+        drop(held);
     }
 }
