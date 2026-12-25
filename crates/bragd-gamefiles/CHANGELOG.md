@@ -4,7 +4,9 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
-To be 0.3.0, with rules-tafl 0.2.0, whose breaking changes its tafl reader hands on (`tafl::Ply::after` is a `rules_tafl::Position`).
+## 0.3.0 (2026-12-24)
+
+**Breaking**, with rules-tafl 0.2.0, whose changes its tafl reader hands on (`tafl::Ply::after` is a `rules_tafl::Position`).
 
 - Tafl: records of berserk games (`^`, `=` and `^=` moves, `ber`), with knights, commanders, mercenaries and guards, on boards of 7 to 19 squares, under OpenTafl's threefold rule (`tfr`, a draw unless the record says otherwise, in place of a ruleset's ban on repeating). `tafl::Ply::captured` has a mercenary taken, who stays on the board.
 - Needs rules-backgammon 0.2.

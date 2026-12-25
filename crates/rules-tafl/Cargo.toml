@@ -2,7 +2,7 @@
 name = "rules-tafl"
 description = "Hnefatafl and the other tafl games: Copenhagen, Fetlar, tablut and brandubh."
 # Its own version, apart from the workspace's: bragd-gamefiles uses it from crates.io (docs/adr/0008).
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true

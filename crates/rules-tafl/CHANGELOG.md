@@ -4,7 +4,9 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
-To be 0.2.0: it breaks callers, once, so that later rules are additions again.
+## 0.2.0 (2026-12-24)
+
+It breaks callers once, so that later rules are additions again.
 
 - **Breaking.** Boards of every odd size from 7 to 19 squares (`board::SIZES`), so Alea Evangelii's 19×19 too. `board::STRIDE` and `MAX_SIZE` are 19, `Square` holds a `u16` index (`Square::at`, `new`, `index`), files run a–s, and `Bitboard` is six words with a private field; `Bitboard::minus` is new. A stored square index from 0.1 means another square now: store squares by name (`a1`).
 - **Breaking.** `Role`, `Outcome`, `AttackerWin`, `DefenderWin`, `DrawReason`, `MoveError`, `Escape`, `KingCapture` and `Shieldwall` are `#[non_exhaustive]`.
