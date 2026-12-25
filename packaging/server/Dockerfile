@@ -14,6 +14,9 @@ WORKDIR /src
 COPY . .
 RUN cargo build --release --locked -p bragd-server \
  && strip target/release/bragd-server
+# Supabase signs its database's certificate with a root of its own, in no system store. This copy,
+# from Supabase's download, matches the one the database sends (SHA-256 80:70:25:AD:…:CA:FA).
+RUN cat packaging/server/supabase-root-2021.crt >> /etc/ssl/certs/ca-certificates.crt
 
 FROM scratch
 COPY --from=build /src/target/release/bragd-server /bragd-server

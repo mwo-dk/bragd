@@ -42,6 +42,7 @@ on_host() {
   src=/opt/bragd/deploy
   command -v sshfs >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q sshfs
   command -v pg_dump >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql-client
+  command -v catatonit >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q catatonit
   install -d -m 700 /etc/bragd /etc/bragd/coturn
   install -m 755 "$src/backup.sh" "$src/bragd-turn-cert.sh" "$src/set-env.sh" /opt/bragd/
 
@@ -68,6 +69,12 @@ on_host() {
   cp "$src"/bragd-backup.service "$src"/bragd-backup-failed.service "$src"/bragd-backup.timer \
      "$src"/bragd-turn-cert.service "$src"/bragd-turn-cert.timer "$src"/mnt-bragd.mount /etc/systemd/system/
   systemctl daemon-reload
+  # A network made before IPv6=true keeps IPv4 only; make it again, with only the game service on it.
+  if [ "$(podman network inspect bragd --format '{{.IPv6Enabled}}' 2>/dev/null)" = false ]; then
+    systemctl stop bragd-server
+    podman network rm bragd >/dev/null
+    systemctl restart bragd-network.service
+  fi
 
   # Bragd's own folder on the Storage Box; nothing else there is touched.
   echo '-mkdir bragd' | sftp -q -b - storagebox >/dev/null
