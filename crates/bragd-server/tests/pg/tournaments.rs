@@ -411,12 +411,22 @@ fn the_service_moves_tournaments_on_while_nobody_looks(pg: &Pg) {
     let c = club(&db);
     let id = four(&db, &c, 2, json!({}));
     wait(&db, &id, 301);
-    assert_eq!(db.service.tick().unwrap(), 1);
+    // A Tournament this server cannot read (a newer one wrote it), moved on first: it must not
+    // hold up the others.
+    db.owner()
+        .execute(
+            "insert into public.tournaments (id, club_id, state, clock_ms, invite, status) values ('00000000-0000-0000-0000-000000000000', $1::text::uuid, '{\"format\": 1000000}', 300000, 'newer-state', 'running')",
+            &[&c.club],
+        )
+        .unwrap();
+    assert!(db.service.tick().is_err(), "the unreadable one is reported");
     let state: Value = db.owner().query_one("select state from public.tournaments where id = $1::text::uuid", &[&id]).unwrap().get(0);
     let r1 = state["played"][0]["games"].as_array().unwrap();
     assert!(r1.iter().all(|g| g["result"] == "double_forfeit"), "nobody came: {state}");
     assert!(state["players"].as_array().unwrap().iter().all(|p| p["status"] == "away"));
     assert_eq!(state["played"].as_array().unwrap().len(), 1, "nobody is there to pair");
+    db.owner().execute("delete from public.tournaments where id = '00000000-0000-0000-0000-000000000000'", &[]).unwrap();
+    assert_eq!(db.service.tick().unwrap(), 1);
 }
 
 /// A Tournament of `variant` with `handicap` and `match_to` set as the Club file has them, run

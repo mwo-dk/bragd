@@ -619,14 +619,19 @@ pub(crate) fn watch(svc: &Service, code: &str) -> Res {
 
 impl Service {
     /// Moves on every Tournament under way: the forfeits and the next Rounds that are due, and
-    /// the flags of players who left. The service calls it every few seconds.
+    /// the flags of players who left. The service calls it every few seconds. One that fails
+    /// does not hold up the others: the first failure is returned once all were tried.
     pub fn tick(&self) -> Result<usize, Error> {
-        let ids: Vec<uuid::Uuid> =
-            self.pool.as_service(|tx| Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= now())", &[])?.iter().map(|r| r.get(0)).collect()))?;
+        let ids: Vec<uuid::Uuid> = self.pool.as_service(|tx| {
+            Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= now()) order by id", &[])?.iter().map(|r| r.get(0)).collect())
+        })?;
+        let mut failed = None;
         for &id in &ids {
-            self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false))?;
+            if let Err(e) = self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false)) {
+                failed.get_or_insert(e);
+            }
         }
-        Ok(ids.len())
+        failed.map_or(Ok(ids.len()), Err)
     }
 }
 
