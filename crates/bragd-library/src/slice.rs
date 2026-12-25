@@ -44,18 +44,19 @@ pub struct Slice {
     pub path: Option<PathBuf>,
 }
 
-/// `q` as SQL over `games`: the condition, and its values in order.
+/// `q` as SQL over `games`: the condition, and its values in order. Players are looked for
+/// among the names (`player_names`, made fresh first by `Library::names_fresh`), and their Games
+/// found by the `white` and `black` indexes: a part of a name is never looked for in every Game.
 fn condition(q: &Query) -> (String, Vec<Value>) {
     let mut parts: Vec<String> = vec![];
     let mut args: Vec<Value> = vec![];
     let names: Vec<&str> = q.players.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
     if !names.is_empty() {
-        let any: Vec<&str> = names.iter().map(|_| "(white LIKE ? ESCAPE '\\' OR black LIKE ? ESCAPE '\\')").collect();
-        parts.push(format!("({})", any.join(" OR ")));
-        for n in names {
-            let like = format!("%{}%", n.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-            args.extend([Value::Text(like.clone()), Value::Text(like)]);
-        }
+        let any = vec!["name LIKE ? ESCAPE '\\'"; names.len()].join(" OR ");
+        parts.push(format!("(white IN (SELECT name FROM player_names WHERE {any}) OR black IN (SELECT name FROM player_names WHERE {any}))"));
+        let likes: Vec<Value> = names.iter().map(|n| Value::Text(format!("%{}%", n.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))).collect();
+        args.extend(likes.clone());
+        args.extend(likes);
     }
     let mut text = |sql: &str, v: &Option<String>| {
         if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
@@ -93,6 +94,7 @@ fn condition(q: &Query) -> (String, Vec<Value>) {
 impl Library {
     /// The Games `q` lets through, by id.
     pub fn find(&self, q: &Query) -> Result<Vec<i64>> {
+        self.names_fresh()?;
         let (cond, args) = condition(q);
         let mut st = self.conn().prepare(&format!("SELECT id FROM games WHERE {cond} ORDER BY id"))?;
         let ids = st.query_map(rusqlite::params_from_iter(args), |r| r.get(0))?;
@@ -101,6 +103,7 @@ impl Library {
 
     /// The Game families of the Games `q` lets through, by key.
     pub fn families_of(&self, q: &Query) -> Result<Vec<String>> {
+        self.names_fresh()?;
         let (cond, args) = condition(q);
         let mut st = self.conn().prepare(&format!("SELECT DISTINCT family FROM games WHERE {cond} ORDER BY family"))?;
         let rows = st.query_map(rusqlite::params_from_iter(args), |r| r.get(0))?;
@@ -152,6 +155,7 @@ impl Library {
         }
         // Made with its tables, then filled from here.
         drop(Library::open(out)?);
+        self.names_fresh()?;
         let (cond, args) = condition(&s.query);
         let c = self.conn();
         c.execute("DROP TABLE IF EXISTS temp.slice_ids", [])?;
@@ -161,7 +165,8 @@ impl Library {
             "BEGIN;
              INSERT INTO slice_out.games SELECT * FROM main.games WHERE id IN (SELECT id FROM temp.slice_ids);
              INSERT INTO slice_out.game_sources SELECT * FROM main.game_sources WHERE game_id IN (SELECT id FROM temp.slice_ids);
-             INSERT INTO slice_out.positions SELECT * FROM main.positions WHERE game_id IN (SELECT id FROM temp.slice_ids);
+             INSERT INTO slice_out.positions SELECT key_at(g.keys, s.value), s.value, g.id FROM main.games g, generate_series(1, length(g.keys) / 8) s
+                 WHERE g.id IN (SELECT id FROM temp.slice_ids) ORDER BY 1, 2, 3;
              INSERT INTO slice_out.near_duplicates SELECT * FROM main.near_duplicates
                  WHERE short_id IN (SELECT id FROM temp.slice_ids) AND long_id IN (SELECT id FROM temp.slice_ids);
              COMMIT;",
@@ -180,7 +185,7 @@ impl Library {
 /// A position the Games of a Slice reach, for background analysis.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frequent {
-    /// Its key, as the `positions` table has it (`position_keys`).
+    /// Its key, as `positions` has it (`position_keys`).
     pub key: u64,
     pub family: String,
     pub variant: String,
@@ -194,7 +199,7 @@ pub struct Frequent {
 
 impl Library {
     /// The positions the Games `ids` of `family` (empty: any) reach most often, at most `top`, the most frequent first,
-    /// counted in the `positions` table; the start position is not among them, nor a position of
+    /// counted in their `games.keys`; the start position is not among them, nor a position of
     /// a Variant Bragd does not play. Each is played again from one Game that reaches it
     /// (`replay`), the first time it is there: a backgammon position before its roll.
     pub fn frequent(&self, ids: &[i64], family: &str, top: usize) -> Result<Vec<Frequent>> {
@@ -209,17 +214,16 @@ impl Library {
         // The catalogue's keys are plain words, safe to write into the statement.
         let known: Vec<String> = bragd_games::VARIANTS.iter().map(|v| format!("'{}'", v.key)).collect();
         let mut st = c.prepare(&format!(
-            "SELECT p.hash, g.family, g.variant, count(*) AS n, min(p.game_id) FROM positions p JOIN temp.picked k ON k.id = p.game_id JOIN games g ON g.id = p.game_id \
-             WHERE g.variant IN ({}) AND (?2 = '' OR g.family = ?2) GROUP BY p.hash, g.family, g.variant ORDER BY n DESC, p.hash LIMIT ?1",
+            "SELECT key_at(g.keys, s.value) AS hash, g.family, g.variant, count(*) AS n, min(g.id) FROM temp.picked k JOIN games g ON g.id = k.id, generate_series(1, length(g.keys) / 8) s \
+             WHERE g.variant IN ({}) AND (?2 = '' OR g.family = ?2) GROUP BY hash, g.family, g.variant ORDER BY n DESC, hash LIMIT ?1",
             known.join(", ")
         ))?;
         let rows: Vec<(i64, String, String, u32, i64)> = st.query_map(params![top as i64, family], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
         c.execute_batch("DELETE FROM temp.picked;")?;
-        let mut ply = c.prepare_cached("SELECT min(ply) FROM positions WHERE hash = ?1 AND game_id = ?2")?;
         let mut plies = Vec::with_capacity(rows.len());
         let mut deepest: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
         for (hash, _, _, _, game) in &rows {
-            let n = ply.query_row(params![hash, game], |r| r.get::<_, i64>(0))? as usize;
+            let n = self.keys(*game, usize::MAX)?.iter().position(|&k| k == *hash as u64).map_or(0, |i| i + 1);
             let d = deepest.entry(*game).or_default();
             *d = (*d).max(n);
             plies.push(n);
@@ -338,6 +342,30 @@ mod tests {
         }
     }
 
+    /// A player is found by the names, not by reading every Game: ten times the Games of other
+    /// players cost the search almost nothing more.
+    #[test]
+    fn a_player_search_does_not_read_every_game() {
+        let steps = |others: u64| {
+            let d = Dir::new("player-steps");
+            let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+            let game = |white: &str, i: u64| NewGame { family: "chess".into(), variant: "chess".into(), headers: vec![("White".into(), white.into()), ("Black".into(), "Other, Two".into())], moves: vec![format!("m{i}")], keys: vec![i], result: "*".into(), ..Default::default() };
+            for i in 0..others {
+                lib.add(&game("Other, One", i + 10), "mine", &format!("o#{i}")).unwrap();
+            }
+            lib.add(&game("Target, Anna", 1), "mine", "t#1").unwrap();
+            lib.add(&game("Target, Anna", 2), "mine", "t#2").unwrap();
+            let q = Query { players: vec!["arget, an".into()], ..Default::default() };
+            assert_eq!(lib.find(&q).unwrap(), [others as i64 + 1, others as i64 + 2]);
+            let (cond, args) = condition(&q);
+            let mut st = lib.conn().prepare(&format!("SELECT id FROM games WHERE {cond} ORDER BY id")).unwrap();
+            assert_eq!(st.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, i64>(0)).unwrap().count(), 2);
+            st.get_status(rusqlite::StatementStatus::VmStep)
+        };
+        let (few, many) = (steps(200), steps(2000));
+        assert!(many < few * 3 / 2, "{many} steps among 2000 other Games, {few} among 200");
+    }
+
     /// A Slice's filters use the Library's indexes.
     #[test]
     fn slice_filters_use_their_indexes() {
@@ -351,6 +379,8 @@ mod tests {
         assert!(plan(Query { eco_from: Some("D70".into()), ..Default::default() }).contains("games_eco"));
         assert!(plan(Query { date_from: Some("1990".into()), ..Default::default() }).contains("games_date"));
         assert!(plan(Query { rating_min: Some(2500), ..Default::default() }).contains("_elo"));
+        let players = plan(Query { players: vec!["Kasp".into()], ..Default::default() });
+        assert!(players.contains("games_white") && players.contains("games_black"), "{players}");
         assert_eq!(lib.find(&Query { date_from: Some("1990".into()), ..Default::default() }).unwrap(), [2, 3]);
     }
 

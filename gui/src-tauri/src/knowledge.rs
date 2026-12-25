@@ -13,6 +13,7 @@ use bragd_helper::disk;
 use bragd_helper::helper::{Reply, Request};
 use bragd_helper::sources::{self, Auto, Options, Route, Schedule};
 use bragd_gamefiles::chess::table::Query;
+use bragd_library::estimate::Estimate;
 use bragd_library::library::Library;
 use bragd_library::player::FamilySummary;
 use serde::Serialize;
@@ -61,7 +62,7 @@ pub fn job_cancel(id: u64, k: State<'_, Knowledge>) -> Res<()> {
 // ---------------------------------------------------------------- Foreign databases
 
 /// The extensions of the files Bragd reads in place.
-const GAME_FILES: [&str; 13] = ["pgn", "gz", "zst", "bz2", "si4", "si5", "cbh", "cbv", "sgf", "pdn", "kif", "kifu", "csa"];
+const GAME_FILES: [&str; 17] = ["pgn", "gz", "zst", "bz2", "si4", "si5", "cbh", "cbv", "sgf", "pdn", "kif", "kifu", "csa", "senet", "ur", "mat", "otg"];
 
 /// Asks for a Foreign database with the file dialog and opens it; `None` when none was chosen.
 #[tauri::command(async)]
@@ -75,6 +76,13 @@ pub fn db_pick(app: AppHandle, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> 
 fn db_open(path: &Path, k: &Knowledge, cfg: &Config) -> Res<FileView> {
     let f = OpenFile::open(path, cfg)?;
     let v = f.view(cfg);
+    match v.family.as_str() {
+        "senet" => bragd_core::tips::used("senet_files"),
+        "ur" => bragd_core::tips::used("ur_files"),
+        "backgammon" => bragd_core::tips::used("backgammon_files"),
+        "tafl" => bragd_core::tips::used("tafl_files"),
+        _ => {}
+    }
     *crate::lock(&k.dbs.file) = Some(std::sync::Arc::new(f));
     Ok(v)
 }
@@ -106,6 +114,41 @@ pub fn db_game(id: u32, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Rep
 
 fn open_path(k: &Knowledge) -> Res<PathBuf> {
     Ok(k.dbs.current()?.path().to_path_buf())
+}
+
+/// What importing the open Foreign database would take, said before it starts: whether to ask
+/// first (`bragd_library::estimate::ASK_ABOVE` Games, or a disk without room) and the lines
+/// that say so.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportCheck {
+    pub ask: bool,
+    /// The disk holding the Library has less room than the import may take.
+    pub short: bool,
+    pub lines: Vec<String>,
+}
+
+#[tauri::command(async)]
+pub fn db_import_check(k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<ImportCheck> {
+    let library = bragd_helper::default_library(&ctx.cfg());
+    let free = library.as_deref().and_then(disk::free_space);
+    let e = Estimate::of(&k.dbs.current()?.progress(), free);
+    let games = bragd_core::tn!("db.games", e.games);
+    let mut lines = vec![
+        if e.exact { t!("db.import_games", "games" => games) } else { t!("db.import_about", "games" => games) },
+        t!("db.import_disk", "size" => bragd_core::i18n::bytes(e.bytes)),
+        t!("db.import_time", "from" => span(e.seconds.0), "to" => span(e.seconds.1)),
+    ];
+    if let (true, Some(free)) = (e.short_of_space(), e.free) {
+        lines.push(t!("db.import_short", "free" => bragd_core::i18n::bytes(free)));
+    }
+    Ok(ImportCheck { ask: e.ask(), short: e.short_of_space(), lines })
+}
+
+/// A length of time in words: minutes, or hours from two hours on.
+fn span(secs: u64) -> String {
+    let minutes = secs.div_ceil(60).max(1);
+    if minutes < 120 { bragd_core::tn!("db.import_minutes", minutes) } else { bragd_core::tn!("db.import_hours", minutes.div_ceil(60)) }
 }
 
 /// Imports the open Foreign database into the default Library, as a Helper job: its id.
@@ -509,7 +552,7 @@ pub fn sources_list(k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Sources
         .map(|(a, o, m, list, parts)| SourceView {
             parts,
             months: a.months,
-            later: if a.fetchable { String::new() } else { t!(sources::OUT_OF_SCOPE, "source" => a.name) },
+            later: if a.fetchable { String::new() } else { sources::later_text(&a) },
             account: bragd_online::server::find(&a.account).map(|s| t!("source.account", "server" => s.name)).unwrap_or_default(),
             more: list.is_some_and(|l| !l.suggested(&tags)) && !o.enabled,
             family_name: if a.family.is_empty() { t!("source.any_family") } else { t!(&format!("family.{}", a.family)) },

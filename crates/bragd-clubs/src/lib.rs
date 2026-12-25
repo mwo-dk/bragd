@@ -4,6 +4,7 @@
 //! per machine, where check-in finds players by name or ID (`lists`). A Club's Tournaments are
 //! kept in its file (`tournament`), ranked by the FIDE tiebreaks (`tiebreak`).
 
+pub mod arena;
 pub mod club;
 pub mod export;
 pub mod league;

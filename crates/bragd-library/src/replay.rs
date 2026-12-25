@@ -2,7 +2,7 @@
 //!
 //! A Library keeps a Game's moves as its file wrote them: SAN, PDN, ICCS, WXF or Chinese for
 //! xiangqi, Japanese for shogi, SGF for go, and a Player's notation for Games Bragd played. Only
-//! the keys of its positions (`position_keys`, the `positions` table) say for sure where each
+//! the keys of its positions (`position_keys`, `games.keys`) say for sure where each
 //! move went. So each move is found among the legal moves of the position before it:
 //!
 //! - chess, xiangqi, shogi, draughts and tafl: the legal move whose position has the stored
@@ -36,7 +36,7 @@ pub struct Asked {
 
 /// The positions of `s` before its first move and after each of its first `upto` moves, as far
 /// as its moves can be played: `out[ply]`. `keys`: the keys of its positions after each move,
-/// as the `positions` table has them. Empty when its Variant is not one Bragd plays.
+/// as `games.keys` holds them. Empty when its Variant is not one Bragd plays.
 pub fn asked(s: &Stored, keys: &[u64], upto: usize) -> Vec<Asked> {
     let Some(variant) = Variant::from_key(&s.variant) else { return vec![] };
     let family = variant.family();
@@ -95,7 +95,7 @@ pub fn steps(s: &Stored, keys: &[u64]) -> Option<Played> {
     let mut steps = vec![];
     for (st, e) in &states {
         entries.extend(e.iter().cloned());
-        let label = if steps.is_empty() { String::new() } else { label(st, steps.len()) };
+        let label = if steps.is_empty() { String::new() } else { label(st, steps.len(), variant.family().race()) };
         steps.push((entries.len(), label));
     }
     Some(Played { variant: variant.key().to_string(), initial, entries, steps })
@@ -103,9 +103,17 @@ pub fn steps(s: &Stored, keys: &[u64]) -> Option<Played> {
 
 /// The last entry of `st`, step `step`, as its move list writes it, with its number: a reply has
 /// none there, so it takes the move's before it, as `3… Qg5`. A Family that numbers each entry
-/// is numbered by step, so go's set-up stones and passes do not count.
-fn label(st: &State, step: usize) -> String {
+/// is numbered by step, so go's set-up stones and passes do not count. A race Game's throw has
+/// its turn's number and its move none, each written as its move list writes it (`3. 4:`, `12-16`).
+fn label(st: &State, step: usize, race: bool) -> String {
     let Some(i) = st.history.len().checked_sub(1) else { return String::new() };
+    if race {
+        let text = st.written.get(i).unwrap_or(&st.history[i]);
+        return match st.numbers.get(i).map_or("", String::as_str) {
+            "" => text.clone(),
+            n => format!("{n}. {text}"),
+        };
+    }
     let number = match st.numbers.get(i).map_or("", String::as_str) {
         "" if i > 0 => st.numbers[i - 1].replace('.', "…"),
         n if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => format!("{step}."),
@@ -267,9 +275,7 @@ impl crate::library::Library {
     /// The Game `id` as `bragd_games` plays it (`played`): its start and its entries.
     pub fn played(&self, id: i64) -> crate::library::Result<Option<(Option<String>, Vec<String>)>> {
         let s = self.stored(id)?;
-        let mut st = self.conn().prepare_cached("SELECT hash FROM positions WHERE game_id = ?1 ORDER BY ply")?;
-        let keys: Vec<u64> = st.query_map([id], |r| r.get::<_, i64>(0))?.map(|k| k.map(|k| k as u64)).collect::<rusqlite::Result<_>>()?;
-        Ok(played(&s, &keys))
+        Ok(played(&s, &self.keys(id, usize::MAX)?))
     }
 
     /// The positions of the Game `id` before its first move and after each of its first `upto`
@@ -278,11 +284,12 @@ impl crate::library::Library {
         Ok(asked(&self.stored(id)?, &self.keys(id, upto)?, upto))
     }
 
-    /// The keys of the Game `id`'s positions after each of its first `upto` moves, as the
-    /// `positions` table has them.
+    /// The keys of the Game `id`'s positions after each of its first `upto` moves, as
+    /// `games.keys` holds them.
     pub fn keys(&self, id: i64, upto: usize) -> crate::library::Result<Vec<u64>> {
-        let mut st = self.conn().prepare_cached("SELECT hash FROM positions WHERE game_id = ?1 ORDER BY ply LIMIT ?2")?;
-        Ok(st.query_map(rusqlite::params![id, upto.min(i64::MAX as usize) as i64], |r| r.get::<_, i64>(0))?.map(|k| k.map(|k| k as u64)).collect::<rusqlite::Result<_>>()?)
+        use rusqlite::OptionalExtension;
+        let blob: Option<Vec<u8>> = self.conn().prepare_cached("SELECT keys FROM games WHERE id = ?1")?.query_row([id], |r| r.get(0)).optional()?;
+        Ok(crate::library::keys_of(&blob.unwrap_or_default()).into_iter().take(upto).collect())
     }
 }
 

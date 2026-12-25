@@ -431,6 +431,15 @@ impl Fetcher for Account<'_> {
 /// The text key of the error a Source this version does not fetch gives when asked to.
 pub const OUT_OF_SCOPE: &str = "notice.source_out_of_scope";
 
+/// What Sources says under a Source this version does not fetch: how to get its Games by hand
+/// where there is a way, else that it cannot fetch it yet.
+pub fn later_text(a: &About) -> String {
+    match a.id.as_str() {
+        "lumbras" => bragd_core::t!("notice.source_lumbras_by_hand"),
+        _ => bragd_core::t!(OUT_OF_SCOPE, "source" => a.name),
+    }
+}
+
 /// The Week in Chess: a zip of PGN every week, numbered.
 pub struct Twic;
 
@@ -603,7 +612,18 @@ impl Source for RatingList {
         if !net::download(cx.net, &url, &to, cap, cx.stop, cx.progress)? {
             return Err(io::Error::other(format!("{url} is not there")));
         }
-        Ok(vec![to])
+        let mut files = vec![to];
+        // The same federation's rapid and blitz lists, kept beside it: `knsb-ratings-RAPID.zip`.
+        for url in self.0.also {
+            let to = cx.dir.join(format!("{}-{}", self.0.id, url.rsplit('/').next().unwrap_or(url)));
+            let _ = std::fs::remove_file(&to);
+            let _ = std::fs::remove_file(net::part_of(&to));
+            if !net::download(cx.net, url, &to, cap, cx.stop, cx.progress)? {
+                return Err(io::Error::other(format!("{url} is not there")));
+            }
+            files.push(to);
+        }
+        Ok(files)
     }
 }
 
@@ -633,7 +653,7 @@ pub fn builtin() -> Vec<Box<dyn Source>> {
         Box::new(lichess::Lichess),
         Box::new(fics::Fics),
         Box::new(pgnmentor::PgnMentor),
-        // shortcut: its site starts each download through a one-time script step and sends 7z; wait for a plain address (#314).
+        // Not fetched: its site asks for a licence tick and a check in the page before each download (#314). Listed for its address.
         later("lumbras", "LumbrasGigaBase", "chess", 4_000_000_000, Schedule::Monthly, "https://lumbrasgigabase.com/en/download-in-pgn-format-en/"),
         Box::new(ogs::Ogs),
         Box::new(kgs::Kgs),
@@ -775,7 +795,7 @@ pub(crate) mod tests {
     #[test]
     fn the_registry_lists_every_source_and_fetches_only_some() {
         let ids: Vec<String> = builtin().iter().map(|s| s.about().id).collect();
-        assert_eq!(ids, ["twic", "lichess-db", "fics", "pgnmentor", "lumbras", "ogs", "kgs", "pychess", "lishogi", "fide-ratings", "dsu-ratings", "ecf-ratings", "cfc-ratings", "sshl-ratings", "nzcf-ratings", "ssf-ratings", "lok-ratings", "fca-ratings"]);
+        assert_eq!(ids, ["twic", "lichess-db", "fics", "pgnmentor", "lumbras", "ogs", "kgs", "pychess", "lishogi", "fide-ratings", "dsu-ratings", "ecf-ratings", "cfc-ratings", "sshl-ratings", "nzcf-ratings", "ssf-ratings", "lok-ratings", "fca-ratings", "knsb-ratings", "jca-ratings", "eso-ratings"]);
         let fetched: Vec<String> = builtin().iter().map(|s| s.about()).filter(|a| a.kind == Kind::Games && a.fetchable).map(|a| a.id).collect();
         assert_eq!(fetched, ["twic", "lichess-db", "fics", "pgnmentor", "ogs", "kgs", "lishogi"]);
         assert!(builtin().iter().all(|s| s.about().size > 0));
@@ -802,6 +822,20 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read(&got[0]).unwrap(), b"ID,FIDE\r\n");
         // A page that links to no list file is an error, not an empty list.
         let net = Recorded { files: [(list.url.to_string(), b"<p>soon</p>".to_vec())].into(), ..Default::default() };
+        assert!(RatingList(list).fetch(&mut Cx { net: &net, dir: &d.0, cap: MAX_DOWNLOAD, memo: &mut Memo::default(), options: &o, stop: &|| false, progress: &mut |_| {} }).is_err());
+    }
+
+    #[test]
+    fn a_list_with_rapid_and_blitz_lists_beside_it_fetches_all_three() {
+        let d = crate::tests::Dir::new("knsb");
+        let list = bragd_clubs::lists::LISTS.iter().find(|l| l.id == "knsb-ratings").unwrap();
+        let net = Recorded { files: [list.url, list.also[0], list.also[1]].map(|u| (u.to_string(), u.as_bytes().to_vec())).into(), ..Default::default() };
+        let o = Twic.about().defaults();
+        let got = RatingList(list).fetch(&mut Cx { net: &net, dir: &d.0, cap: MAX_DOWNLOAD, memo: &mut Memo::default(), options: &o, stop: &|| false, progress: &mut |_| {} }).unwrap();
+        assert_eq!(got, [d.0.join("knsb-ratings.zip"), d.0.join("knsb-ratings-RAPID.zip"), d.0.join("knsb-ratings-SNEL.zip")]);
+        assert_eq!(std::fs::read(&got[2]).unwrap(), list.also[1].as_bytes());
+        // A missing rapid or blitz list is an error, not a list without those ratings.
+        let net = Recorded { files: [(list.url.to_string(), vec![])].into(), ..Default::default() };
         assert!(RatingList(list).fetch(&mut Cx { net: &net, dir: &d.0, cap: MAX_DOWNLOAD, memo: &mut Memo::default(), options: &o, stop: &|| false, progress: &mut |_| {} }).is_err());
     }
 

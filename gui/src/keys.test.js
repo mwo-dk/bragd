@@ -7,9 +7,12 @@ const key = (key, more = {}) => ({ key, target: { tagName: "BODY" }, ...more });
 test("Play's keys name their action (#301)", () => {
   assert.equal(playKey(key("n", { ctrlKey: true })), "new");
   assert.equal(playKey(key("z", { ctrlKey: true })), "undo");
+  assert.equal(playKey(key("s", { metaKey: true })), "save");
+  assert.equal(playKey(key("s")), null, "a plain S is no key");
   assert.equal(playKey(key("f")), "flip");
   assert.equal(playKey(key("t")), "throw");
   assert.equal(playKey(key("p")), "pass");
+  assert.equal(playKey(key("h")), "berserk", "an arena's Berserk halves the clock (#652)");
   assert.equal(playKey(key("F")), "flip", "Caps Lock or Shift still flips");
   assert.equal(playKey(key("n")), null, "a plain N is no key");
   assert.equal(playKey(key("f", { ctrlKey: true })), null);

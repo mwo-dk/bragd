@@ -88,6 +88,117 @@ On the BSDs, Calls are off (their WebKitGTK has no WebRTC; the app checks at sta
 used (they are Linux images); the app says so where it applies
 ([install page](../docs/getting-started/install.md#freebsd-netbsd-and-openbsd)).
 
+## Submitting the ports and the AUR
+
+FreeBSD's `games/bragd`, pkgsrc's `wip/bragd`, OpenBSD's `games/bragd` and the AUR's `bragd` and
+`bragd-bin` are submitted by hand, by the owner, once a release is published ([#393](https://github.com/mwo-dk/bragd/issues/393),
+[#394](https://github.com/mwo-dk/bragd/issues/394), [#395](https://github.com/mwo-dk/bragd/issues/395),
+[#396](https://github.com/mwo-dk/bragd/issues/396)). Submitting publishes in the owner's name, so
+nothing does it by itself. Each one is built and tested from a source tarball of master in that
+system. At a release only the version and the checksums change, and the crate lists are written
+again from the tag's `Cargo.lock`, all by the commands below.
+
+They need these files from the release, all made by `release.yml` and listed in
+`release-assets.sh`:
+
+| File | Used by |
+|---|---|
+| The tag's source archive, which GitHub makes from `vX.Y.Z` | FreeBSD, pkgsrc, OpenBSD, `bragd` |
+| `bragd-frontend-vX.Y.Z.tar.gz`, the built `gui/dist` (job `boms`) | FreeBSD, pkgsrc, OpenBSD |
+| `Bragd_X.Y.Z_amd64.deb`, `Bragd_X.Y.Z_arm64.deb` | `bragd-bin` |
+| `LICENSE` at the tag | `bragd-bin` |
+
+### FreeBSD: games/bragd
+
+1. In a FreeBSD 15 machine, as root, with a clone of this repository:
+   `pkg install git portlint rust`, then `sh packaging/freebsd/update-port.sh vX.Y.Z`. It writes
+   the version, `distinfo` and `Makefile.crates`, installs what the build needs as packages,
+   builds, checks the plist and the package, runs `portlint`, and writes `out/port.diff`
+   (the port and its `SUBDIR` line in `games/Makefile`, against the ports tree's main).
+2. Commit `games/bragd/Makefile`, `Makefile.crates` and `distinfo` back here in a pull request.
+3. File the diff at <https://bugs.freebsd.org/bugzilla/enter_bug.cgi?product=Ports%20%26%20Packages>,
+   component *Individual Port(s)*, summary `[NEW PORT] games/bragd: Play, study and keep board
+   games`, with `out/port.diff` attached.
+4. Answer the committer's review. Once it is in the tree, a new version is a
+   `games/bragd: Update to X.Y.Z` report with the diff and *maintainer-approval* `+`.
+
+### pkgsrc: wip/bragd
+
+1. Get wip access as <https://pkgsrc.org/wip/> says: mail your public SSH key, the user name you
+   would like and a word about the package. Then `git clone` wip into `/usr/pkgsrc/wip`.
+2. On NetBSD, as root, with the pkgsrc tree of the quarter `pkgin` installs from in
+   `/usr/pkgsrc` (so the dependencies come as packages, not built): set `DISTNAME` in
+   `packaging/pkgsrc/bragd/Makefile` to `bragd-X.Y.Z`, then
+
+   ```sh
+   pkgin -y install rust pkgconf digest pkglint gcc12 webkit-gtk41 librsvg libsoup3 gtk3+
+   cp -R packaging/pkgsrc/bragd /usr/pkgsrc/wip/
+   cd /usr/pkgsrc/wip/bragd
+   rm -f cargo-depends.mk distinfo && touch cargo-depends.mk
+   make makesum && make extract
+   make print-cargo-depends > cargo-depends.mk && make makesum && make clean
+   make package install && bragd-gui --version
+   pkglint -Wall
+   ```
+
+3. Commit `Makefile`, `cargo-depends.mk` and `distinfo` back here in a pull request.
+4. In wip: add `SUBDIR+=	bragd` to `wip/Makefile`, in order, write `COMMIT_MSG` in the package
+   (`bragd: add version X.Y.Z`, then the first line of `DESCR`; pkglint asks for it), and commit
+   and push.
+5. Later a pkgsrc developer may move it to `games/bragd`; ask on pkgsrc-users@NetBSD.org.
+
+### OpenBSD: games/bragd
+
+1. On OpenBSD 7.9 or -current, as root, with the ports tree in `/usr/ports`: set `GH_TAGNAME` in
+   `packaging/openbsd/games/bragd/Makefile` to `vX.Y.Z`, then
+
+   ```sh
+   pkg_add rust cargo-generate-vendor
+   mkdir -p /usr/ports/mystuff/games && cp -R packaging/openbsd/games/bragd /usr/ports/mystuff/games/
+   cd /usr/ports/mystuff/games/bragd
+   rm -f distinfo && : > crates.inc
+   make makesum
+   make modcargo-gen-crates | grep '^MODCARGO' > crates.inc && make makesum && make clean
+   make modcargo-gen-crates-licenses | grep '^MODCARGO' > crates.inc.new && mv crates.inc.new crates.inc
+   make makesum && make clean
+   make package && make port-lib-depends-check     # add what it names to WANTLIB
+   make update-plist && /usr/ports/infrastructure/bin/portcheck
+   pkg_add -D unsigned /usr/ports/packages/amd64/all/bragd-X.Y.Z.tgz && bragd-gui --version
+   ```
+
+2. Commit `Makefile`, `crates.inc`, `distinfo` and `pkg/` back here in a pull request.
+3. Fork <https://github.com/jasperla/openbsd-wip>, add `games/bragd`, and open a pull request with
+   what it is, how you tested it, and that you are upstream. Keep `GH_TAGNAME`: the update check
+   reads it. Say why the port keeps the SQLite of `libsqlite3-sys` (its `post-patch`): Bragd's
+   Libraries use FTS5, and the crate's bindings are for that copy.
+4. Once it builds cleanly there, mail ports@openbsd.org with the subject `NEW: games/bragd`, the
+   `DESCR`, the homepage and how you tested it, with the port as a tarball
+   (`tar czf bragd.tgz games/bragd` in openbsd-wip). A developer who gives an OK imports it.
+
+### AUR: bragd and bragd-bin
+
+1. Have an account at <https://aur.archlinux.org>, with an SSH key made for it
+   (`ssh-keygen -t ed25519 -f ~/.ssh/aur -C bragd-aur`) under *My Account → SSH Public Key*.
+2. On Arch, in a clone of this repository:
+
+   ```sh
+   for p in bragd bragd-bin; do
+     git clone "ssh://aur@aur.archlinux.org/$p.git" "../aur-$p"
+     cp "packaging/aur/$p/PKGBUILD" "../aur-$p/"
+     (cd "../aur-$p" &&
+       sed -i 's/^pkgver=.*/pkgver=X.Y.Z/' PKGBUILD &&
+       updpkgsums && makepkg -sf && namcap PKGBUILD ./*.pkg.tar.zst &&
+       makepkg --printsrcinfo > .SRCINFO &&
+       git add PKGBUILD .SRCINFO && git commit -m "Bragd X.Y.Z" && git push)
+   done
+   ```
+
+3. Commit the PKGBUILDs with their version and sums back here in a pull request.
+
+Each was drafted with an AI assistant. Read every line until you could have written it, build it
+yourself, and say so where the project's rules on the day ask for it (NetBSD presumes such code
+tainted unless its rules say otherwise).
+
 ## Checking a release
 
 `release-assets.sh` lists every file a release carries, from `release.yml`'s matrices. A new build

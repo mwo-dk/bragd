@@ -36,6 +36,7 @@ Which squares a piece can go to is Bragd's rules, as with the mouse: a key never
 |---|---|---|
 | **Ctrl+N** (**⌘N** on macOS) | New game | Always |
 | **Ctrl+Z** (**⌘Z** on macOS) | Undo | When there is a move to take back |
+| **Ctrl+S** (**⌘S** on macOS) | Save as… | Ur and senet, once a throw is made |
 | **F** | Flip board | Always |
 | **T** | Throw | Backgammon, Ur and senet, when it is your throw |
 | **P** | Pass | When passing is legal, as in go |

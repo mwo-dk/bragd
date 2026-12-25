@@ -1120,11 +1120,7 @@ impl Jobs {
             })?;
             if let Some(list) = bragd_clubs::lists::LISTS.iter().find(|l| l.id == source) {
                 let db = bragd_clubs::lists::path().ok_or("no data folder")?;
-                let mut n = 0;
-                for f in &files {
-                    n += bragd_clubs::lists::import_with(&db, list.id, |each| bragd_clubs::lists::read(list, f, each)).map_err(|e| format!("{}: {e}", f.display()))?;
-                }
-                return Ok(n);
+                return bragd_clubs::lists::import_with(&db, list.id, |each| bragd_clubs::lists::read_all(list, &files, each)).map_err(|e| format!("{}: {e}", list.id));
             }
             let mut libraries = options.routes.iter().map(|r| self.open_library(&self.library_of(&r.library))).collect::<Result<Vec<_>, _>>()?;
             let mut read = 0;

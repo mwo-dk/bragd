@@ -13,6 +13,8 @@
 .played[].bye int
 .played[].games array
 .played[].games[] object
+.played[].games[].berserk array
+.played[].games[].berserk[] bool
 .played[].games[].black int
 .played[].games[].handicap int
 .played[].games[].playoff null

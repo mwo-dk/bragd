@@ -1020,6 +1020,30 @@ mod tests {
         }
     }
 
+    /// Every reason a tafl Game can end for has its text, shown when the Game is over.
+    #[test]
+    fn i18n_every_tafl_ending_has_its_text() {
+        let reference = catalogue(REFERENCE);
+        for r in bragd_games::TAFL_REASONS {
+            let key = format!("outcome.tafl.{r}");
+            assert!(reference.get(&key).and_then(|v| v.as_str()).is_some_and(|t| !t.is_empty()), "no text {key}");
+        }
+    }
+
+    /// Every Side of every Family has its own win text in every language, so no banner has to
+    /// make "{side} wins" agree with a plural Side such as the Defenders or the Odds.
+    #[test]
+    fn i18n_every_side_has_its_win_text() {
+        for l in LANGUAGES {
+            for f in bragd_games::Family::ALL {
+                for side in f.variants().flat_map(|v| v.sides) {
+                    let key = format!("outcome.{}.won.{}", f.key(), side.to_lowercase());
+                    assert_ne!(tr_in(l.code, &key), key, "{} lacks {key}", l.code);
+                }
+            }
+        }
+    }
+
     /// Every Learn to play step names its goal and the rule it teaches.
     #[test]
     fn i18n_every_learn_step_has_its_texts() {

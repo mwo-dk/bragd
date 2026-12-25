@@ -24,6 +24,7 @@ mod ur;
 mod xiangqi;
 
 pub use catalogue::{Family, Geometry, VARIANTS, Variant, VariantInfo};
+pub use tafl::REASONS as TAFL_REASONS;
 
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -385,6 +386,13 @@ pub fn go_handicap(key: &str, stones: u32) -> Result<Option<String>, GameError> 
     go::handicap(variant, stones)
 }
 
+/// The initial position of a backgammon Game set up from `position` with `cube`: a game from
+/// part way through, or from another array (nackgammon, hypergammon). With `beavers`, the money
+/// game allows them.
+pub fn backgammon_setup(position: &rules_backgammon::Position, cube: rules_backgammon::Cube, beavers: bool) -> String {
+    backgammon::setup_picture(position, cube, beavers)
+}
+
 /// Plays `entries` from `initial` (or the Variant's start) and describes the result.
 pub fn replay<S: AsRef<str>>(
     key: &str,
@@ -471,6 +479,13 @@ pub fn bot_move<S: AsRef<str>>(key: &str, initial: Option<&str>, entries: &[S]) 
         Family::Ur => ur::bot_move(variant, initial, &entries),
         _ => Ok(None),
     }
+}
+
+/// A tafl Game's initial position as the tafl Variants take it: the picture of `position`, rows
+/// top first joined by `/`, then where `rules` differs from the ruleset of its key (OpenTafl's
+/// `esc:e`, `ks:c`…) and `atkf:n` when the defenders move first.
+pub fn tafl_setup(position: &rules_tafl::Position, rules: &rules_tafl::Rules) -> String {
+    tafl::setup(position, rules)
 }
 
 /// The rule set of an Ur Variant, for the solved tables; None for any other Variant.

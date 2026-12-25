@@ -116,12 +116,20 @@ A named group of members who play together. Each member has a role (director, ar
 _Avoid_: group, society, team (a Team is what a Club fields in a League)
 
 **Pairing system**:
-The rule that decides who plays whom in each Round. The options are Swiss (FIDE Dutch), Monrad, Nordic Swiss, Drop-in, round-robin (Berger tables), knockout and Scheveningen.
+The rule that decides who plays whom in each Round. The options are Swiss (FIDE Dutch), Monrad, Nordic Swiss, Drop-in, round-robin (Berger tables), knockout, Scheveningen and Arena.
 _Avoid_: draw (a draw is a result), schedule
 
 **Tournament**:
 A competition a Club runs: its players, its Pairing system, its Rounds with their results, its tiebreaks and the log of every change made by hand. It is kept in the Club file.
 _Avoid_: event, competition (alone), league (a League is between Teams)
+
+**Arena**:
+A Tournament run on the Bragd server for a fixed time, with no Rounds: whoever is free is paired at once, and two wins in a row start a streak, on which each win counts double. In the Club file each of its games is a Round of its own.
+_Avoid_: blitz tournament, marathon
+
+**Berserk**:
+In an Arena's game, halving one's own clock before one's first move and playing on without the increment, for one point more if the game is won. The referee on the Bragd server does it and refuses it anywhere else.
+_Avoid_: handicap (that is Go's stones), time odds
 
 **Round**:
 One set of games of a Tournament, all paired at once. A player not paired in a Round has a bye or is away.

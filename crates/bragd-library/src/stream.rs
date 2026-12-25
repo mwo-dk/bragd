@@ -20,12 +20,49 @@ pub fn unpack<'a>(name: &str, r: impl Read + Send + 'a) -> io::Result<Box<dyn Re
     Ok(if n.ends_with(".gz") {
         Box::new(flate2::read::MultiGzDecoder::new(r))
     } else if n.ends_with(".zst") {
-        Box::new(ruzstd::decoding::StreamingDecoder::new(r).map_err(io::Error::other)?)
+        Box::new(MultiZstDecoder { src: BufReader::new(r), frame: ruzstd::decoding::FrameDecoder::new(), started: false })
     } else if n.ends_with(".bz2") {
         Box::new(bzip2::read::MultiBzDecoder::new(r))
     } else {
         Box::new(r)
     })
+}
+
+/// A zstd stream of any number of frames, read one after another, skippable frames passed
+/// over: what `zstd -d` reads, and how a multi-threaded zstd writes Lichess's month files.
+struct MultiZstDecoder<R> {
+    src: BufReader<R>,
+    frame: ruzstd::decoding::FrameDecoder,
+    started: bool,
+}
+
+impl<R: Read> Read for MultiZstDecoder<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use ruzstd::decoding::BlockDecodingStrategy;
+        use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
+        loop {
+            if self.frame.can_collect() > 0 {
+                return self.frame.read(buf);
+            }
+            if self.started && !self.frame.is_finished() {
+                self.frame.decode_blocks(&mut self.src, BlockDecodingStrategy::UptoBlocks(1)).map_err(io::Error::other)?;
+                continue;
+            }
+            self.started = false;
+            if self.src.fill_buf()?.is_empty() {
+                return Ok(0);
+            }
+            match self.frame.reset(&mut self.src) {
+                Ok(()) => self.started = true,
+                Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame { length, .. })) => {
+                    if io::copy(&mut (&mut self.src).take(length.into()), &mut io::sink())? < u64::from(length) {
+                        return Err(io::ErrorKind::UnexpectedEof.into());
+                    }
+                }
+                Err(e) => return Err(io::Error::other(e)),
+            }
+        }
+    }
 }
 
 /// `name` without the ending that says how it is packed.
@@ -40,10 +77,11 @@ pub fn is_text(name: &str) -> bool {
 }
 
 /// Whether a file named `name` holds games a Library imports: PGN or PDN, packed or not
-/// (`is_text`), or an unpacked SGF, KIF or CSA file. The one list every importer asks.
+/// (`is_text`), or an unpacked SGF, KIF, CSA, Senet, Ur, backgammon match (`.mat`) or tafl
+/// (`.otg`) file. The one list every importer asks.
 pub fn importable(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    is_text(name) || (unpacked_name(name) == name && [".sgf", ".kif", ".kifu", ".csa"].iter().any(|e| n.ends_with(e)))
+    is_text(name) || (unpacked_name(name) == name && [".sgf", ".kif", ".kifu", ".csa", ".senet", ".ur", ".mat", ".otg"].iter().any(|e| n.ends_with(e)))
 }
 
 pub fn is_zip(path: &Path) -> bool {
@@ -344,6 +382,27 @@ pub(crate) mod tests {
         }
     }
 
+    /// A Lichess month file: a skippable frame first, then many frames, each read in turn.
+    #[test]
+    fn a_zst_of_a_skippable_frame_and_many_frames_imports_every_game() {
+        let d = crate::library::tests::Dir::new("stream-frames");
+        let text = many(200);
+        let mid = text.len() / 2 + text[text.len() / 2..].find("[Event").unwrap();
+        let mut bytes = [0x184D_2A50u32.to_le_bytes(), 4u32.to_le_bytes(), *b"skip"].concat();
+        bytes.extend(zst(&text[..mid]));
+        bytes.extend(zst(&text[mid..]));
+        let mut out = String::new();
+        unpack("a.pgn.zst", &bytes[..]).unwrap().read_to_string(&mut out).unwrap();
+        assert!(out == text, "every frame unpacked, the skippable one left out");
+        let p = d.0.join("month.pgn.zst");
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(file_games(&p, 50, &|| false, &mut |_, _, _| true).unwrap().games, 200);
+        // Cut inside the skippable frame or inside a frame, it is an error, not a short read.
+        for cut in [6, bytes.len() - 3] {
+            assert!(unpack("a.pgn.zst", &bytes[..cut]).and_then(|mut r| r.read_to_end(&mut vec![])).is_err(), "cut at {cut}");
+        }
+    }
+
     #[test]
     fn a_stream_stops_when_asked_and_knows_its_names() {
         let d = crate::library::tests::Dir::new("stream-stop");
@@ -373,10 +432,10 @@ pub(crate) mod tests {
 
     #[test]
     fn one_list_of_importable_names() {
-        for yes in ["twic1600.pgn", "a.pgn.zst", "A.PDN.GZ", "x.SGF", "g.kif", "g.KIFU", "g.csa", "m.pdn.bz2"] {
+        for yes in ["twic1600.pgn", "a.pgn.zst", "A.PDN.GZ", "x.SGF", "g.kif", "g.KIFU", "g.csa", "m.pdn.bz2", "club.senet", "a.UR", "m.mat", "g.otg"] {
             assert!(importable(yes), "{yes}");
         }
-        for no in ["readme.txt", "a.zip", "a.sgf.gz", "a.kifu.zst", "a.bz2", "a.si4", "pgn"] {
+        for no in ["readme.txt", "a.zip", "a.sgf.gz", "a.kifu.zst", "a.bz2", "a.si4", "pgn", "a.tour", "a.ur.gz"] {
             assert!(!importable(no), "{no}");
         }
     }

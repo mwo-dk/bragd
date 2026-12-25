@@ -22,6 +22,12 @@
 //! - Declining ends the game at the value **before** the double. Accepting
 //!   doubles it.
 //!
+//! Money play may add **beavers**: a player who is doubled takes and at once
+//! redoubles, keeping the cube, and the doubler must take
+//! ([`Cube::beaver_by`]). The doubler may answer with a **raccoon**, the same
+//! move again. Which games allow them is the game's choice
+//! ([`crate::Game::with_beavers`]).
+//!
 //! Match play adds the Crawford rule, automatic doubles and the Jacoby rule.
 //! Each is a property of a *match* rather than of a game, and a match is not
 //! something this crate models. What a game needs of them is here and no more:
@@ -46,9 +52,13 @@ pub struct Cube {
     /// False in the Crawford game, or a game played without the cube: nobody
     /// may double.
     in_play: bool,
+    /// The offer on the table is a beaver or a raccoon: it must be taken, and
+    /// the cube stays with whoever made it.
+    beaver: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
 pub enum CubeError {
     /// The cube belongs to the other player, so this one may not double.
     NotYours,
@@ -63,6 +73,8 @@ pub enum CubeError {
     AtMaximum,
     /// The cube is out of play: the Crawford game, or a game without it.
     OutOfPlay,
+    /// A beaver or a raccoon may not be dropped.
+    MustTake,
 }
 
 impl Default for Cube {
@@ -78,6 +90,7 @@ impl Cube {
             owner: None,
             offer: None,
             in_play: true,
+            beaver: false,
         }
     }
 
@@ -86,13 +99,13 @@ impl Cube {
     /// because automatic doubles turn it before anybody owns it.
     pub fn new(value: u16, owner: Option<Side>) -> Option<Cube> {
         let fits = value.is_power_of_two() && value <= MAX_CUBE && (owner.is_none() || value > 1);
-        fits.then_some(Cube { value, owner, offer: None, in_play: true })
+        fits.then_some(Cube { value, owner, offer: None, in_play: true, beaver: false })
     }
 
     /// The cube of the Crawford game, or of a game played without one: at 1,
     /// centred, and nobody may double.
     pub const fn out_of_play() -> Cube {
-        Cube { value: 1, owner: None, offer: None, in_play: false }
+        Cube { value: 1, owner: None, offer: None, in_play: false, beaver: false }
     }
 
     pub const fn in_play(self) -> bool {
@@ -157,16 +170,42 @@ impl Cube {
         Ok(())
     }
 
+    /// A beaver, or a raccoon: `side`, who has just taken a double, redoubles
+    /// at once. The other player must take it, and the cube stays with `side`.
+    /// That `side` has just taken is the game's to check: the cube does not
+    /// keep its history.
+    pub fn beaver_by(&mut self, side: Side) -> Result<(), CubeError> {
+        if !self.in_play {
+            return Err(CubeError::OutOfPlay);
+        }
+        if self.offer.is_some() {
+            return Err(CubeError::AlreadyOffered);
+        }
+        if self.value >= MAX_CUBE {
+            return Err(CubeError::AtMaximum);
+        }
+        self.offer = Some(side);
+        self.beaver = true;
+        Ok(())
+    }
+
+    /// Whether the offer on the table is a beaver or a raccoon, which must be taken.
+    pub const fn is_beaver(self) -> bool {
+        self.beaver
+    }
+
     /// Takes the double. **The stake doubles and the cube changes hands** — the
-    /// accepter now owns it and is the only one who may double next.
+    /// accepter now owns it and is the only one who may double next. A beaver
+    /// or a raccoon taken stays with whoever made it.
     pub fn accept_by(&mut self, side: Side) -> Result<(), CubeError> {
         match self.offer {
             None => Err(CubeError::NoOffer),
             Some(doubler) if doubler == side => Err(CubeError::NotYoursToAnswer),
-            Some(_) => {
+            Some(doubler) => {
                 self.value *= 2;
-                self.owner = Some(side);
+                self.owner = Some(if self.beaver { doubler } else { side });
                 self.offer = None;
+                self.beaver = false;
                 Ok(())
             }
         }
@@ -179,6 +218,7 @@ impl Cube {
         match self.offer {
             None => Err(CubeError::NoOffer),
             Some(doubler) if doubler == side => Err(CubeError::NotYoursToAnswer),
+            Some(_) if self.beaver => Err(CubeError::MustTake),
             Some(_) => {
                 self.offer = None;
                 Ok(self.value)
@@ -196,6 +236,7 @@ impl core::fmt::Display for CubeError {
             CubeError::NotYoursToAnswer => "that double is not yours to answer",
             CubeError::AtMaximum => "the cube is already at sixty-four",
             CubeError::OutOfPlay => "the cube is out of play in this game",
+            CubeError::MustTake => "a beaver must be taken",
         })
     }
 }

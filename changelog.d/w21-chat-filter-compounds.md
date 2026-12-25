@@ -1,0 +1,1 @@
+| **A stranger's Chat no longer masks pachinko, birthday or complex in Japanese and Chinese, and Catalan, Dutch and Norwegian name the backgammon home board and the draughts crowning row as their players do.** A word on a Japanese or Chinese list is left alone inside an everyday word its list names. | [Chat](online/play-with-friends.md#chat) |

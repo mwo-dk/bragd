@@ -85,6 +85,8 @@ pub struct GameView {
     /// Backgammon on the Bragd server: the checkers moved so far in the user's turn, which
     /// `state` shows and which go to the referee as one move once the dice are used.
     pub part: usize,
+    /// The first and the second seat went berserk (a Club arena on the Bragd server).
+    pub berserk: [bool; 2],
 }
 
 /// A seat's clock as the page shows it.
@@ -181,8 +183,8 @@ fn named(server: &str, p: &game::Player) -> String {
     }
 }
 
-/// How a Game over ended, worded, its seats named by `colours`.
-fn result(g: &Live, colours: [&str; 2]) -> String {
+/// How a Game over ended, worded, its seats named by `dialect`'s colours.
+fn result(g: &Live, dialect: &Dialect) -> String {
     if !g.over() {
         return String::new();
     }
@@ -192,7 +194,7 @@ fn result(g: &Live, colours: [&str; 2]) -> String {
         }
         _ => t!("online.status.other"),
     };
-    let side = |c: &str| t!("play.wins", "side" => t!(&format!("side.{c}")));
+    let (colours, side) = (dialect.colours, |c: &str| t!(&format!("outcome.{}.won.{c}", dialect.family)));
     match g.state.winner.as_deref() {
         Some("white") => format!("{} · {why}", side(colours[0])),
         Some("black") => format!("{} · {why}", side(colours[1])),
@@ -410,7 +412,7 @@ impl Play for Online {
     }
 
     fn can(&self) -> crate::Can {
-        crate::Can { takeback: self.dialect.takeback, cancel: self.dialect.challenge_list, abort: true, draw: true }
+        crate::Can { takeback: self.dialect.takeback, cancel: self.dialect.challenge_list, abort: true, draw: true, berserk: false }
     }
 
     fn view(&self) -> View {
@@ -451,7 +453,7 @@ impl Play for Online {
                 periods: [0, 0],
                 running: g.running(),
                 over: g.over(),
-                result: result(g, self.dialect.colours),
+                result: result(g, self.dialect),
                 offered: g.offered(),
                 offering: g.offering(),
                 opponent_gone: i.opponent_gone,
@@ -460,6 +462,7 @@ impl Play for Online {
                 entries,
                 dead: None,
                 part: 0,
+                berserk: [false; 2],
             }
         });
         View {
@@ -839,7 +842,7 @@ mod tests {
         assert_eq!(g.running, Some(0));
         online.resign().unwrap();
         let g = until(&online, |v| v.game.as_ref().is_some_and(|g| g.over)).game.unwrap();
-        assert_eq!(g.result, format!("{} · {}", t!("play.wins", "side" => t!("side.black")), t!("online.status.resign")));
+        assert_eq!(g.result, format!("{} · {}", t!("outcome.chess.won.black"), t!("online.status.resign")));
         assert_eq!(online.live(), Some((true, true, true)), "over: unlocked");
         assert_eq!(online.play("g1f3").unwrap_err(), t!("online.error.not_your_turn"));
         online.leave();
@@ -941,7 +944,7 @@ mod tests {
         assert_eq!(online.takeback(true).unwrap_err(), t!("online.error.no_takeback", "server" => "Lishogi"));
         online.resign().unwrap();
         let g = until(&online, |v| v.game.as_ref().is_some_and(|g| g.over)).game.unwrap();
-        assert_eq!(g.result, format!("{} · {}", t!("play.wins", "side" => t!("side.gote")), t!("online.status.resign")));
+        assert_eq!(g.result, format!("{} · {}", t!("outcome.shogi.won.gote"), t!("online.status.resign")));
     }
 
     #[test]

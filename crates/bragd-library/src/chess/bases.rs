@@ -126,12 +126,73 @@ impl Drop for Held {
     }
 }
 
-/// This process's folder for unpacked archives, in the temporary folder, made on first use.
-/// shortcut: never swept after a crash; move it under Bragd's cache with a sweep when the Helper owns caches.
+/// This process's folder for unpacked archives, in the temporary folder, made on first use and
+/// removed as the process exits. The first use also sweeps the folders that runs which ended
+/// without exiting (a crash, a kill) left behind (`sweep`).
 fn run_folder() -> io::Result<PathBuf> {
-    let run = std::env::temp_dir().join(format!("bragd-cbv-run-{}", std::process::id()));
-    private_dir(&run)?;
-    Ok(run)
+    static RUN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    unsafe extern "C" {
+        fn atexit(f: extern "C" fn()) -> std::ffi::c_int;
+    }
+    extern "C" fn remove() {
+        if let Some(run) = RUN.get() {
+            let _ = std::fs::remove_dir_all(run);
+        }
+    }
+    let run = RUN.get_or_init(|| {
+        let tmp = std::env::temp_dir();
+        sweep(&tmp);
+        // SAFETY: `atexit` only keeps the function to call; `remove` takes nothing.
+        unsafe { atexit(remove) };
+        tmp.join(format!("bragd-cbv-run-{}", std::process::id()))
+    });
+    private_dir(run)?;
+    Ok(run.clone())
+}
+
+/// Removes the `bragd-cbv-run-<pid>` folders in `tmp` whose process is gone: real folders of
+/// this user only, never a link and never another user's folder.
+fn sweep(tmp: &Path) {
+    let Ok(entries) = std::fs::read_dir(tmp) else { return };
+    for e in entries.flatten() {
+        let Some(pid) = e.file_name().to_str().and_then(|n| n.strip_prefix("bragd-cbv-run-")).and_then(|p| p.parse::<u32>().ok()) else { continue };
+        let Ok(meta) = std::fs::symlink_metadata(e.path()) else { continue };
+        #[cfg(unix)]
+        let ours = std::os::unix::fs::MetadataExt::uid(&meta) == unsafe { libc::geteuid() };
+        // The temporary folder is the user's own on Windows.
+        #[cfg(not(unix))]
+        let ours = true;
+        if meta.is_dir() && ours && pid != std::process::id() && gone(pid) {
+            // remove_dir_all removes links inside, never what they point at.
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+/// Process `pid` has ended: when unsure, it is taken as alive.
+#[cfg(unix)]
+fn gone(pid: u32) -> bool {
+    // Above i32::MAX kill() would ask for a process group: no process has such an id.
+    // SAFETY: signal 0 only asks whether the process exists; nothing is sent.
+    pid > i32::MAX as u32 || unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+#[cfg(windows)]
+fn gone(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, GetLastError, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: the handle is checked and closed; the calls only read.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            // No such process; any other refusal (access denied) is one that lives.
+            return GetLastError() == ERROR_INVALID_PARAMETER;
+        }
+        let mut code = 0u32;
+        let ended = GetExitCodeProcess(h, &mut code) != 0 && code != STILL_ACTIVE as u32;
+        CloseHandle(h);
+        ended
+    }
 }
 
 /// A folder only its owner can read, made when missing. One already there (in the shared
@@ -339,6 +400,33 @@ mod tests {
         private_dir(&d.join("elsewhere")).unwrap();
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(d.join("elsewhere")).unwrap().permissions().mode() & 0o777, 0o700, "made private again");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// A run that has ended leaves its folder; the next run's first use removes it, and keeps
+    /// this run's own folder and a link named like a gone run's.
+    #[test]
+    fn folders_of_ended_runs_are_swept() {
+        let d = std::env::temp_dir().join(format!("bragd-cbv-sweep-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        // No system gives a process this id (above i32::MAX; not a multiple of 4 on Windows).
+        let dead = d.join(format!("bragd-cbv-run-{}", u32::MAX - 2));
+        let mine = d.join(format!("bragd-cbv-run-{}", std::process::id()));
+        for f in [&dead, &mine] {
+            std::fs::create_dir_all(f).unwrap();
+            std::fs::write(f.join("db0.cbh"), b"x").unwrap();
+        }
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(d.join("elsewhere")).unwrap();
+            std::fs::write(d.join("elsewhere/keep"), b"x").unwrap();
+            std::os::unix::fs::symlink(d.join("elsewhere"), d.join(format!("bragd-cbv-run-{}", u32::MAX - 6))).unwrap();
+        }
+        sweep(&d);
+        assert!(!dead.exists(), "an ended run's folder is removed");
+        assert!(mine.join("db0.cbh").is_file(), "this run's folder stays");
+        #[cfg(unix)]
+        assert!(d.join("elsewhere/keep").is_file(), "a link is never followed");
         std::fs::remove_dir_all(&d).unwrap();
     }
 

@@ -23,7 +23,7 @@ A Foreign database is a game file in someone else's format. Bragd opens it where
 | Button | What it does |
 |---|---|
 | **Open a file…** | Opens a game file. One file is open at a time |
-| **Import into Library** | Starts a Helper job that imports the file into the default Library, with the Source `file` |
+| **Import into Library** | Starts a Helper job that imports the file into the default Library, with the Source `file`. A large import first says what it will take ([below](#before-a-large-import)) |
 | **Save as…** | Writes a copy of the file somewhere else |
 | **Close** | Closes the file |
 
@@ -41,10 +41,29 @@ Only the file. These formats open:
 | SGF (go) | `.sgf` |
 | KIF and CSA (shogi) | `.kif`, `.kifu`, `.csa` |
 | PDN (draughts) | `.pdn` |
+| Senet and Ur, Bragd's own ([Game records](game-records.md)) | `.senet`, `.ur` |
+| Backgammon matches, GNU Backgammon's ([Game records](game-records.md)) | `.mat`, `.sgf` with `GM[6]` |
+| Tafl, OpenTafl's ([Game records](game-records.md)) | `.otg` |
 
-A large file is listed while it is read, with the count so far. The list is kept on disk, not in memory, so a database of any size opens, and opens again at once ([below](#why-does-a-large-database-open-at-once-the-second-time)). A file whose players, events and openings take more than 256 MB of names is listed up to there, and a line says so. So does a file that cannot be read to its end, and a SCID 4 or ChessBase database cut short, with how many Games are missing. An import of such a file is [not complete](helper.md#why-does-a-job-say-not-complete). A packed file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked only as far as an import may unpack it ([Largest unpacking ratio](#why-does-a-packed-file-stop-saying-it-unpacks-too-far)), so a Lichess month opens whole. Only the rows in sight are asked of Rust, so scrolling stays quick.
+A large file is listed while it is read, with the count so far. The list is kept on disk, not in memory, so a database of any size opens, and opens again at once ([below](#why-does-a-large-database-open-at-once-the-second-time)). A file whose players, events and openings take more than 256 MB of names is listed up to there, and a line says so. So does a file that cannot be read to its end, and a SCID 4 or ChessBase database cut short, with how many Games are missing. An import of such a file is [not complete](helper.md#why-does-a-job-say-not-complete). A packed file (`.pgn.zst`, `.pgn.bz2`, `.pgn.gz`) is unpacked only as far as an import may unpack it ([Largest unpacking ratio](#why-does-a-packed-file-stop-saying-it-unpacks-too-far)), so a Lichess month opens whole. Only the rows in sight are asked of Rust, so scrolling stays quick. A list of millions of Games is taller than a window can lay out, so its scroll bar stands for all of them: it still reaches the last Game, and a small move of it passes many Games.
 
-Replay draws a board for chess (and Chess960, from the `Variant` header), shogi and go: a go file's Games are played again from the empty board, with their set-up stones. Draughts and xiangqi Games list their moves without a board for now, because their readers give no position per move; import them into a Library to step through them on a board. **Analyse** above the board opens the position in Analyse, with the moves that led to it.
+Replay draws a board for chess (and Chess960, from the `Variant` header), shogi, go, Senet, Ur, backgammon and tafl: a go file's Games are played again from the empty board, with their set-up stones. Draughts and xiangqi Games list their moves without a board for now, because their readers give no position per move; import them into a Library to step through them on a board. **Analyse** above the board opens the position in Analyse, with the moves that led to it.
+
+## Before a large import
+
+An import of more than 100,000 Games does not start at once. A box first says what it will take, and **Import into Library** in it starts the import, **Cancel** leaves it.
+
+![The Files tab with a large PGN file open and the box before its import: about how many Games, how much disk the Library grows by, roughly how long it takes, and the two buttons](../screenshots/databases-import-check-1100.png)
+*The box before a large import.*
+
+| Line | Where it comes from |
+|---|---|
+| Games | The count once the file is read to its end. While it is still being read, the Games read so far scaled up by the share of the file read, and the line says *About*. SCID and ChessBase keep one record per Game of the same length, so for them that is close to exact; for PGN it is an estimate |
+| Disk | About 4.2 kB a Game ([Libraries](libraries.md#how-long-does-a-very-large-import-take-and-how-much-space)). It is the most the Library grows by: Games it holds already add nothing |
+| Time | 1.5 to 3 milliseconds a Game. The quick end is what was measured on a busy desktop, the slow end allows for a slower machine or disk |
+| Free space | Shown when the disk that holds the Library has less room than the import may take. Then the box shows even for a small import, and **Cancel** is the default button |
+
+A smaller import starts at once, as before.
 
 ## Settings and config.toml
 
@@ -93,13 +112,21 @@ It is forgiving, as files need. Missing move counters are filled in. An en passa
 
 Opening a packed file keeps the same rule as importing one ([Sources](sources.md#why-did-an-import-stop-saying-the-file-unpacks-too-far)). Once the file has unpacked to more than *Largest unpacking ratio* times its packed size, 50 unless you change it, reading stops and the Games read so far stay listed. The first 64 MB unpacked always pass. A real file stays far below: a Lichess month unpacks to about 7 times its size. If a file you trust stops, raise the ratio in *Settings → Knowledge* and open it again.
 
+#### Why does Bragd ask before some imports and not others?
+
+An import of more than 100,000 Games takes several minutes and half a gigabyte of disk or more, so Bragd says so first. A smaller one starts at once, unless the disk has no room for it.
+
+#### How exact is the time?
+
+Not very. It is a range from one measurement: a million Games in 25 minutes on a busy desktop. A slower disk, a busy machine or a Library already large makes it longer. The job line counts the Games as they come in.
+
 #### Why does a large database open at once the second time?
 
-The first time a file is read whole, its list of Games (where each starts, its players, date, result and opening) is kept in Bragd's cache, at `<cache>/bragd/chess/tables`: 52 bytes a Game, about 520 MB for 10 million. Only the names stay in memory. The next time, the list is read from there and the file is not read again. A file changed since, by size or time, is read again. A list is removed after 30 days unopened, or when the lists take more than 4 GB together, the oldest first. Disk use shows them as *Games tables of Foreign databases*.
+The first time a file is read whole, its list of Games (where each starts, its players, date, result and opening) is kept in Bragd's cache, at `<cache>/bragd/chess/tables`: 52 bytes a Game, about 520 MB for 10 million. Only the names stay in memory. The next time, the list is read from there and the file is not read again. A file changed since, by size or time, is read again. A list is removed after 30 days unopened, or when the lists take more than 4 GB together, the oldest first. Disk use shows them as *Games tables of Foreign databases*. LumbrasGigaBase OTB (SCID 5, 13.5 million Games, 4.5 GB) was read in 11 to 65 seconds on a busy desktop, with under 200 MB more memory, and opened again in a fraction of a second.
 
 #### Can I open EPD files or Polyglot books here?
 
 Not from this page yet. Polyglot books are added on the [Opening books](../engines/opening-books.md) page.
 
 ---
-[← Previous: Knowledge](README.md) · [Next: Libraries →](libraries.md)
+[← Previous: Knowledge](README.md) · [Next: Game records →](game-records.md)

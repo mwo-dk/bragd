@@ -4,8 +4,9 @@
   // `onplayer`, a player's name is a button of its own.
   import { untrack } from "svelte";
   import { t, num } from "./i18n.svelte.js";
+  import { rowsView } from "./rows.js";
 
-  /** @type {{ fetch: (from: number, count: number) => Promise<{total: number, rows: any[], sides?: string[]}>, version: any, sort?: string, desc?: boolean, onsort?: (col: string) => void, onopen: (row: any) => void, onplayer?: (name: string) => void, selected?: number | null }} */
+  /** @type {{ fetch: (from: number, count: number) => Promise<{total: number, rows: any[], sides?: string[], ecoHead?: string}>, version: any, sort?: string, desc?: boolean, onsort?: (col: string) => void, onopen: (row: any) => void, onplayer?: (name: string) => void, selected?: number | null }} */
   let { fetch, version, sort = "", desc = false, onsort, onopen, onplayer, selected = null } = $props();
 
   const ROW = 28;
@@ -13,13 +14,16 @@
   let total = $state(0);
   /** The two Sides' names, as Rust gives them with the rows. */
   let sides = $state(["", ""]);
-  const head = (/** @type {string} */ c) => (c === "white" && sides[0]) || (c === "black" && sides[1]) || t(`db.col.${c}`);
+  /** The `eco` column's heading where it holds something else (a match length, a Variant). */
+  let ecoHead = $state("");
+  const head = (/** @type {string} */ c) => (c === "white" && sides[0]) || (c === "black" && sides[1]) || (c === "eco" && ecoHead) || t(`db.col.${c}`);
   /** @type {any[]} */
   let rows = $state([]);
   let first = $state(0);
   let top = $state(0);
   let height = $state(400);
   let error = $state("");
+  const fit = $derived(rowsView(total, ROW, height));
 
   async function load(/** @type {number} */ from) {
     const count = Math.ceil(height / ROW) + 20;
@@ -27,6 +31,7 @@
       const r = await fetch(from, count);
       total = r.total;
       sides = r.sides ?? sides;
+      ecoHead = r.ecoHead ?? "";
       rows = r.rows;
       first = from;
       error = "";
@@ -38,12 +43,12 @@
   // Again when what is listed changes; scrolling loads through `scrolled`, not here.
   $effect(() => {
     version;
-    untrack(() => load(Math.max(0, Math.floor(top / ROW) - 10)));
+    untrack(() => load(Math.max(0, fit.at(top) - 10)));
   });
 
   function scrolled(/** @type {Event} */ e) {
     top = /** @type {HTMLElement} */ (e.currentTarget).scrollTop;
-    const at = Math.floor(top / ROW);
+    const at = fit.at(top);
     if (at < first + 5 || at + Math.ceil(height / ROW) > first + rows.length - 5) load(Math.max(0, at - 10));
   }
 
@@ -68,14 +73,14 @@
     {/each}
   </div>
   <div class="body" onscroll={scrolled} bind:clientHeight={height}>
-    <div style="height: {total * ROW}px; position: relative">
+    <div style="height: {fit.height}px; position: relative">
       {#each rows as r, i (r.id)}
         <div
           class="row"
           class:selected={selected === r.id}
           role="row"
           tabindex="0"
-          style="top: {(first + i) * ROW}px"
+          style="top: {fit.place(first + i, top)}px"
           onclick={() => onopen(r)}
           onkeydown={(e) => key(e, r)}
         >
@@ -123,10 +128,12 @@
     flex: 1;
     overflow-y: auto;
     min-height: 10rem;
+    /* The page scrolls too: without a bound the list grows to every row's height, and every row is asked for. */
+    max-height: 75vh;
   }
   .row {
     display: grid;
-    grid-template-columns: 3.5rem 1fr 3.5rem 1fr 3.5rem 4.5rem 6rem 1fr 3rem 3.5rem;
+    grid-template-columns: 5.5rem 1fr 3.5rem 1fr 3.5rem 4.5rem 6rem 1fr 3rem 3.5rem;
     align-items: center;
     height: 28px;
     box-sizing: border-box;

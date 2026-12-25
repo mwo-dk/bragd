@@ -140,7 +140,7 @@ fn ogs_ranked_game_locks_moves_are_checked_and_resign_ends_it() {
     assert_eq!(ogs.draw(true).unwrap_err(), t!("online.error.no_draw", "server" => "OGS"));
     ogs.resign().unwrap();
     let g = until(&ogs, |v| v.game.as_ref().is_some_and(|g| g.over)).game.unwrap();
-    assert_eq!(g.result, format!("{} · Resignation", t!("play.wins", "side" => t!("side.white"))));
+    assert_eq!(g.result, format!("{} · Resignation", t!("outcome.go.won.white")));
     assert_eq!(ogs.live(), Some((true, true, true)), "over: unlocked");
     ogs.leave();
     assert!(ogs.view().game.is_none());
@@ -166,7 +166,7 @@ fn ogs_seek_keeps_its_challenge_open_until_taken_and_the_score_is_agreed() {
     ogs.accept_score().unwrap();
     let g = until(&ogs, |v| v.game.as_ref().is_some_and(|g| g.over)).game.unwrap();
     assert_eq!(said(&f, "game/removed_stones/accept")[0]["stones"], "cd");
-    assert_eq!(g.result, format!("{} · 7.5 points", t!("play.wins", "side" => t!("side.black"))));
+    assert_eq!(g.result, format!("{} · 7.5 points", t!("outcome.go.won.black")));
 }
 
 #[test]

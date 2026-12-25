@@ -94,6 +94,9 @@ pub struct Rows {
     /// The names of the two Sides, for the `white` and `black` columns: Red and Black for
     /// xiangqi, Sente and Gote for shogi.
     pub sides: [String; 2],
+    /// The `eco` column's heading where it holds something else: a backgammon game's match
+    /// length, a tafl game's Variant. Empty: ECO.
+    pub eco_head: String,
 }
 
 /// The names of the Sides of `family`, the one in the `white` column first.
@@ -101,6 +104,9 @@ pub fn sides(family: &str) -> [String; 2] {
     let keys = match family {
         "xiangqi" => ["red", "black"],
         "shogi" => ["sente", "gote"],
+        "senet" => ["evens", "odds"],
+        "ur" => ["light", "dark"],
+        "tafl" => ["attackers", "defenders"],
         _ => ["white", "black"],
     };
     keys.map(|k| t!(&format!("side.{k}")))
@@ -161,6 +167,10 @@ pub fn family_of(format: Format) -> &'static str {
         Format::Xiangqi => "xiangqi",
         Format::Kif | Format::Csa => "shogi",
         Format::Sgf => "go",
+        Format::Senet => "senet",
+        Format::Ur => "ur",
+        Format::Backgammon => "backgammon",
+        Format::Tafl => "tafl",
         _ => "chess",
     }
 }
@@ -180,7 +190,7 @@ fn file_name(p: &Path) -> String {
 impl OpenFile {
     /// The file at `path`, unpacked no further than an import may (`knowledge.max_unpack_ratio`).
     pub fn open(path: &Path, cfg: &Config) -> Result<OpenFile, String> {
-        let reader = if chess::format(path) == Some(Format::Sgf) {
+        let reader = if chess::format(path) == Some(Format::Sgf) && !chess::is_backgammon_sgf(path) {
             Reader::Go(chess::go_games(path).map_err(|e| e.to_string())?)
         } else {
             Reader::Table(Table::open_with(path, Limits { ratio: cfg.knowledge.max_unpack_ratio, ..Limits::default() }).map_err(|e| e.to_string())?)
@@ -197,6 +207,14 @@ impl OpenFile {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// How far the file is read.
+    pub fn progress(&self) -> bragd_gamefiles::Progress {
+        match &self.reader {
+            Reader::Table(t) => t.progress(),
+            Reader::Go(c) => c.progress(),
+        }
     }
 
     pub fn view(&self, cfg: &Config) -> FileView {
@@ -255,11 +273,21 @@ impl OpenFile {
                     result: r.result,
                     date: r.date,
                     event: r.event,
-                    eco: r.eco,
+                    // A backgammon game's match length, a tafl game's ruleset (`Head::opening`).
+                    eco: match t.format {
+                        Format::Backgammon => r.opening.clone(),
+                        Format::Tafl => t!(&format!("variant.{}", r.opening)),
+                        _ => r.eco,
+                    },
                     opening: r.opening,
                     moves: r.moves,
                 });
-                Rows { total: ids.len(), rows: rows.collect(), sides: sides(family_of(t.format)) }
+                let eco_head = match t.format {
+                    Format::Backgammon => t!("db.col.match"),
+                    Format::Tafl => t!("play.variant"),
+                    _ => String::new(),
+                };
+                Rows { total: ids.len(), rows: rows.collect(), sides: sides(family_of(t.format)), eco_head }
             }
             Reader::Go(c) => {
                 // shortcut: a go file is filtered by player only and not sorted; enough for the
@@ -280,7 +308,7 @@ impl OpenFile {
                     opening: g.name.clone(),
                     moves: g.moves,
                 });
-                Rows { total: all.len(), rows: rows.collect(), sides: sides("go") }
+                Rows { total: all.len(), rows: rows.collect(), sides: sides("go"), eco_head: String::new() }
             }
         }
     }
@@ -320,15 +348,34 @@ impl OpenFile {
     /// Game `i` (from 0) for replay.
     pub fn game(&self, i: u32) -> Result<Replay, String> {
         match &self.reader {
+            Reader::Table(t) if bragd_library::records::reads(t.format) => {
+                let read = bragd_library::records::read_at(t, i).map_err(|e| e.to_string())?;
+                let mut r = new_replay(read.game);
+                // What the record says of why it stops comes before what its replay found.
+                use bragd_library::records::Stop;
+                match read.stop {
+                    Some(Stop::Word(w)) => r.error = t!("db.unplayable", "move" => w),
+                    Some(Stop::Unsupported(what)) => r.error = t!("db.unsupported", "what" => what),
+                    Some(Stop::Tag(tag)) => r.error = t!("db.bad_tag", "tag" => tag),
+                    None => {}
+                }
+                Ok(r)
+            }
             Reader::Table(t) => Ok(replay(&t.game(i).map_err(|e| e.to_string())?, family_of(t.format))),
             Reader::Go(c) => {
                 c.info(i as usize).ok_or_else(|| t!("db.no_game"))?;
-                let g = NewGame::from_go(&c.game(i as usize).map_err(|e| e.to_string())?);
-                let s = Stored { family: g.family, variant: g.variant, start: g.start, moves: g.moves, result: g.result, headers: g.headers.into_iter().map(|(k, v)| (k, v.into())).collect(), notes: g.notes, id: 0 };
-                Ok(stored_replay(&s, &g.keys))
+                Ok(new_replay(NewGame::from_go(&c.game(i as usize).map_err(|e| e.to_string())?)))
             }
         }
     }
+}
+
+/// A Game read from a file, laid out for replay as it would be once in a Library: its moves
+/// as a Library keeps them, a word each.
+fn new_replay(g: NewGame) -> Replay {
+    let moves = g.moves.iter().flat_map(|m| m.split_whitespace().map(String::from)).collect();
+    let s = Stored { family: g.family, variant: g.variant, start: g.start, moves, result: g.result, headers: g.headers.into_iter().map(|(k, v)| (k, v.into())).collect(), notes: g.notes, id: 0 };
+    stored_replay(&s, &g.keys)
 }
 
 /// The Variant whose board draws a Game of `family` with `variant_tag`.
@@ -405,6 +452,9 @@ pub fn replay(g: &pgn::Game, family: &str) -> Replay {
 /// the other Families are played again from their start (`replay::steps`).
 pub fn stored_replay(s: &Stored, keys: &[u64]) -> Replay {
     let mut r = stored_steps(s, keys);
+    if let (Some(step), Some(line)) = (r.steps.first_mut(), match_line(&r.headers)) {
+        step.comment = line;
+    }
     for n in &s.notes {
         if let Some(step) = r.steps.get_mut(n.ply) {
             step.comment = n.comment.clone();
@@ -412,6 +462,17 @@ pub fn stored_replay(s: &Stored, keys: &[u64]) -> Replay {
         }
     }
     r
+}
+
+/// A backgammon game's place in its match, from its headers (`records::MATCH_LENGTH`): the score
+/// before it and whether it is the Crawford game; none in money play.
+fn match_line(headers: &[(String, String)]) -> Option<String> {
+    use bragd_library::records::{CRAWFORD, MATCH_LENGTH, SCORE};
+    let get = |k: &str| headers.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    let length = get(MATCH_LENGTH)?.parse::<u16>().ok().filter(|&n| n > 0)?;
+    let (white, black) = get(SCORE)?.split_once('-')?;
+    let line = t!("db.match_score", "white" => white, "black" => black, "length" => length);
+    Some(if get(CRAWFORD).is_some() { format!("{line} {}", t!("db.crawford")) } else { line })
 }
 
 fn stored_steps(s: &Stored, keys: &[u64]) -> Replay {
@@ -631,7 +692,7 @@ impl Databases {
             *last = Some((path.to_path_buf(), q.clone(), lib.find(q).map_err(|e| e.to_string())?));
         }
         let ids = last.as_ref().map(|l| &l.2[..]).unwrap_or_default();
-        Ok(Rows { total: ids.len(), rows: ids.iter().skip(from).take(count).map(|&id| row_of(&lib, id)).collect(), sides: sides(q.family.as_deref().unwrap_or("")) })
+        Ok(Rows { total: ids.len(), rows: ids.iter().skip(from).take(count).map(|&id| row_of(&lib, id)).collect(), sides: sides(q.family.as_deref().unwrap_or("")), eco_head: String::new() })
     }
 }
 
@@ -728,6 +789,62 @@ mod tests {
         let status = file.view(&cfg).status;
         let _ = std::fs::remove_dir_all(&d);
         assert!(status.contains("13") && status.ends_with(&t!("db.cut", "games" => 17)), "{status}");
+    }
+
+    /// A Senet or Ur file opened in place lists its Games under its own Family and steps
+    /// through each on its board to its last turn.
+    #[test]
+    fn senet_and_ur_files_open_in_place_on_their_boards() {
+        let cfg = Config::default();
+        for (name, family, variant) in [("senet-test/full.senet", "senet", "senet"), ("ur-test/masters.ur", "ur", "ur-masters")] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/bragd-gamefiles/src").join(name);
+            let file = OpenFile::open(&path, &cfg).unwrap();
+            while !file.view(&cfg).done {
+                std::thread::yield_now();
+            }
+            assert_eq!((file.view(&cfg).family.as_str(), file.view(&cfg).games), (family, 1), "{name}");
+            let r = file.game(0).unwrap();
+            assert_eq!((r.family.as_str(), r.variant.as_str(), r.error.as_str()), (family, variant, ""), "{name}");
+            assert!(r.steps.len() > 20 && r.steps.last().unwrap().upto == Some(r.entries.len()), "{name}");
+            assert!(bragd_games::replay(&r.variant, r.initial.as_deref(), &r.entries).is_ok(), "{name}");
+        }
+        assert_eq!(sides("ur"), [t!("side.light"), t!("side.dark")]);
+    }
+
+    /// A backgammon match file and a tafl record open in place under their Families; a match's
+    /// game starts with its score, the Crawford game says so, and a record whose rules Bragd
+    /// does not play says which.
+    #[test]
+    fn backgammon_and_tafl_files_open_in_place_on_their_boards() {
+        let cfg = Config::default();
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/bragd-gamefiles/src");
+        let open = |p: &Path| {
+            let file = OpenFile::open(p, &cfg).unwrap();
+            while !file.view(&cfg).done {
+                std::thread::yield_now();
+            }
+            file
+        };
+        for name in ["backgammon-test/club.mat", "backgammon-test/club.sgf"] {
+            let file = open(&src.join(name));
+            assert_eq!(file.view(&cfg).family, "backgammon", "{name}");
+            let r = file.game(0).unwrap();
+            assert_eq!((r.variant.as_str(), r.error.as_str()), ("backgammon", ""), "{name}");
+            assert!(r.steps.len() > 5 && r.steps[0].comment.contains(&*t!("db.match_score", "white" => 0, "black" => 0, "length" => if name.ends_with("mat") { 3 } else { 5 })), "{name}: {}", r.steps[0].comment);
+        }
+        let file = open(&src.join("backgammon-test/club.mat"));
+        assert!(file.game(1).unwrap().steps[0].comment.ends_with(&*t!("db.crawford")));
+        let file = open(&src.join("tafl-test/brandubh.otg"));
+        let r = file.game(0).unwrap();
+        assert_eq!((file.view(&cfg).family.as_str(), r.variant.as_str(), r.steps.len(), r.error.as_str()), ("tafl", "brandubh", 7, ""));
+        assert_eq!(sides("tafl"), [t!("side.attackers"), t!("side.defenders")]);
+        let d = std::env::temp_dir().join(format!("bragd-otg-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let unsupported = d.join("unsupported.otg");
+        std::fs::write(&unsupported, "[attackers:Anna]\n[rules:dim:7 cenp:t start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 *\n").unwrap();
+        let r = open(&unsupported).game(0).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(r.error.starts_with(&t!("db.unsupported", "what" => "").replace(".", "")), "{}", r.error);
     }
 
     #[test]

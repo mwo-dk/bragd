@@ -1,0 +1,1 @@
+| **Chess clubs in the Netherlands, Japan and Greece can turn on their federation's rating list under Sources.** Bragd fetches the KNSB's classical list, the JCA's monthly list and the ΕΣΟ's half-yearly list, so check-in finds those players by name or ID, with their national rating. | [Rating lists](reference/rating-lists.md#netherlands-knsb) |

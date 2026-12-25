@@ -48,7 +48,7 @@ A Friend is another player you both accepted.
 | **Use code** | Enters an invite code you were given |
 | **Remove** | Ends a friendship |
 | **Block** | Ends the friendship, cancels open challenges between you, and hides you from each other. Their requests and challenges are refused. **Unblock** lifts it |
-| **Report** | Sends what happened to the Bragd server's operator. The player is not told, and no player can read a report |
+| **Report** | Sends what happened to the Bragd server's operator. The player is not told, and no player can read a report. A report from an [open arena](../clubs/open-arenas.md#reporting-a-player) is also read by its moderators |
 
 ### Clubs
 
@@ -141,7 +141,7 @@ A Game's Chat is off. It opens only when both players say yes, and either closes
 
 You can Chat with a player who is not your Friend. Their lines then pass a word filter: a word on its lists shows as asterisks. The filter runs on your machine, and **Settings → Online → Filter a stranger's Chat** turns it off. A Friend's lines are never filtered.
 
-The filter has a list for each of these languages, and every list applies to every line, whatever language you use Bragd in: Chinese, Czech, Danish, Dutch, English, Finnish, French, German, Italian, Japanese, Korean, Norwegian, Persian, Polish, Spanish and Swedish. It looks for whole words, so a word that only contains a listed one, such as *Scunthorpe*, stays. In Chinese and Japanese, which have no spaces between words, and in Korean, a listed word is found inside a longer one. Before it compares, it ignores capitals and accents, reads full-width letters as plain ones, and reads the usual stand-ins as letters: `sh1t` and `$hit` are masked as *shit* is. A word that is rude in one language but ordinary in another, such as *bitte* or *negro*, is left off the lists.
+The filter has a list for each of these languages, and every list applies to every line, whatever language you use Bragd in: Armenian, Basque, Catalan, Chinese, Czech, Danish, Dutch, English, Estonian, Finnish, French, Georgian, German, Greek, Hebrew, Italian, Japanese, Korean, Latvian, Lithuanian, Norwegian, Persian, Polish, Spanish, Swedish and Ukrainian: every language Bragd speaks. It looks for whole words, so a word that only contains a listed one, such as *Scunthorpe*, stays. In Chinese and Japanese, which have no spaces between words, and in Korean, a listed word is found inside a longer one, except inside an everyday word its list names as innocent: Japanese *ぱちんこ* (pachinko) keeps its letters, and so do Chinese *生日* (birthday) and *复杂* (complex). Before it compares, it ignores capitals and accents, reads full-width letters as plain ones, and reads the usual stand-ins as letters: `sh1t` and `$hit` are masked as *shit* is. A letter written three times or more counts as the listed word's, so `fuuuck` is masked as *fuck* is. A doubled letter does not, since many everyday words double one: Norwegian *slutt* (end) stays. A word that is rude in one language but ordinary in another, such as *bitte* or *negro*, is left off the lists.
 
 **Settings → Online → When a Bragd player asks to Chat**: *Ask me* (the default) shows a request; *Off* refuses it without showing it.
 
@@ -208,7 +208,7 @@ The Bragd server address in Settings → Online was emptied, or none of the Fami
 
 #### Can I add a word to the Chat filter?
 
-Not in Bragd itself. The lists are part of Bragd, one file a language in `crates/bragd-online/src/words/`, so a word is added by a pull request or an issue on GitHub. A language without a list yet gets one the same way.
+Not in Bragd itself. The lists are part of Bragd, one file a language in `crates/bragd-online/src/words/`, so a word is added by a pull request or an issue on GitHub. Each list has had a machine review of its language, but no speaker has read them yet, so a list may still miss a rude word or mask an ordinary one; an issue saying which word helps most.
 
 #### Who can read a Chat?
 

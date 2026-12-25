@@ -271,7 +271,7 @@
                 {#each found as p (p.list + p.id)}
                   <li>
                     <button type="button" class="link" onclick={() => use(p)}>{p.name}</button>
-                    <span class="dim">{p.list} {p.id}{p.federation ? ` · ${p.federation}` : ""}{p.title ? ` · ${p.title}` : ""}{p.rating ? ` · ${num(p.rating)}` : ""}{p.born ? ` · ${p.born}` : ""}</span>
+                    <span class="dim">{p.list} {p.id}{p.federation ? ` · ${p.federation}` : ""}{p.title ? ` · ${p.title}` : ""}{p.rating ? ` · ${num(p.rating)}` : ""}{p.rapid ? ` · ${t("strip.speed.rapid")} ${num(p.rapid)}` : ""}{p.blitz ? ` · ${t("strip.speed.blitz")} ${num(p.blitz)}` : ""}{p.born ? ` · ${p.born}` : ""}</span>
                   </li>
                 {/each}
               </ul>

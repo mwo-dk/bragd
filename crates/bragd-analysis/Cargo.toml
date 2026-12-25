@@ -1,0 +1,20 @@
+[package]
+name = "bragd-analysis"
+# Its own version, apart from the workspace's: other programs pin it (docs/adr/0009).
+version = "0.1.0"
+edition.workspace = true
+rust-version = "1.94"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "Board-game analysis without a board: the protocols engines speak (UCI, USI, UCCI, GTP, Hub, GNU Backgammon) as state machines over lines, engine options, scores, and a move's mark from the evaluations around it."
+keywords = ["chess", "uci", "engine", "go", "shogi"]
+categories = ["games"]
+publish = true
+
+[features]
+# Serialize and Deserialize on the types, for a host that stores or sends them.
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }

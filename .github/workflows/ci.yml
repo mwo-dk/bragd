@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master] # all five machines on every merge; pull requests run Linux only until 1.0.0
+    branches: [master] # all five machines on every merge; pull requests run Linux, and macOS when they touch macOS code
   workflow_call: # from release.yml, for every release
   pull_request:
 
@@ -14,10 +14,11 @@ permissions:
 env:
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
-# A newer push to a pull request cancels its older run. Called from release.yml, the group is that
-# run's own (github.* is the caller's there), so nothing cancels it.
+# A newer push to a pull request, or to master, cancels its older run: the newest master run covers
+# the commits before it. Called from release.yml, github.* is the caller's (its workflow is not CI),
+# so the group is that run's own and nothing cancels it.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.workflow == 'CI' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -25,22 +26,42 @@ jobs:
   # build: the machines below are skipped and "CI result" passes at once (the docs job still runs).
   # README.md and docs/changelog.md are not among them, nor an added, removed or renamed docs page:
   # those get a "page:" prefix, which never skips.
+  # macOS machines (GitHub's macOS pool is small and shared) run on a pull request only when it
+  # touches macOS code: a Rust file or manifest with `target_os = "macos"` or
+  # `target_vendor = "apple"` in it or in its diff, the Tauri shell, the Homebrew cask, the release
+  # files list, Cargo.lock or the workflows. Every other event runs macOS, and "CI result" checks it did.
   changes:
     runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.files.outputs.code }}
       gamefiles: ${{ steps.files.outputs.gamefiles }}
+      macos: ${{ steps.files.outputs.macos }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
       - id: files
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          if [ -z "$PR" ]; then printf 'code=true\ngamefiles=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$PR" ]; then printf 'code=true\ngamefiles=true\nmacos=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | if .status != "modified" and (.filename | test("^docs/.*\\.md$")) then "page:" + .filename else .filename end')
           printf '%s\n' "$files"
-          if printf '%s\n' "$files" | grep -qE '^(crates/(bragd-gamefiles|bragd-boards|rules-[a-z]+)/|Cargo\.lock$|\.github/workflows/gamefiles\.yml$)'; then
+          if printf '%s\n' "$files" | grep -qE '^(crates/(bragd-gamefiles|bragd-boards|bragd-analysis|rules-[a-z]+)/|Cargo\.lock$|\.github/workflows/gamefiles\.yml$)'; then
             echo gamefiles=true >> "$GITHUB_OUTPUT"
+          fi
+          apple='target_os *= *"(macos|ios)"|target_vendor *= *"apple"'
+          patches=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].patch // empty')
+          rust=$(printf '%s\n' "$files" | grep -E '\.(rs|toml)$' || true)
+          if printf '%s\n' "$files" | grep -qE '^(gui/src-tauri/|packaging/taps/|packaging/release-assets\.sh$|Cargo\.lock$|\.github/(workflows|actions)/)' \
+            || printf '%s\n' "$patches" | grep -qE "$apple" \
+            || { [ -n "$rust" ] && printf '%s\n' "$rust" | xargs -d '\n' grep -qsE "$apple"; }; then
+            echo macos=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=No macOS::this pull request touches no macOS code: the macOS machines are skipped (master runs them)."
+            echo macos=false >> "$GITHUB_OUTPUT"
           fi
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvP '^(docs/(?!changelog\.md$)|CLAUDE\.md$|GLOSSARY\.md$|LICENSE$|packaging/.*/SUBMIT\.md$)'; then
             echo code=false >> "$GITHUB_OUTPUT"
@@ -54,12 +75,11 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
-      # Until 1.0.0 nothing is released (CLAUDE.md), so a pull request builds on Linux only. Every
-      # push to master, and every release, runs all five machines; a fault found there is fixed
-      # in the next pull request. A skipped matrix entry is simply absent, so "CI result" is
-      # unaffected.
+      # Until 1.0.0 nothing is released (CLAUDE.md), so a pull request builds on Linux, and on
+      # macOS only when it touches macOS code (the changes job). Every push to master, and every
+      # release, runs all five machines; a fault found there is fixed in the next pull request.
       matrix:
-        os: ${{ fromJSON(github.event_name != 'pull_request' && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"]' || '["ubuntu-24.04"]') }}
+        os: ${{ fromJSON(github.event_name != 'pull_request' && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"]' || needs.changes.outputs.macos == 'true' && '["ubuntu-24.04", "macos-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -219,13 +239,16 @@ jobs:
           path: ${{ runner.temp }}/ui-shots
           retention-days: 7
 
-  # bragd-gamefiles and its rules crates on every system other programs ship on, with each
+  # The crates shared with other programs (bragd-gamefiles, bragd-boards, bragd-analysis and the
+  # rules crates) on every system other programs ship on, with each
   # BSD's packaged Rust, and fuzzed (gamefiles.yml): when a pull request touches them, and on
-  # every push to master.
+  # every push to master. macOS as for the machines above.
   systems:
     needs: changes
     if: needs.changes.outputs.gamefiles == 'true'
     uses: ./.github/workflows/gamefiles.yml
+    with:
+      macos: ${{ needs.changes.outputs.macos == 'true' }}
 
   # Links, anchors, the reading order, the changelog rows and screenshot placeholders, and the
   # workflows' own shell scripts: on every pull request and push, docs-only ones too.
@@ -233,8 +256,9 @@ jobs:
     name: Docs
     uses: ./.github/workflows/docs.yml
 
-  # The one check branch protection requires: the machines above passed, or were not needed, and
-  # the docs are current.
+  # The one check branch protection requires: the machines above passed, and the docs are current.
+  # On a pull request a machine may have been skipped (docs only, no game files, no macOS code);
+  # on a push to master and in a release every one runs, macOS included, or this fails.
   result:
     name: CI result
     needs: [changes, test, ui, docs, systems]
@@ -242,11 +266,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - env:
+          EVENT: ${{ github.event_name }}
+          MACOS: ${{ needs.changes.outputs.macos }}
           CHANGES: ${{ needs.changes.result }}
           TEST: ${{ needs.test.result }}
           UI: ${{ needs.ui.result }}
           DOCS: ${{ needs.docs.result }}
           SYSTEMS: ${{ needs.systems.result }}
         run: |
-          echo "changes: $CHANGES, test: $TEST, ui: $UI, docs: $DOCS, systems: $SYSTEMS"
-          [ "$CHANGES" = success ] && [ "$DOCS" = success ] && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; } && { [ "$UI" = success ] || [ "$UI" = skipped ]; } && { [ "$SYSTEMS" = success ] || [ "$SYSTEMS" = skipped ]; }
+          echo "event: $EVENT, macos: $MACOS, changes: $CHANGES, test: $TEST, ui: $UI, docs: $DOCS, systems: $SYSTEMS"
+          pr() { [ "$EVENT" = pull_request ]; }
+          ran() { [ "$1" = success ] || { pr && [ "$1" = skipped ]; }; }
+          if ! pr && [ "$MACOS" != true ]; then echo "::error title=macOS skipped::outside a pull request every machine runs, macOS included."; exit 1; fi
+          [ "$CHANGES" = success ] && [ "$DOCS" = success ] && ran "$TEST" && ran "$UI" && ran "$SYSTEMS"

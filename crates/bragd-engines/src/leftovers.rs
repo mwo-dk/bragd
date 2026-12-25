@@ -154,7 +154,7 @@ fn started(pid: u32) -> Option<Option<u64>> {
         if ended {
             return None;
         }
-        Some(ok.then(|| ((made.dwHighDateTime as u64) << 32) | made.dwLowDateTime as u64))
+        Some(ok.then_some(((made.dwHighDateTime as u64) << 32) | made.dwLowDateTime as u64))
     }
 }
 

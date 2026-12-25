@@ -4,7 +4,7 @@
   // the result, and an Engine's move as an entry. A click picks one of those moves; nothing here
   // knows a rule.
   import * as api from "./api.js";
-  import { t } from "./i18n.svelte.js";
+  import { i18n, t } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
   import { drag, groups, handsOf, holding, movesOf, movesTo, plainMoves, select, sideways as onSide, tap, wide } from "./board.js";
   import Tray from "./Tray.svelte";
@@ -232,6 +232,7 @@
     key = variant;
     initial = null;
     entries = [];
+    saved = "";
     dead = [];
     marks = [];
     titles = [];
@@ -287,6 +288,22 @@
     load(api.replay(key, initial, entries));
   }
 
+  /** Senet and Ur: the Game played is saved as a file of its own. */
+  const saves = $derived(!analyse && (family.id === "senet" || family.id === "ur"));
+  let saved = $state("");
+  async function saveAs() {
+    const players = [0, 1].map((seat) => (opponent === "engine" && seat === engineSeat ? (choices.engines.find((c) => c.key === engineKey)?.name ?? "") : ""));
+    const d = new Date();
+    const date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join(".");
+    try {
+      const path = await api.gameSaveAs(key, initial, entries, players, date);
+      if (path) saved = t("db.saved", { path });
+      error = "";
+    } catch (e) {
+      error = String(/** @type {any} */ (e)?.reason ?? e);
+    }
+  }
+
   function pick(/** @type {any[]} */ moves) {
     if (st.steps?.length && moves.length) return step(moves[0].wire);
     if (moves.length === 1) playEntry(moves[0].wire);
@@ -336,6 +353,7 @@
     const run = /** @type {Record<string, (() => any) | false>} */ ({
       new: () => newGame(),
       undo: entries.length > 0 && undo,
+      save: saves && entries.length > 0 && saveAs,
       flip: () => (flipped = !flipped),
       throw: st?.awaiting === "throw" && doThrow,
       pass: !!pass && (() => playEntry(pass.wire)),
@@ -355,6 +373,9 @@
     <Picker value={key} choices={variants.map((/** @type {any} */ v) => ({ value: v.key, label: v.name }))} label={t("play.variant")} onchange={(v) => newGame(v)} />
     <button class="primary" onclick={() => (newGame(), actionRan("new", false))} aria-keyshortcuts="{mod.aria}+N">{t("play.new_game")} <kbd>{mod.label}+N</kbd></button>
     <button onclick={() => (undo(), actionRan("undo", false))} disabled={!entries.length} aria-keyshortcuts="{mod.aria}+Z">{t("play.undo")} <kbd>{mod.label}+Z</kbd></button>
+    {#if saves}
+      <button onclick={() => (saveAs(), actionRan("save", false))} disabled={!entries.length} aria-keyshortcuts="{mod.aria}+S">{t("db.save_as")} <kbd>{mod.label}+S</kbd></button>
+    {/if}
     <button onclick={() => ((flipped = !flipped), actionRan("flip", false))} aria-pressed={flipped} aria-keyshortcuts="F">{t("play.flip")} <kbd>F</kbd></button>
     {#if !analyse && choices.engines.length}
       <Picker value={opponent} choices={[{ value: "self", label: t("play.against_self") }, { value: "engine", label: t("play.against_engine") }]} label={t("play.opponent")} onchange={(v) => (opponent = v)} />
@@ -406,8 +427,10 @@
           {/if}
           {#if st.outcome}
             <div class="banner" role="status">
-              <strong>{st.outcome.winner ? t("play.wins", { side: side(st.outcome.winner) }) : t("play.draw")}</strong>
+              <strong>{st.outcome.winner ? t(`outcome.${family.id}.won.${st.outcome.winner.name.toLowerCase()}`) : t("play.draw")}</strong>
               <span>{st.outcome.result}</span>
+              <!-- Why it ended, for a Family whose reasons have texts (outcome.<family>.<reason>). -->
+              {#if i18n.strings[`outcome.${family.id}.${st.outcome.reason}`]}<span>{t(`outcome.${family.id}.${st.outcome.reason}`)}</span>{/if}
               <button class="primary" onclick={() => newGame()}>{t("play.new_game")}</button>
             </div>
           {/if}
@@ -488,6 +511,9 @@
 
         {#if thinking}
           <p class="hint" role="status">{t("play.thinking")}</p>
+        {/if}
+        {#if saved}
+          <p class="hint" role="status">{saved}</p>
         {/if}
         {#if error}
           <p class="error" role="alert">{error}</p>

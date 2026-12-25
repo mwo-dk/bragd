@@ -13,6 +13,10 @@
       "bye": 1,
       "games": [
         {
+          "berserk": [
+            false,
+            false
+          ],
           "black": 2,
           "handicap": 0,
           "playoff": null,
@@ -26,6 +30,10 @@
       "bye": 2,
       "games": [
         {
+          "berserk": [
+            false,
+            false
+          ],
           "black": 0,
           "handicap": 0,
           "playoff": null,

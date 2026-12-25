@@ -38,6 +38,9 @@ pub struct Game {
     pub keep_mine: bool,
     /// (mine, text)
     pub lines: Vec<(bool, String)>,
+    /// A Club arena's Game, where a player may go berserk; and who did, first seat first.
+    pub arena: bool,
+    pub berserk: [bool; 2],
 }
 
 /// What the fake holds; tests read and change it.
@@ -91,6 +94,8 @@ impl Default for World {
                 chat_theirs: false,
                 keep_mine: false,
                 lines: vec![],
+                arena: false,
+                berserk: [false; 2],
             }],
             reports: vec![],
             deleted: None,
@@ -113,14 +118,16 @@ impl World {
                     "status": g.status, "result": g.result, "reason": g.reason, "moves": g.moves, "initial": g.initial, "rated": g.rated, "clock": g.clock, "draw_offered": g.draw_offered, "draw_asked": false,
                     "friend": g.friend, "opponent_id": format!("id-{}", g.opponent.to_lowercase()),
                     "chat": { "mine": g.chat_mine, "theirs": g.chat_theirs, "keep_mine": g.keep_mine, "keep_theirs": false,
-                        "lines": g.lines.iter().map(|(m, t)| json!({ "mine": m, "text": t })).collect::<Vec<_>>() } })
+                        "lines": g.lines.iter().map(|(m, t)| json!({ "mine": m, "text": t })).collect::<Vec<_>>() },
+                    "tournament": if g.arena { json!({ "id": "arena-1", "round": 1, "name": "Julearena", "arena": true }) } else { Value::Null },
+                    "berserk": { "sides": g.berserk, "may": g.arena && g.status == "playing" && !g.berserk[usize::from(!g.first)] && g.moves.len() < usize::from(!g.first) + 1 } })
             })
             .collect();
         let clubs = json!([{ "id": "club-1", "name": "Skakklubben", "code": "", "members": 12 }]);
         json!({
             "me": self.me, "id": "id-bragdtester", "games": games, "asked": self.asked, "asking": self.asking, "blocked": self.blocked,
             "friends": self.friends.iter().map(|(n, c)| json!({ "name": n, "club": c })).collect::<Vec<_>>(),
-            "clubs": clubs, "club_friends": self.club_friends, "seeks": self.seeks, "ratings": self.ratings,
+            "clubs": clubs, "club_friends": self.club_friends, "moderator": true, "seeks": self.seeks, "ratings": self.ratings,
         })
     }
 }
@@ -206,7 +213,7 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
             let list: Vec<Value> = w
                 .tournaments
                 .iter()
-                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": "Skakklubben", "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"] }))
+                .map(|t| json!({ "id": t["id"], "name": t["tournament"]["name"], "status": t["status"], "club": if t["rules"]["open"] == true { Value::Null } else { json!("Skakklubben") }, "variant": t["rules"]["variant"], "joined": !t["seat"].is_null(), "director": t["director"], "arena": !t["arena"].is_null(), "open": t["rules"]["open"] == true }))
                 .collect();
             return ok(json!({ "tournaments": list }));
         }
@@ -237,6 +244,11 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                 }
                 "start" | "resume" => t["status"] = json!("running"),
                 "pause" => t["status"] = json!("paused"),
+                "remove" if t["moderator"] != true => return err(403, "not_moderator"),
+                "remove" => {
+                    let p = body["seat"].as_u64().unwrap_or(0) as usize;
+                    t["tournament"]["players"][p]["status"] = json!("withdrawn");
+                }
                 "watch" => t["watch"] = if body["on"] == true { json!("fake-watch-code") } else { Value::Null },
                 _ => {}
             }
@@ -314,6 +326,8 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                 chat_theirs: false,
                 keep_mine: false,
                 lines: vec![],
+                arena: false,
+                berserk: [false; 2],
             });
             return ok(json!({ "id": id }));
         }
@@ -354,6 +368,8 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                 chat_theirs: false,
                 keep_mine: false,
                 lines: vec![],
+                arena: false,
+                berserk: [false; 2],
             });
             return ok(json!({ "id": id }));
         }
@@ -376,6 +392,14 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
                     g.reason = "resign".into();
                 }
                 "draw" => g.draw_offered = false,
+                "berserk" => {
+                    let mine = usize::from(!g.first);
+                    if !g.arena || g.berserk[mine] {
+                        return err(409, "not_now");
+                    }
+                    g.berserk[mine] = true;
+                    g.clock["left"][mine] = json!(g.clock["left"][mine].as_u64().unwrap_or(0) / 2);
+                }
                 "chat" if body["on"] == true => {
                     g.chat_mine = true;
                     if agree {
@@ -411,8 +435,10 @@ fn reply(r: &Request, fake: &Fake, world: &Mutex<World>) -> Reply {
     ok(json!({}))
 }
 
-/// Two Tournaments of Skakklubben: Julehygge, which BragdTester directs, in its second Round,
-/// with one board waiting for an absent player; and Nytårsturnering, open for joining.
+/// Three Tournaments of Skakklubben: Julehygge, which BragdTester directs, in its second Round,
+/// with one board waiting for an absent player; Nytårsturnering, open for joining; and
+/// Julearena, an arena BragdTester directs, 24 minutes from its end with two Games on and Anna
+/// on a streak.
 pub fn tournaments() -> Vec<Value> {
     let names = [("Anna Holm", 1850, Some(1)), ("Bo Berg", 1790, Some(2)), ("Carl Dahl", 1720, Some(3)), ("Dorte Lund", 1700, None), ("Eva Nør", 1650, Some(5)), ("Finn Juhl", 1600, Some(6))];
     let players: Vec<Value> =
@@ -451,7 +477,51 @@ pub fn tournaments() -> Vec<Value> {
             "handicap": null, "match_to": null, "online": "",
         },
     });
-    vec![jul, ny]
+    // One Game a Round, in the order paired.
+    let played = json!([
+        { "games": [game(0, 1, Some("white"))], "bye": null, "half": [] },
+        { "games": [game(2, 3, Some("black"))], "bye": null, "half": [] },
+        { "games": [game(4, 5, Some("draw"))], "bye": null, "half": [] },
+        { "games": [game(3, 0, Some("black"))], "bye": null, "half": [] },
+        { "games": [game(1, 2, None)], "bye": null, "half": [] },
+        { "games": [game(0, 3, None)], "bye": null, "half": [] },
+    ]);
+    let arena = json!({
+        "id": "t-arena", "status": "running", "director": true, "member": true, "seat": null, "ready": false, "playing": false,
+        "rules": { "variant": "chess", "system": { "kind": "arena" }, "rounds": 0, "minutes": 3, "increment": 2, "rated": true, "in_loop": false, "loop_minutes": 5, "absent_minutes": 2, "arena_minutes": 60 },
+        "arena": { "minutes": 60, "starts_in": 0, "ends_in": 1420 },
+        "invite": "fake-arena", "watch": null, "pairing_due": null, "forfeit_due": null, "blocked": null,
+        "tournament": {
+            "format": 1, "name": "Julearena", "date": "2026-12-22", "place": "", "arbiter": "BragdTester", "system": { "kind": "arena" },
+            "rounds": 0, "white_first": true, "tiebreaks": [], "players": players, "seeds": [], "log": [], "rated": false, "variant": "chess",
+            "handicap": null, "match_to": null, "online": "", "played": played,
+        },
+        "boards": [
+            { "round": 5, "board": 0, "game": "ta-5", "status": "playing", "result": "", "reason": "", "initial": null, "moves": ["e2e4", "c7c5", "g1f3"], "clock": clock(151000, 166000, 1) },
+            { "round": 6, "board": 0, "game": "ta-6", "status": "playing", "result": "", "reason": "", "initial": null, "moves": ["d2d4", "d7d5"], "clock": clock(174000, 178000, 0) },
+        ],
+        "chat": [{ "name": "Eva", "mine": false, "text": "Anna is on fire tonight." }],
+        "roster": names.iter().filter_map(|(n, r, m)| m.map(|m| json!({ "member": m, "name": n, "rating": r }))).collect::<Vec<_>>(),
+        "links": [{ "member": 1, "name": "Anna" }, { "member": 2, "name": "Bo" }, { "member": 3, "name": "Carl" }, { "member": 5, "name": "Eva" }],
+        "accounts": ["Anna", "Bo", "BragdTester", "Carl", "Eva", "Finn"],
+    });
+    // Weekend arena: open to anyone signed in from 1400 to 2000 with 10 rated Games, run by
+    // BragdTester as a moderator, with a player reported.
+    let mut open = arena.clone();
+    open["id"] = json!("t-open");
+    open["invite"] = json!("fake-open");
+    open["tournament"]["name"] = json!("Weekend arena");
+    open["member"] = json!(false);
+    open["moderator"] = json!(true);
+    open["rules"]["open"] = json!(true);
+    open["rules"]["min_rating"] = json!(1400);
+    open["rules"]["max_rating"] = json!(2000);
+    open["rules"]["min_games"] = json!(10);
+    open["reports"] = json!([{ "name": "Carl Dahl", "seat": 2, "reason": "Played every move in two seconds, all of them the engine's first choice." }]);
+    for k in ["roster", "links", "accounts"] {
+        open[k] = json!([]);
+    }
+    vec![jul, ny, arena, open]
 }
 
 /// The clock of a Game with `body`'s time control, before it starts; null without one.

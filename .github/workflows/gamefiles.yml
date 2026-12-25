@@ -1,37 +1,51 @@
 name: Game files
 
-# bragd-gamefiles, bragd-boards and the rules crates they use are published for other programs, which ship on
+# bragd-gamefiles, bragd-boards, bragd-analysis and the rules crates they use are published for other
+# programs (docs/reference/shared-crates.md), which ship on
 # Linux, macOS, Windows, FreeBSD, NetBSD, OpenBSD, illumos and static musl, and build with each
-# BSD's packaged Rust (docs/adr/0008). Each system runs their tests: the BSDs and illumos in a
+# BSD's packaged Rust (docs/adr/0008, 0009). Each system runs their tests: the BSDs and illumos in a
 # virtual machine with the system's own Rust. Also the oldest Rust they promise (rust-version),
 # and the readers fuzzed for a short while. Called from ci.yml when a pull request touches these
-# crates, Cargo.lock or this file, and on every push to master.
+# crates, Cargo.lock or this file, and on every push to master; macOS on a pull request only when
+# it touches macOS code (ci.yml's changes job).
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: Run the macOS machine
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Run the macOS machine
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 env:
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  CRATES: -p bragd-boards -p bragd-gamefiles -p rules-backgammon -p rules-chess -p rules-draughts -p rules-go -p rules-senet -p rules-shogi -p rules-tafl -p rules-ur -p rules-xiangqi
+  CRATES: -p bragd-analysis -p bragd-boards -p bragd-gamefiles -p rules-backgammon -p rules-chess -p rules-draughts -p rules-go -p rules-senet -p rules-shogi -p rules-tafl -p rules-ur -p rules-xiangqi
 
 jobs:
   test:
     name: Game files on ${{ matrix.name }}
     strategy:
       fail-fast: false
+      # Each name's machine is picked in runs-on. Exclusions apply before include, so the macOS
+      # entry is an axis value, not an include.
       matrix:
+        name: [Linux, macOS, Windows]
+        exclude:
+          - name: ${{ !inputs.macos && 'macOS' || 'none' }}
         include:
-          - { name: Linux, os: ubuntu-24.04 }
-          - { name: macOS, os: macos-latest }
-          - { name: Windows, os: windows-latest }
           # Static: the musl target links its C library in.
           - { name: musl, os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
           # The oldest Rust the crates promise (rust-version): OpenBSD 7.9 packages 1.94.
           - { name: Rust 1.94, os: ubuntu-24.04, toolchain: "1.94" }
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os || (matrix.name == 'macOS' && 'macos-latest') || (matrix.name == 'Windows' && 'windows-latest') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,6 +76,31 @@ jobs:
           [ -n "$bin" ] || { echo "::error::no test binary of bragd-gamefiles under target/$TARGET"; exit 1; }
           file "$bin"
           file "$bin" | grep -q 'static' || { echo "::error::$bin is not linked statically"; exit 1; }
+
+  # Each crate on its own, with its default features off and with all of them: what a program
+  # that depends on just that one crate builds. Then the targets rustup has a library for, checked
+  # from Linux; OpenBSD has none there, and the virtual machines below build every one of them.
+  alone:
+    name: Game files built alone and for the BSDs and illumos
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Each crate alone
+        run: |
+          # shellcheck disable=SC2086 # CRATES is a list of -p flags
+          for c in $(printf '%s\n' $CRATES | grep -v '^-p$'); do
+            cargo check --locked -p "$c" --no-default-features
+            cargo check --locked -p "$c" --all-features
+          done
+      - name: The BSDs and illumos
+        run: |
+          for t in x86_64-unknown-freebsd x86_64-unknown-netbsd x86_64-unknown-illumos; do
+            rustup target add "$t"
+            # shellcheck disable=SC2086 # CRATES is a list of -p flags
+            cargo check --locked $CRATES --target "$t"
+          done
 
   # Each system with its own packaged Rust, in a virtual machine.
   systems:

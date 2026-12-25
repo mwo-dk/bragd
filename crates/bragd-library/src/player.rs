@@ -211,7 +211,7 @@ fn family_summary(family: String, mut games: Vec<Played>) -> FamilySummary {
     let draws = first_side.draws + second_side.draws;
     let losses = first_side.losses + second_side.losses;
     let finished = wins + draws + losses;
-    let score = (finished > 0).then(|| (wins as f64 + draws as f64 / 2.0) / finished as f64 * 100.0);
+    let score = (finished > 0).then_some((wins as f64 + draws as f64 / 2.0) / finished as f64 * 100.0);
 
     let known: Vec<&Played> = games.iter().filter(|g| g.known_year()).collect();
     let ratings = known.iter().filter_map(|g| g.elo.map(|e| (g.date.clone(), e))).collect();
@@ -268,13 +268,22 @@ impl Library {
         if words.is_empty() {
             return Ok(Vec::new());
         }
+        self.names_fresh()?;
+        let mut st = self.conn().prepare_cached(FIND)?;
+        let found = st.query_map(rusqlite::params![words.join(" "), limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(found.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+impl Library {
+    /// Makes the player names (`player_names`, `player_words`) again when Games came or went
+    /// since they were made.
+    pub(crate) fn names_fresh(&self) -> Result<()> {
         let fresh: bool = self.conn().query_row("SELECT EXISTS (SELECT 1 FROM player_names_fresh)", [], |r| r.get(0))?;
         if !fresh {
             self.conn().execute_batch(NAMES_AGAIN)?;
         }
-        let mut st = self.conn().prepare_cached(FIND)?;
-        let found = st.query_map(rusqlite::params![words.join(" "), limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        Ok(found.collect::<rusqlite::Result<_>>()?)
+        Ok(())
     }
 }
 
@@ -425,5 +434,25 @@ mod tests {
         let mut st = lib.conn().prepare(GAMES).unwrap();
         assert_eq!(st.query(["Kasparov, Garry"]).unwrap().mapped(|_| Ok(())).count(), 6);
         assert_eq!(st.get_status(StatementStatus::FullscanStep), 0);
+    }
+
+    /// A Library keeps its names up as Games come, merge and go: they are the names it would
+    /// make again from every Game, and a search never has to make them.
+    #[test]
+    fn names_are_kept_up_as_games_come_and_go() {
+        let d = Dir::new("names-kept");
+        let mut lib = library(&d);
+        // A Duplicate whose Source ranks first renames White.
+        let g = pgn::parse(&pgn_text(&[("White", "Kasparov, G."), ("Black", "Karpov, Anatoly")], "1. e4 c5", "1-0"));
+        lib.add(&NewGame::from_chess(&g), "twic", "twic#1").unwrap();
+        lib.conn().execute("DELETE FROM games WHERE white = 'Anand, Viswanathan'", []).unwrap();
+        let rows = |lib: &Library| -> Vec<(String, i64)> { lib.conn().prepare("SELECT name, games FROM player_names ORDER BY name").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect() };
+        let kept = rows(&lib);
+        assert!(kept.contains(&("Kasparov, G.".into(), 1)) && !kept.iter().any(|(n, _)| n.starts_with("Anand")), "{kept:?}");
+        assert_eq!(lib.players("karpov", 5).unwrap(), [("Karpov, Anatoly".into(), 2)]);
+        lib.conn().execute_batch("DELETE FROM player_names_fresh;").unwrap();
+        lib.names_fresh().unwrap();
+        assert_eq!(rows(&lib), kept, "made again from every Game, they are the same");
+        assert_eq!(lib.players("karpov", 5).unwrap(), [("Karpov, Anatoly".into(), 2)]);
     }
 }

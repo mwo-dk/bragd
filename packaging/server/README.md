@@ -75,10 +75,28 @@ Past a limit the answer is 429 `too_often`.
 | Games started | 200 a day |
 | Friend requests | 50 a day |
 | Chat lines | 30 a minute |
+| Tournaments and arenas made | 5 a day |
+| Tournaments and arenas joined | 50 a day |
 
 The game service also allows each signed-in caller 120 requests at once and 4 a second after
 that. Each connection has 20 seconds to send its request and read the answer, and carries one
 request; at most 8 requests use the database at once.
+
+### Moderators
+
+A moderator makes [open arenas](../../docs/clubs/open-arenas.md), reads the reports made from
+them, and removes a player from one and voids their results. Only the operator names one, in the
+table `public.moderators`, which no API role reads or writes:
+
+```sql
+insert into public.moderators (player)
+  select id from public.profiles where name = 'Their name';
+-- and to take it away:
+delete from public.moderators where player = (select id from public.profiles where name = 'Their name');
+```
+
+Run it in the SQL editor or with `psql` as the service role. Deleting the account removes the
+moderator with it.
 
 ## Running it
 

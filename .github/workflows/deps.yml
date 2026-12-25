@@ -22,6 +22,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request or to master cancels its older run, which checked older files.
+concurrency:
+  group: deps-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   cargo:
     name: cargo deny
@@ -58,7 +63,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: gui
       # Prebuilt and checksummed: compiling the two tools took minutes on every run.
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-cyclonedx@0.5.7,cargo-about@0.8.4
       - run: tools/bom/generate.sh

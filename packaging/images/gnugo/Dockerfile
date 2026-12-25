@@ -13,7 +13,9 @@
 FROM docker.io/library/alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 AS build
 RUN apk add --no-cache build-base curl
 WORKDIR /src
-RUN curl -fsSLo gnugo.tar.gz https://ftp.gnu.org/gnu/gnugo/gnugo-3.8.tar.gz \
+# ftp.gnu.org is down at times; any GNU mirror serves the same file, and the hash below checks it.
+RUN (curl -fsSL --connect-timeout 20 -o gnugo.tar.gz https://ftp.gnu.org/gnu/gnugo/gnugo-3.8.tar.gz \
+     || curl -fsSL --connect-timeout 20 --retry 3 -o gnugo.tar.gz https://ftpmirror.gnu.org/gnu/gnugo/gnugo-3.8.tar.gz) \
  && echo "da68d7a65f44dcf6ce6e4e630b6f6dd9897249d34425920bfdd4e07ff1866a72  gnugo.tar.gz" | sha256sum -c - \
  && tar xzf gnugo.tar.gz --strip-components=1 && rm gnugo.tar.gz
 RUN ./configure --without-readline --disable-color \

@@ -32,6 +32,9 @@ pub struct Can {
     pub abort: bool,
     /// Offer a draw.
     pub draw: bool,
+    /// Go berserk now: halve the user's own clock for a point more if they win (a Club arena
+    /// on the Bragd server).
+    pub berserk: bool,
 }
 
 /// A server Bragd plays on, for one window: the Play online page drives it and reads its
@@ -89,6 +92,11 @@ pub trait Play: Send + Sync {
     fn abort(&self) -> Result<(), String>;
     /// Agrees to the dead stones the server marks while a go Game's score is counted.
     fn accept_score(&self) -> Result<(), String> {
+        Err(bragd_core::t!("online.error.no_game"))
+    }
+    /// Goes berserk in the Game shown: half the user's clock and no increment, for a point
+    /// more if they win. Only a Club arena on the Bragd server has it.
+    fn berserk(&self) -> Result<(), String> {
         Err(bragd_core::t!("online.error.no_game"))
     }
     /// Back to the lobby from a Game that is over.

@@ -91,9 +91,47 @@ impl Position {
         Position::from_parts(layout, layout, to_move).expect("the opening array is legal")
     }
 
+    /// Nackgammon's array, `to_move` first: two on the 24-point, two on the 23, four on the
+    /// 13, three on the 8 and four on the 6. The rules are backgammon's; only the start differs.
+    pub fn nackgammon_with(to_move: Side) -> Position {
+        let layout = Layout {
+            points: &[(24, 2), (23, 2), (13, 4), (8, 3), (6, 4)],
+            bar: 0,
+            off: 0,
+        };
+        Position::from_parts(layout, layout, to_move).expect("the nackgammon array is legal")
+    }
+
+    /// Hypergammon's array with `checkers` (1 to 3) a side, `to_move` first: one each on the
+    /// 24, 23 and 22-points, as many as there are. `None` for any other count.
+    pub fn hypergammon_with(to_move: Side, checkers: u8) -> Option<Position> {
+        let all = [(24, 1), (23, 1), (22, 1)];
+        let points = all.get(..usize::from(checkers).checked_sub(1)? + 1)?;
+        let layout = Layout { points, bar: 0, off: 0 };
+        Position::from_parts_of(layout, layout, to_move, checkers)
+    }
+
+    /// Whether this is one of the arrays a game starts from, with either side to move: backgammon's,
+    /// nackgammon's, or hypergammon's.
+    pub fn is_an_opening_array(&self) -> bool {
+        let to_move = self.to_move;
+        *self == Position::starting_with(to_move)
+            || *self == Position::nackgammon_with(to_move)
+            || (1..=3).any(|n| Position::hypergammon_with(to_move, n) == Some(*self))
+    }
+
     /// Builds a position, checking that each side has fifteen checkers
     /// somewhere and that no point is claimed by both.
     pub fn from_parts(white: Layout, black: Layout, to_move: Side) -> Option<Position> {
+        Position::from_parts_of(white, black, to_move, CHECKERS)
+    }
+
+    /// [`Position::from_parts`] with `checkers` a side (1 to fifteen) in place of fifteen, as
+    /// hypergammon plays.
+    pub fn from_parts_of(white: Layout, black: Layout, to_move: Side, checkers: u8) -> Option<Position> {
+        if !(1..=CHECKERS).contains(&checkers) {
+            return None;
+        }
         let mut position = Position {
             points: [Point::EMPTY; POINTS],
             bar: [white.bar, black.bar],
@@ -113,7 +151,7 @@ impl Position {
                 position.points[index] = Point::of(side, count);
                 total = total.checked_add(count)?;
             }
-            if total != CHECKERS {
+            if total != checkers {
                 return None;
             }
         }
@@ -143,7 +181,7 @@ impl Position {
         self.off[side.index()]
     }
 
-    /// Every checker `side` owns. It is always [`CHECKERS`].
+    /// Every checker `side` owns: [`CHECKERS`], or fewer in hypergammon.
     pub fn checkers(&self, side: Side) -> u8 {
         let on_board: u8 = self
             .points
@@ -180,11 +218,11 @@ impl Position {
             .find(|&number| self.point(side, number).held_by(side))
     }
 
-    /// Whoever has borne off all fifteen, if anybody has.
+    /// Whoever has borne off all their checkers, if anybody has.
     pub fn winner(&self) -> Option<Side> {
         Side::ALL
             .into_iter()
-            .find(|&side| self.off(side) == CHECKERS)
+            .find(|&side| self.off(side) > 0 && self.off(side) == self.checkers(side))
     }
 
     /// Every play the side to move could make with a single die.

@@ -241,6 +241,7 @@ impl Game {
             entries: self.entries.clone(),
             dead: (self.phase == "stone removal").then(|| points(&self.removed, self.size)),
             part: 0,
+            berserk: [false; 2],
         }
     }
 
@@ -250,8 +251,8 @@ impl Game {
         }
         let why = if self.outcome.is_empty() { t!("online.status.other") } else { self.outcome.clone() };
         match self.players.iter().position(|p| Some(p.id) == self.winner) {
-            Some(0) => format!("{} · {why}", t!("play.wins", "side" => t!("side.black"))),
-            Some(_) => format!("{} · {why}", t!("play.wins", "side" => t!("side.white"))),
+            Some(0) => format!("{} · {why}", t!("outcome.go.won.black")),
+            Some(_) => format!("{} · {why}", t!("outcome.go.won.white")),
             None => why,
         }
     }
@@ -671,7 +672,7 @@ impl Play for Ogs {
     }
 
     fn can(&self) -> Can {
-        Can { takeback: false, cancel: true, abort: true, draw: false }
+        Can { takeback: false, cancel: true, abort: true, draw: false, berserk: false }
     }
 
     fn ready(&self) -> bool {

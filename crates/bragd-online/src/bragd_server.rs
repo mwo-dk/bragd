@@ -174,6 +174,8 @@ pub struct FriendsView {
     pub blocked: Vec<String>,
     pub clubs: Vec<Club>,
     pub club_friends: bool,
+    /// The server's operator made the user a moderator: they may make open arenas.
+    pub moderator: bool,
     pub error: Option<String>,
     pub notice: Option<String>,
 }
@@ -612,6 +614,7 @@ impl BragdServer {
                 .map(|a| a.iter().map(|c| Club { id: s(&c["id"]), name: s(&c["name"]), code: s(&c["code"]), members: c["members"].as_u64().unwrap_or(0) }).collect())
                 .unwrap_or_default(),
             club_friends: st["club_friends"].as_bool().unwrap_or(false),
+            moderator: st["moderator"].as_bool().unwrap_or(false),
             error: i.error.clone(),
             notice: i.notice.clone(),
         }
@@ -712,6 +715,7 @@ impl BragdServer {
             entries,
             dead: None,
             part: part.len(),
+            berserk: [0, 1].map(|i| g["berserk"]["sides"][i] == true),
         }
     }
 
@@ -787,7 +791,9 @@ impl Play for BragdServer {
     /// A Family whose Games are always won has no draw to offer; the referee refuses it too.
     fn can(&self) -> Can {
         let draw = self.shown().and_then(|g| bragd_games::variant(&s(&g["variant"])).ok()).is_none_or(|v| v.family().draws());
-        Can { takeback: false, cancel: true, abort: false, draw }
+        // The referee says when the user may still go berserk, and refuses it otherwise.
+        let berserk = self.shown().is_some_and(|g| g["berserk"]["may"] == true);
+        Can { takeback: false, cancel: true, abort: false, draw, berserk }
     }
 
     fn ready(&self) -> bool {
@@ -989,6 +995,10 @@ impl Play for BragdServer {
 
     fn resign(&self) -> Result<(), String> {
         self.act("resign", json!({}))
+    }
+
+    fn berserk(&self) -> Result<(), String> {
+        self.act("berserk", json!({}))
     }
 
     fn abort(&self) -> Result<(), String> {

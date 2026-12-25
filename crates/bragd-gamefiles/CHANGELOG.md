@@ -1,0 +1,33 @@
+# Changelog of bragd-gamefiles
+
+Its own version, apart from Bragd's. Each release is a pull request of its own ([Shared crates](https://github.com/mwo-dk/bragd/blob/master/docs/reference/shared-crates.md#releasing-a-crate)). Changes not yet published are under *Unreleased*.
+
+## Unreleased
+
+## 0.3.0 (2026-12-24)
+
+**Breaking**, with rules-tafl 0.2.0, whose changes its tafl reader hands on (`tafl::Ply::after` is a `rules_tafl::Position`).
+
+- Tafl: records of berserk games (`^`, `=` and `^=` moves, `ber`), with knights, commanders, mercenaries and guards, on boards of 7 to 19 squares, under OpenTafl's threefold rule (`tfr`, a draw unless the record says otherwise, in place of a ruleset's ban on repeating). `tafl::Ply::captured` has a mercenary taken, who stays on the board.
+- Needs rules-backgammon 0.2.
+- SCID and ChessBase: how many games a database says it holds and whether its names file was cut short (`stated`, `names_cut`, `missing`, `has_moves`).
+
+## 0.2.2 (2026-12-15)
+
+- A draughts file with an impossible plain move stops there instead of showing a wrong board.
+
+## 0.2.1 (2026-12-14)
+
+- What bragd-boards 0.1.1 needs to play shogi, xiangqi and draughts.
+
+## 0.2.0 (2026-12-11)
+
+- Senet and Royal Game of Ur games in `.senet` and `.ur` files, backgammon matches from `.mat` and SGF, and tafl games from OpenTafl's `.otg` records.
+
+## 0.1.1 (2026-12-10)
+
+- A FEN with a 0 in a run of empty squares is read again.
+
+## 0.1.0 (2026-12-06)
+
+- The first version: the readers of every Family, the games pass and table, and the position index with its opening tree.

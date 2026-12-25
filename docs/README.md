@@ -46,6 +46,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 |---|---|
 | [Knowledge](knowledge/README.md) | The area's pages, and how Foreign databases, Libraries and Sources fit together |
 | [Foreign databases](knowledge/foreign-databases.md) | Opening PGN, SCID, ChessBase, SGF, KIF, CSA and PDN files in place, the list, replay, Save as |
+| [Game records](knowledge/game-records.md) | Senet, Ur, backgammon and tafl files opened in place and replayed on their boards |
 | [Libraries](knowledge/libraries.md) | Bragd's own store, importing, where it is kept |
 | [Duplicates](knowledge/duplicates.md) | How a Duplicate is found, merging, Source priority, Near-duplicates |
 | [Slices](knowledge/slices.md) | Named queries, live or kept as a copy, position search |
@@ -97,6 +98,8 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 | [Tournaments](clubs/tournaments.md) | Swiss and round-robin Tournaments on the night: check-in, pairing, changing a pairing, results, FIDE tiebreaks, publishing and exports |
 | [Team Leagues](clubs/leagues.md) | Team Leagues: Teams in board order, Berger Rounds, line-ups, board results, standings by match points then board points |
 | [Online Tournaments](clubs/online-tournaments.md) | A Club's Tournament run by the Bragd server: joining after the rules, absent and disconnected players, Director in the loop, spectators and Side boards, results and Club ratings brought home |
+| [Club arenas](clubs/arenas.md) | An online Tournament with no Rounds for a fixed time: whoever is free is paired at once, streak scoring, joining late, taking a break, results and Club ratings brought home |
+| [Open arenas](clubs/open-arenas.md) | An arena of no Club, made by a server moderator: anyone signed in joins within its rating limits and rated Games, reports reach the moderators, who remove a player and void their results |
 | [Reporting results to your federation](clubs/reporting-results.md) | Which file to send FIDE and your national federation after a Tournament or League, country by country |
 
 ## [Look](look/README.md)
@@ -138,6 +141,7 @@ New here? Start with [Installing Bragd](getting-started/install.md), [The instal
 | [Round-robin, knockout and Scheveningen](reference/round-robin-and-knockout.md) | Berger tables, knockout brackets with seeds and byes, and team-against-team matches |
 | [Monrad and Nordic Swiss](reference/monrad.md) | The Danish Chess Union's Monrad system and its Dansk Schweizer, and how they were tested |
 | [Drop-in tournament](reference/drop-in.md) | Club evenings where whoever turns up is paired, and the season's standings |
+| [Shared crates](reference/shared-crates.md) | The crates published for other programs, what Coxswain uses each for, and how one is released |
 
 ## [Rules](rules/README.md)
 

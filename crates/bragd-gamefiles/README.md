@@ -182,8 +182,10 @@ White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand 
 ```
 
 - `;` and `#` lines before the first game are comments; a `[Name "value"]` comment is a tag.
-  `[Variation]` other than `Backgammon` is refused with `Error::Unsupported`; `[Crawford "Off"]`
-  turns the Crawford rule off.
+  `[Variation]` names the array each game starts from: `Backgammon`, `NackGammon`, or
+  hypergammon with 1 to 3 checkers a side (`Hypergammon1`, `3-chequer hypergammon`; 3 when no
+  number is given). Any other is refused with `Error::Unsupported`. `[Crawford "Off"]` turns the
+  Crawford rule off.
 - `N point match` gives the match length (0, or none, for money play).
 - Each game starts at a `Game N` line. The next line has the players and their scores.
 - Each numbered line has White's entry on the left and Black's on the right. An entry alone on a
@@ -192,6 +194,8 @@ White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand 
   off, `*` for a hit. A checker's steps may be written as one (`24/13` for 6-5) and the same move
   twice as `13/7(2)`: the reader plays the legal turn they name, taking the one that hits least
   when they name several.
+- `Beavers => N` and `Raccoons => N` are read as the player's take and a double at once
+  (`Kind::Take`, then `Kind::Double`), which the other player must take.
 - `Wins N points` must agree with how the game ended. When it has not ended, the other player
   resigned: `N` is the cube times one, two or three.
 - The Crawford game is the first in which one player, not both, is a point from winning the
@@ -202,15 +206,17 @@ White is the `.mat` file's left-hand player and SGF's `W`; Black the right-hand 
 As in [the SGF backgammon spec](https://www.red-bean.com/sgf/backgammon.html): points `a` (White's
 1-point, Black's 24-point) to `x`, `y` the bar and `z` borne off. A move is the dice, then each
 checker's from and to. `MI` gives the match length (`length`) and the scores (`ws`, `bs`); `PW`
-and `PB` the players; `RU` the Crawford game (`CrawfordGame`) or no cube (`NoCube`);
-`AE`, `AW`, `AB`, `PL`, `CV` and `CO` (or `CP`) a position and cube set up; `RE` the result,
-checked like `Wins`. Only each game's main line is read; `DI` (dice set without a move) is skipped.
+and `PB` the players; `RU` the Crawford game (`CrawfordGame`), no cube (`NoCube`) or the array
+(`Nackgammon`, `Hypergammon1` to `Hypergammon3`); `AE`, `AW`, `AB`, `PL`, `CV` and `CO` (or `CP`)
+a position and cube set up; `DI` the dice of the next move, or at the game's end dice thrown and
+not played; `RE` the result, checked like `Wins`. A `double` straight after the other player's
+is a beaver or a raccoon. Only each game's main line is read.
 
 ### What stops a game
 
 A word that is not what the format has there stops the game with `Error::Unreadable`; an action
-the rules refuse with `Error::Refused` and the rules' `PlayError`; a beaver, a variant
-(Nackgammon, Hypergammon) or another SGF game with `Error::Unsupported`; a result that is not
+the rules refuse with `Error::Refused` and the rules' `PlayError`; another variant or another
+SGF game with `Error::Unsupported`; a result that is not
 the board's with `Error::Result`. At most `MAX_GAMES` (10,000) games of a match and
 `MAX_ACTIONS` (10,000) actions of a game are read.
 
@@ -236,22 +242,36 @@ tag.
 - **Tags** are `[name:value]`, kept in the file's order. `attackers`, `defenders`, `event`,
   `site`, `date` and `result` (`1` the attackers won, `-1` the defenders, `0` a draw, `?`) are
   the usual ones. `position` sets up a position on the rules tag's board.
-- **The rules tag** is OpenTafl Notation's rules string. The reader finds the one of
-  `rules-tafl`'s rulesets (Copenhagen, Fetlar, brandubh, tablut) it describes, by `dim`, `esc`,
-  `ks`, `ka`, `sw`, `efe` and `surf`, with OpenTafl's defaults for those left out. `atkf` says who
-  moves first, and `start` (or `starti`, rank by rank from the top) where the pieces stand. The
-  rest must say what Bragd's rulesets do (the corners and the throne as they are, no speed limit,
-  no berserk moves, no pieces but soldiers and the king), or the game stops with
-  `Error::Unsupported` and the entry. `name`, `tfr` and the rules of pieces Bragd has none of are
-  not looked at: repetition follows the ruleset.
-- **Turns** are a number and a move of each side: `12. d1-d3 h6-h9`. A move is `from-to`, with
-  an optional piece letter before it (`Ke5-e1`), captures after `x` (`f4-f6xe6/g5`) and info
-  symbols after (`+`, `-`, `++`, `--`). Captures written must be the ones the rules take
+- **The rules tag** is OpenTafl Notation's rules string. Its rules entries are read by
+  `rules_tafl::Rules::set_otn`, over OpenTafl's defaults (`rules_tafl::rules::OTN_DEFAULTS`):
+  `esc`, `ks` (`s`, `c`, `m`, `w`), `ka` (`y`, `a`, `h`, `n`), `sw`, `efe`, `surf`, the
+  throne's `cenp`, `cenhe`, `cenh` and `cenre`, the squares of the corners and the throne
+  (`cor`, `cen`) and the corners' `corh`, fortresses (`afor`, `dfor` and their `h`, `p`, `s` and
+  `re` lists), speed limits (`spd`), Linnaean capture (`linc`), jumps (`kj`, `nj`, `cj`, `mj`,
+  `gj`), berserk moves (`ber`) and the threefold rule (`tfr`, a draw by default; it replaces any
+  ban on repeating). The reader finds the one of `rules-tafl`'s rulesets
+  (Copenhagen, Fetlar, brandubh, tablut) they describe. When none has those rules, the rules are
+  the nearest ruleset of the board's size with the tag's in place of its own, under the nearest
+  one's `key`. A board none of them has (13 to 19 squares, odd) takes every ruleset on that
+  board, and the nearest of them. `Game::rules` is their `Ruleset`, and `Game::full_rules` the
+  `rules_tafl::Rules` with the ones a `Ruleset` cannot say (`ks:c`, `ka:a`, `ka:h`, `cenh` naming
+  the defenders, and everything after the throne's lists above). `atkf` says who moves first, and `start` (or `starti`, rank by rank from the
+  top) where the pieces stand: soldiers, the king, knights, commanders, mercenaries and guards
+  (`t`, `K`, `n`, `c`, `m`, `g`, upper case for the defenders). The rest must say what Bragd's
+  rulesets can (only the king on a corner or the throne, no attackers' king, a piece list that
+  names a side's other pieces names its soldiers too), or the game stops with
+  `Error::Unsupported` and the entry. `name` is not looked at.
+- **Turns** are a number and a move of each side: `12. d1-d3 h6-h9`, and in a berserk game the
+  extra moves of a piece that captured. A move is `from-to`, a jump `from^to`, a berserk move
+  `from=to` and a berserk jump `from^=to`, with an optional piece letter before it (`Ke5-e1`),
+  captures after `x` (`f4-f6xe6/g5`) and info symbols after (`+`, `-`, `++`, `--`). A jump must
+  pass over a piece and a berserk move must be the berserker's (`Error::Unreadable`). Captures written must be the ones the rules take
   (`Error::Captures`); none written is not checked. `---` is a resignation by the side to move.
 - `[...]` blocks after the first turn are comments, and turns of a variation (`2a.1.1a.`) are
   skipped: only the main line is read.
 
-For each move it gives who moved, the move, the squares it captured and the position after it
+For each move it gives who moved, the move, the squares it captured (a mercenary taken stays,
+on the other side) and the position after it
 (`Position::piece_at` for each square, and the side to move). A move the rules refuse stops the
 game with `Error::Refused` and the rules' `MoveError`; a word that is no move with
 `Error::Unreadable`; a `result` tag that the board or a resignation contradicts with

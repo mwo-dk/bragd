@@ -298,7 +298,7 @@ pub fn online_move(server: String, entry: String) -> Res<()> {
     self::server(&server)?.play(&entry)
 }
 
-/// A Game action: `draw`/`no_draw`, `takeback`/`no_takeback`, `resign`, `abort`, `score` (agree
+/// A Game action: `draw`/`no_draw`, `takeback`/`no_takeback`, `resign`, `berserk`, `abort`, `score` (agree
 /// to the dead stones) or `leave`.
 #[tauri::command(async)]
 pub fn online_action(server: String, what: String) -> Res<()> {
@@ -309,6 +309,7 @@ pub fn online_action(server: String, what: String) -> Res<()> {
         "takeback" => o.takeback(true),
         "no_takeback" => o.takeback(false),
         "resign" => o.resign(),
+        "berserk" => o.berserk().inspect(|_| bragd_core::tips::used("berserk")),
         "abort" => o.abort(),
         "score" => o.accept_score(),
         "leave" => {

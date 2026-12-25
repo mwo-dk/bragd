@@ -110,13 +110,15 @@
     choose = [];
     run(() => api.onlineMove(server, entry));
   }
-  /** T throws, as on Play, when the button is there. */
+  /** T throws, as on Play, and H goes berserk in an arena, when the button is there. */
   function onKey(/** @type {KeyboardEvent} */ e) {
-    if (playKey(e) !== "throw" || !throwMove || busy || overlaid()) return;
+    const k = playKey(e);
+    if (busy || overlaid() || !((k === "throw" && throwMove) || (k === "berserk" && view?.can.berserk))) return;
     e.preventDefault();
-    playEntry("throw");
+    if (k === "throw") playEntry("throw");
+    else act("berserk");
     api.keyUsed();
-    actionRan("throw", true);
+    actionRan(k, true);
   }
   function pick(/** @type {any[]} */ moves) {
     // Backgammon on the Bragd server: one checker at a time, as in local Play; Rust sends the turn.
@@ -255,7 +257,7 @@
     <div class="game" bind:clientHeight={gameH}>
       <div class="board-side" style:max-width={fit} bind:offsetHeight={sideH}>
         {#if st}
-          <div class="player"><span>{game.names[seats[0]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[0]}>{view.clocks[seats[0]].left}{#if view.clocks[seats[0]].byoyomi}<small class="byo">{view.clocks[seats[0]].byoyomi}</small>{/if}</span>{/if}</div>
+          <div class="player"><span>{game.names[seats[0]]}{#if game.berserk[seats[0]]} <small>{t("online.berserk")}</small>{/if}</span>{#if timed}<span class="clock" class:running={game.running === seats[0]}>{view.clocks[seats[0]].left}{#if view.clocks[seats[0]].byoyomi}<small class="byo">{view.clocks[seats[0]].byoyomi}</small>{/if}</span>{/if}</div>
           {@render tray(seats[0])}
           <div class="board-wrap" bind:offsetHeight={wrapH}>
             {#if (view.gameFamily ?? family.id) === "backgammon"}
@@ -265,7 +267,7 @@
             {/if}
           </div>
           {@render tray(seats[1])}
-          <div class="player"><span>{game.names[seats[1]]}</span>{#if timed}<span class="clock" class:running={game.running === seats[1]}>{view.clocks[seats[1]].left}{#if view.clocks[seats[1]].byoyomi}<small class="byo">{view.clocks[seats[1]].byoyomi}</small>{/if}</span>{/if}</div>
+          <div class="player"><span>{game.names[seats[1]]}{#if game.berserk[seats[1]]} <small>{t("online.berserk")}</small>{/if}</span>{#if timed}<span class="clock" class:running={game.running === seats[1]}>{view.clocks[seats[1]].left}{#if view.clocks[seats[1]].byoyomi}<small class="byo">{view.clocks[seats[1]].byoyomi}</small>{/if}</span>{/if}</div>
         {:else}
           <p>{t("online.no_rules", { variant: game.variantName, site: view.server.site })}</p>
           <button class="link" onclick={() => api.openUrl(game.url)}>{t("online.open_on", { site: view.server.site })}</button>
@@ -328,6 +330,9 @@
           {:else}
             {#if game.entries.length < 2 && view.can.abort}
               <button onclick={() => act("abort")} disabled={busy}>{t("online.abort")}</button>
+            {/if}
+            {#if view.can.berserk}
+              <button onclick={() => (act("berserk"), actionRan("berserk", false))} disabled={busy} aria-keyshortcuts="H" title={t("online.berserk_hint")}>{t("online.berserk")} <kbd>H</kbd></button>
             {/if}
             {#if view.can.draw}
               <button onclick={() => act("draw")} disabled={busy || game.offering[0]}>{game.offering[0] ? t("online.draw_sent") : t("online.offer_draw")}</button>

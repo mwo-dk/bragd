@@ -1,4 +1,4 @@
-//! The protocols engines speak, as pure dialects: each turns Bragd's requests (start, set a
+//! The protocols engines speak, as pure dialects: each turns a caller's requests (start, set a
 //! position, think within a limit, stop, quit) into the lines its engines read, and the lines
 //! they write back into events. No dialect runs anything, so each is tested with transcripts.
 //!
@@ -12,10 +12,7 @@
 //! | GNU Backgammon's command line | GNU Backgammon | Backgammon |
 //!
 //! Moves go to and come from the engine in its own notation (UCI's `e2e4`, USI's `7g7f`, GTP's
-//! `D4`, Hub's `32-28`, GNU Backgammon's `8/5 6/5`). `crate::seam` turns them into the
-//! entries of `bragd-games` and back.
-
-use serde::{Deserialize, Serialize};
+//! `D4`, Hub's `32-28`, GNU Backgammon's `8/5 6/5`); the caller turns them into its own.
 
 pub mod gnubg;
 pub mod gtp;
@@ -25,8 +22,9 @@ pub mod uci;
 use crate::options::EngineOption;
 
 /// The protocol an engine speaks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum Protocol {
     Uci,
     Ucci,
@@ -39,12 +37,12 @@ pub enum Protocol {
 
 impl Protocol {
     /// A fresh dialect of this protocol.
-    pub fn dialect(self) -> Box<dyn Dialect> {
+    pub fn dialect(self) -> Dialect {
         match self {
-            Protocol::Uci | Protocol::Ucci | Protocol::Usi => Box::new(uci::Uci::new(self)),
-            Protocol::Gtp => Box::new(gtp::Gtp::default()),
-            Protocol::Hub => Box::new(hub::Hub),
-            Protocol::Gnubg => Box::new(gnubg::Gnubg::default()),
+            Protocol::Uci | Protocol::Ucci | Protocol::Usi => Dialect::Uci(uci::Uci::new(self)),
+            Protocol::Gtp => Dialect::Gtp(gtp::Gtp::default()),
+            Protocol::Hub => Dialect::Hub(hub::Hub),
+            Protocol::Gnubg => Dialect::Gnubg(gnubg::Gnubg::default()),
         }
     }
 }
@@ -52,7 +50,8 @@ impl Protocol {
 /// Where a Game starts: its Variant's own start, or a set-up position in the notation the
 /// protocol takes (FEN for UCI and UCCI, SFEN for USI, a Hub position for Scan, GNU
 /// Backgammon's `PositionID:MatchID`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Start {
     #[default]
     Initial,
@@ -61,7 +60,8 @@ pub enum Start {
 
 /// A position to think about: a Variant (its key, `chess`, `xiangqi`, `go19`), where it
 /// started, and the moves played since, in the engine's notation.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Position {
     pub variant: String,
     pub start: Start,
@@ -98,7 +98,8 @@ impl Position {
 }
 
 /// What ends an engine's thinking about a position.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Limit {
     /// So many milliseconds.
     Time(u32),
@@ -106,7 +107,7 @@ pub enum Limit {
     Depth(u32),
     /// So many positions searched (visits for KataGo).
     Nodes(u64),
-    /// A game clock (`matches::clock`): the mover's time left and the other Side's, in
+    /// A game clock: the mover's time left and the other Side's, in
     /// milliseconds, the increment per move, the moves to the next period, and whether the
     /// mover is the first Side.
     Clock { own: u32, other: u32, inc: u32, to_go: Option<u32>, first: bool },
@@ -127,7 +128,8 @@ impl Limit {
 
 /// An engine's evaluation, from the side to move's view when a dialect reads it, and from the
 /// first Side's view in an `Analysis`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Score {
     /// Centipawns (chess, xiangqi, shogi; draughts in hundredths of a man).
     Cp(i32),
@@ -180,30 +182,31 @@ impl Score {
 }
 
 /// As the Position store keeps it.
-impl From<Score> for bragd_positions::Score {
-    fn from(s: Score) -> bragd_positions::Score {
+impl From<Score> for crate::annotation::Score {
+    fn from(s: Score) -> crate::annotation::Score {
         match s {
-            Score::Cp(c) => bragd_positions::Score::Cp(c),
-            Score::Mate(m) => bragd_positions::Score::Mate(m),
-            Score::Go { winrate, lead } => bragd_positions::Score::WinRate { win: winrate as f64, lead: lead as f64 },
-            Score::Equity(e) => bragd_positions::Score::Equity(e as f64),
+            Score::Cp(c) => crate::annotation::Score::Cp(c),
+            Score::Mate(m) => crate::annotation::Score::Mate(m),
+            Score::Go { winrate, lead } => crate::annotation::Score::WinRate { win: winrate as f64, lead: lead as f64 },
+            Score::Equity(e) => crate::annotation::Score::Equity(e as f64),
         }
     }
 }
 
-impl From<bragd_positions::Score> for Score {
-    fn from(s: bragd_positions::Score) -> Score {
+impl From<crate::annotation::Score> for Score {
+    fn from(s: crate::annotation::Score) -> Score {
         match s {
-            bragd_positions::Score::Cp(c) => Score::Cp(c),
-            bragd_positions::Score::Mate(m) => Score::Mate(m),
-            bragd_positions::Score::WinRate { win, lead } => Score::Go { winrate: win as f32, lead: lead as f32 },
-            bragd_positions::Score::Equity(e) => Score::Equity(e as f32),
+            crate::annotation::Score::Cp(c) => Score::Cp(c),
+            crate::annotation::Score::Mate(m) => Score::Mate(m),
+            crate::annotation::Score::WinRate { win, lead } => Score::Go { winrate: win as f32, lead: lead as f32 },
+            crate::annotation::Score::Equity(e) => Score::Equity(e as f32),
         }
     }
 }
 
 /// One of the engine's reports while it thinks.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Info {
     pub depth: Option<u32>,
     /// Which of its lines, from 1.
@@ -215,7 +218,8 @@ pub struct Info {
 }
 
 /// The move the engine settled on.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Best {
     /// None: it has no move (mated, stalemated, no legal move).
     pub mv: Option<String>,
@@ -223,7 +227,8 @@ pub struct Best {
 }
 
 /// What an engine said.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Event {
     Info(Info),
     Best(Best),
@@ -232,7 +237,8 @@ pub enum Event {
 }
 
 /// What an engine says about itself when it starts.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct About {
     /// Its name, as it gives it (`Stockfish 17.1`).
     pub name: String,
@@ -257,29 +263,82 @@ pub enum Step {
     Ready(String),
 }
 
-/// A protocol, as a state machine over lines. Every text it returns is whole lines, each
-/// ending in `\n`; an empty text sends nothing.
-pub trait Dialect: Send {
-    fn protocol(&self) -> Protocol;
-    /// What starts the handshake.
-    fn hello(&self) -> String;
-    /// One line of the handshake read into `about`.
-    fn greeted(&mut self, line: &str, about: &mut About) -> Step;
-    /// Sets the option `name` to `value`, both as the engine names them.
-    fn set_option(&self, name: &str, value: &str) -> String;
-    /// Sets up `p`, with the options the Variant needs (`UCI_Variant`, `UCI_Chess960`).
-    fn position(&mut self, about: &About, p: &Position) -> String;
-    /// What tells it a new Game starts; empty where `position` already starts afresh.
-    fn new_game(&self) -> String {
-        String::new()
+/// A protocol, as a state machine over lines: one variant per protocol, so each call is a
+/// `match`. Every text it returns is whole lines, each ending in `\n`; an empty text sends
+/// nothing. It runs nothing: the caller starts the engine, writes the texts to its input and
+/// hands each line of its output to `greeted` or `read`.
+#[derive(Clone, Debug)]
+pub enum Dialect {
+    /// UCI, USI and UCCI.
+    Uci(uci::Uci),
+    Gtp(gtp::Gtp),
+    Hub(hub::Hub),
+    Gnubg(gnubg::Gnubg),
+}
+
+/// `$call` on whichever dialect `$d` holds.
+macro_rules! each {
+    ($d:expr, $x:ident => $call:expr) => {
+        match $d {
+            Dialect::Uci($x) => $call,
+            Dialect::Gtp($x) => $call,
+            Dialect::Hub($x) => $call,
+            Dialect::Gnubg($x) => $call,
+        }
+    };
+}
+
+impl Dialect {
+    pub fn protocol(&self) -> Protocol {
+        each!(self, d => d.protocol())
     }
+
+    /// What starts the handshake.
+    pub fn hello(&self) -> String {
+        each!(self, d => d.hello())
+    }
+
+    /// One line of the handshake read into `about`.
+    pub fn greeted(&mut self, line: &str, about: &mut About) -> Step {
+        each!(self, d => d.greeted(line, about))
+    }
+
+    /// Sets the option `name` to `value`, both as the engine names them.
+    pub fn set_option(&self, name: &str, value: &str) -> String {
+        each!(self, d => d.set_option(name, value))
+    }
+
+    /// Sets up `p`, with the options the Variant needs (`UCI_Variant`, `UCI_Chess960`).
+    pub fn position(&mut self, about: &About, p: &Position) -> String {
+        each!(self, d => d.position(about, p))
+    }
+
+    /// What tells it a new Game starts; empty where `position` already starts afresh.
+    pub fn new_game(&self) -> String {
+        match self {
+            Dialect::Uci(d) => d.new_game(),
+            _ => String::new(),
+        }
+    }
+
     /// Starts thinking about the position set, for `lines` lines where the engine can.
-    fn go(&mut self, about: &About, limit: Limit, lines: u32) -> String;
+    pub fn go(&mut self, about: &About, limit: Limit, lines: u32) -> String {
+        each!(self, d => d.go(about, limit, lines))
+    }
+
     /// What one line the engine wrote says.
-    fn read(&mut self, line: &str) -> Vec<Event>;
+    pub fn read(&mut self, line: &str) -> Vec<Event> {
+        each!(self, d => d.read(line))
+    }
+
     /// What tells it to stop and name its move; empty where the protocol has none.
-    fn stop(&self) -> String;
-    fn quit(&self) -> String;
+    pub fn stop(&self) -> String {
+        each!(self, d => d.stop())
+    }
+
+    pub fn quit(&self) -> String {
+        each!(self, d => d.quit())
+    }
 }
 
 /// The word after `key` in `w`.

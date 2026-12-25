@@ -18,6 +18,8 @@ pub struct Dialect {
     pub server: &'static Server,
     pub oauth: Oauth,
     pub variants: Variants,
+    /// The key of the Game family it plays, which names its win texts.
+    pub family: &'static str,
     /// The seats' colours in its API, the first to move first: `white`, `black`.
     pub colours: [&'static str; 2],
     /// The times offered for a real-time Game, as [`Time`] writes them.
@@ -42,6 +44,7 @@ pub const LICHESS: Dialect = Dialect {
     // Lichess needs no registration: any name is Bragd's.
     oauth: Oauth { authorize: "/oauth", token: "/api/token", client_id: "bragd", scopes: SCOPES },
     variants: game::LICHESS,
+    family: "chess",
     colours: ["white", "black"],
     // Rapid and classical: what the Board API plays in real time.
     times: &["10+0", "10+5", "15+10", "30+0", "30+20"],
@@ -57,6 +60,7 @@ pub const LISHOGI: Dialect = Dialect {
     server: &server::LISHOGI,
     oauth: Oauth { authorize: "/oauth", token: "/api/token", client_id: "bragd", scopes: SCOPES },
     variants: game::LISHOGI,
+    family: "shogi",
     colours: ["sente", "gote"],
     // Lishogi's Board API takes a Game of at least 15 minutes' estimated length when rated
     // (main time + 25 × byoyomi), and a rated Game has one byoyomi period and no increment.

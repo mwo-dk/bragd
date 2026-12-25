@@ -384,6 +384,24 @@ fn game_step(variant: String, initial: Option<String>, entries: Vec<String>, par
     bragd_games::step(&variant, initial.as_deref(), &entries, &part)
 }
 
+/// Senet and Ur: saves the Game played as a `.senet` or `.ur` file where the user picks, with
+/// its players (empty: not named) and `date` (`YYYY.MM.DD`). The path saved to, or none when
+/// the user cancelled.
+#[tauri::command(async)]
+fn game_save_as(variant: String, initial: Option<String>, entries: Vec<String>, players: [String; 2], date: String, app: tauri::AppHandle, ctx: tauri::State<'_, Ctx>) -> Result<Option<String>, String> {
+    let ext = if variant == "senet" { "senet" } else { "ur" };
+    let mut tags: Vec<(String, String)> = ["White", "Black"].into_iter().zip(players).filter(|(_, p)| !p.trim().is_empty()).map(|(k, p)| (k.to_string(), p)).collect();
+    let name = format!("{}.{ext}", date.replace('.', "-"));
+    tags.push(("Date".into(), date));
+    let text = bragd_library::records::write(&variant, initial.as_deref(), &entries, tags).ok_or_else(|| format!("{variant} Games are not saved as files"))?;
+    let title = i18n::tr("files.save_game", &[]);
+    let ask = files::Ask { title: title.clone(), save: Some(name), filters: vec![(title, vec![ext.into()])], ..Default::default() };
+    let Some(path) = files::pick_one(&app, &ctx.cfg(), &ask)? else { return Ok(None) };
+    bragd_core::fs::replace(&path, text.as_bytes(), false).map_err(|e| e.to_string())?;
+    bragd_core::tips::used(if ext == "senet" { "senet_files" } else { "ur_files" });
+    Ok(Some(path.display().to_string()))
+}
+
 /// The Rules page of a Family: its docs and its teaching positions.
 #[tauri::command(async)]
 fn rules_page(family: String) -> Result<rules::Page, String> {
@@ -465,6 +483,7 @@ fn main() {
             game_dead,
             game_throw,
             game_step,
+            game_save_as,
             rules_page,
             learn_steps,
             learn_try,
@@ -604,6 +623,7 @@ fn main() {
             knowledge::db_rows,
             knowledge::db_game,
             knowledge::db_import,
+            knowledge::db_import_check,
             knowledge::db_save_as,
             knowledge::db_save_to,
             knowledge::libraries_list,

@@ -17,7 +17,7 @@ use parquet::record::{Field, Row, RowAccessor};
 use parquet::schema::parser::parse_message_type;
 use rusqlite::types::Value;
 
-use crate::{Annotation, Commentary, Edition, Error, Evaluation, Merged, Result, Score, Store, annotation_columns};
+use crate::{Annotation, Commentary, Edition, Error, Evaluation, Merged, Result, Store, annotation_columns};
 
 /// The columns, as SQL selects them from `evaluations` (`v`) and from `annotations` (`a`), each
 /// with `editions` (`d`), and from `commentary` (`c`), and as Parquet holds them, in that order.
@@ -236,7 +236,7 @@ fn evaluation(row: &Row) -> Result<Evaluation> {
         variant: row.get_string(1)?.clone(),
         key: row.get_long(2)? as u64,
         edition: edition(row)?,
-        score: Score::from_columns(row.get_string(8)?, row.get_double(9)?, row.get_double(10)?)?,
+        score: crate::score_from_columns(row.get_string(8)?, row.get_double(9)?, row.get_double(10)?)?,
         depth: depth(row)?,
         line: row.get_string(12)?.clone(),
         time: row.get_long(13)?,

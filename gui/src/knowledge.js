@@ -23,6 +23,8 @@ export const dbRows = (/** @type {Obj} */ query, /** @type {number} */ from, /**
 export const dbGame = (/** @type {number} */ id) => invoke("db_game", { id });
 /** @returns {Promise<number>} */
 export const dbImport = () => invoke("db_import");
+/** What importing the open file would take: `{ ask, short, lines }`. @returns {Promise<any>} */
+export const dbImportCheck = () => invoke("db_import_check");
 /** @returns {Promise<any>} */
 export const dbSaveAs = () => invoke("db_save_as");
 /** @returns {Promise<any>} */

@@ -637,6 +637,71 @@ def databases():
         picker.unlink(missing_ok=True)
 
 
+def import_check():
+    """databases-import-check-390.png and -1100.png: a PGN file of 120,000 Games open, and the box
+    Import into Library shows before so large an import: its Games, disk and time."""
+    big = Path(_env()["DEMO_HOME"]) / "Games/big.pgn"
+    game = '[Event "Demo"]\n[White "White {n}"]\n[Black "Black"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n\n'
+    big.write_text("".join(game.format(n=n) for n in range(120_000)))
+    picker = stand_in_picker("/home/demo/Games/big.pgn")
+    config('[look]\nfile_picker = "coxswain"\n')
+    try:
+        def asking(d):
+            unfold(d)
+            nav(d, "chess", "Databases")
+            click(d, "Open a file…", "main")
+            d.wait(8)
+            click(d, "Import into Library", "main .bar")
+            d.wait(1.5)
+            js(d, "document.querySelector('main [role=alertdialog]')?.scrollIntoView({block: 'center'})")
+            d.wait(0.5)
+        widths("databases-import-check", asking)
+    finally:
+        config("")
+        picker.unlink(missing_ok=True)
+        big.unlink(missing_ok=True)
+
+
+# Game records read by their Family's own rules (`records`): the picture, the Family, the test
+# file, and how many steps into its replay the picture is taken.
+RECORDS = [("records-senet", "senet", "senet-test/full.senet", 40), ("records-ur", "ur", "ur-test/masters.ur", 30),
+           ("records-backgammon", "backgammon", "backgammon-test/club.mat", 7), ("records-tafl", "tafl", "tafl-test/brandubh.otg", 5),
+           ("records-hypergammon", "backgammon", "backgammon-test/hypergammon.sgf", 11),
+           ("records-tafl-fortress", "tafl", "tafl-test/foteviken.otg", 4),
+           ("records-tafl-berserk", "tafl", "tafl-test/berserk.otg", 3),
+           ("records-tafl-13", "tafl", "tafl-test/sea-battle-13.otg", 1),
+           ("records-tafl-15", "tafl", "tafl-test/tablut-15.otg", 1),
+           ("records-tafl-19", "tafl", "tafl-test/alea-evangelii.otg", 1)]
+
+
+def records():
+    """records-<family>-390.png and -1100.png: a test file of each Family read by its own rules
+    open under Databases, its first Game in replay some steps in, on the Family's board."""
+    home = Path(_env()["DEMO_HOME"])
+    src = HERE.parent.parent / "crates/bragd-gamefiles/src"
+    for name, family, file, steps in RECORDS:
+        to = home / "Games" / Path(file).name
+        to.write_bytes((src / file).read_bytes())
+        picker = stand_in_picker(f"/home/demo/Games/{to.name}")
+        config('[look]\nfile_picker = "coxswain"\n')
+        try:
+            def replay(d):
+                unfold(d)
+                nav(d, family, "Databases")
+                click(d, "Open a file…", "main")
+                d.wait(1.5)
+                js(d, "document.querySelector('main .body .row').click()")
+                d.wait(1.5)
+                js(d, f"document.querySelectorAll('main .moves button')[{steps}].click()")
+                d.wait(1)
+                js(d, "document.querySelector('main .replay')?.scrollIntoView()")
+            widths(name, replay)
+        finally:
+            config("")
+            picker.unlink(missing_ok=True)
+            to.unlink(missing_ok=True)
+
+
 def jobs():
     """jobs-390.png and -1100.png: the Jobs page with a background analysis of the Go club Slice
     running, slowly (`fake-engine.slow`), with Cancel."""
@@ -1143,6 +1208,29 @@ def friends():
             p.wait(5)
 
 
+def berserk():
+    """A Club arena's Game on Play with Friends against the fake Bragd server (`fake-online
+    bragd-arena`), before the user's first move: berserk-390.png and berserk-1100.png with the
+    Berserk button and its key H under the board."""
+    import subprocess
+    fake = HERE.parent.parent / "target/release/examples/fake-online"
+    for w, h in WIDTHS.items():
+        p = subprocess.Popen([str(fake), "bragd-arena"], stdout=subprocess.PIPE, text=True)
+        try:
+            url = p.stdout.readline().strip()
+            with Desktop(size=(w, h), env={"BRAGD_FRIENDS_URL": url, "BRAGD_FRIENDS_TOKEN": "fake-refresh"}, reach=[urlparse(url).port]) as d:
+                js(d, "const f = document.querySelector('nav button.fold'); if (f && f.textContent.trim() === '»') f.click();")
+                d.wait(0.4)
+                click(d, "Play with Friends", "nav")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .game .actions')?.scrollIntoView({block: 'center'});")
+                d.wait(0.5)
+                d.shot(HERE / f"berserk-{w}.png")
+        finally:
+            p.terminate()
+            p.wait(5)
+
+
 def online_tournaments():
     """Online Tournaments against the fake Bragd server (`fake-online bragd`): the director's view
     of Julehygge in Round 2, with a forfeit waiting, three boards, the standings and the
@@ -1171,6 +1259,56 @@ def online_tournaments():
                 js(d, "document.querySelector('main .ot')?.scrollIntoView();")
                 d.wait(0.5)
                 d.shot(HERE / f"online-tournaments-{w}.png")
+        finally:
+            p.terminate()
+            p.wait(5)
+
+
+def arenas():
+    """arenas-390.png and -1100.png: the director's view of the arena Julearena against the fake
+    Bragd server (`fake-online bragd`): its time left, the two Games on, the standings with Anna
+    on a streak, and the spectators' Chat."""
+    import subprocess
+    fake = HERE.parent.parent / "target/release/examples/fake-online"
+    for w, h in WIDTHS.items():
+        p = subprocess.Popen([str(fake), "bragd"], stdout=subprocess.PIPE, text=True)
+        try:
+            url = p.stdout.readline().strip()
+            with Desktop(size=(w, h), env={"BRAGD_FRIENDS_URL": url, "BRAGD_FRIENDS_TOKEN": "fake-refresh"}, reach=[urlparse(url).port]) as d:
+                js(d, "const f = document.querySelector('nav button.fold'); if (f && f.textContent.trim() === '»') f.click();")
+                d.wait(0.4)
+                click(d, "Play with Friends", "nav")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .ot button[aria-describedby=\"ot-t-arena\"]')?.click();")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .ot')?.scrollIntoView();")
+                d.wait(0.5)
+                d.shot(HERE / f"arenas-{w}.png")
+        finally:
+            p.terminate()
+            p.wait(5)
+
+
+def open_arenas():
+    """open-arenas-390.png and -1100.png: a moderator's view of the open arena Weekend arena
+    against the fake Bragd server (`fake-online bragd`): its rules with the rating limits, the
+    Report a player button, and the Moderator panel with one report."""
+    import subprocess
+    fake = HERE.parent.parent / "target/release/examples/fake-online"
+    for w, h in WIDTHS.items():
+        p = subprocess.Popen([str(fake), "bragd"], stdout=subprocess.PIPE, text=True)
+        try:
+            url = p.stdout.readline().strip()
+            with Desktop(size=(w, h), env={"BRAGD_FRIENDS_URL": url, "BRAGD_FRIENDS_TOKEN": "fake-refresh"}, reach=[urlparse(url).port]) as d:
+                js(d, "const f = document.querySelector('nav button.fold'); if (f && f.textContent.trim() === '»') f.click();")
+                d.wait(0.4)
+                click(d, "Play with Friends", "nav")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .ot button[aria-describedby=\"ot-t-open\"]')?.click();")
+                d.wait(2.5)
+                js(d, "document.querySelector('main .ot details')?.setAttribute('open', ''); document.querySelector('main .ot details')?.scrollIntoView({block: 'start'});")
+                d.wait(0.5)
+                d.shot(HERE / f"open-arenas-{w}.png")
         finally:
             p.terminate()
             p.wait(5)
@@ -1484,7 +1622,7 @@ def learn():
         d.shot(HERE / "learn-go-1100.png")
 
 
-ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "families": families, "sources": sources, "databases": databases, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
+ALL = {"learn": learn, "play": play, "library": library, "ur-solved": ur_solved, "matches": matches, "clubs": clubs, "tournaments": tournaments, "leagues": leagues, "wizard": wizard, "help": help_, "walk": walk, "extras": extras, "keyboard": keyboard, "boards": boards, "selfplay": selfplay, "engine": engine, "review": review, "screens": screens, "themes": themes, "players": players, "model": model, "commentary": commentary, "slice-commentary": slice_commentary, "background": background, "peers": peers, "engines": engines, "sharing": sharing, "online": online, "friends": friends, "online-tournaments": online_tournaments, "arenas": arenas, "berserk": berserk, "open-arenas": open_arenas, "families": families, "sources": sources, "databases": databases, "import-check": import_check, "records": records, "jobs": jobs, "jobs-short": jobs_short, "source-pages": source_pages,
        "only-go": lambda: families("go"), "only-chess": lambda: families("chess")}
 
 if __name__ == "__main__":
