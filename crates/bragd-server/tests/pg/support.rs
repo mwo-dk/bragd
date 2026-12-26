@@ -15,6 +15,8 @@ use serde_json::{Value, json};
 
 pub const IMAGE: &str = "docker.io/library/postgres:17-alpine";
 pub const SECRET: &str = "test-jwt-secret";
+/// Where the tests' requests come from.
+pub const LOCAL: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
 
 /// The server, and the container to remove when done.
 pub struct Pg {
@@ -100,6 +102,7 @@ impl Pg {
             public: Public { supabase_url: "http://supabase.test".into(), supabase_key: "publishable".into(), oauth: vec!["github".into()] },
             // The game tests play whole Games at once; `abuse` puts the real limits back.
             limits: Limits::new(1e9, 0.0),
+            watchers: Limits::new(1e9, 0.0),
             turn: Turn { urls: vec!["stun:turn.test:3478".into(), "turn:turn.test:3478".into(), "turns:turn.test:5349".into()], secret: "turn-secret".into() },
         };
         Db { url, service }
@@ -141,7 +144,7 @@ impl Db {
     }
 
     pub fn call(&self, u: &User, method: &str, path: &str, body: Value) -> (u16, Value) {
-        self.service.handle(method, path, Some(&format!("Bearer {}", u.token)), &body.to_string())
+        self.service.handle(LOCAL, method, path, Some(&format!("Bearer {}", u.token)), &body.to_string())
     }
 
     /// Runs `sql` as `u` would through Supabase's own API: role `authenticated`, their claims set.

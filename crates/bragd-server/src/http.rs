@@ -4,6 +4,7 @@
 //! client that announces a body and never sends it, or never reads, is dropped. Reading a request
 //! takes no worker: at most `threads` requests reach the database at once.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -65,20 +66,30 @@ async fn run(listener: std::net::TcpListener, service: Arc<Service>, threads: us
     });
     loop {
         // Out of file descriptors, say: wait a moment rather than spin.
-        let Ok((stream, _)) = listener.accept().await else {
+        let Ok((stream, peer)) = listener.accept().await else {
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
         let (service, gate) = (service.clone(), gate.clone());
         tokio::spawn(async move {
-            let answer = hyper::service::service_fn(move |req| answer(service.clone(), gate.clone(), req));
+            let answer = hyper::service::service_fn(move |req| answer(service.clone(), gate.clone(), peer.ip(), req));
             let conn = hyper::server::conn::http1::Builder::new().keep_alive(false).serve_connection(TokioIo::new(stream), answer);
             let _ = tokio::time::timeout(deadline, conn).await;
         });
     }
 }
 
-async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, req: Request<Incoming>) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+/// Who sent a request: the client the host's proxy names in `X-Forwarded-For`, last, as the proxy
+/// adds it. The header is taken only from a connection of the host itself, where the proxy is.
+fn client(peer: IpAddr, forwarded: Option<&str>) -> IpAddr {
+    if !peer.is_loopback() {
+        return peer;
+    }
+    forwarded.and_then(|f| f.rsplit(',').next()).and_then(|a| a.trim().parse().ok()).unwrap_or(peer)
+}
+
+async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, peer: IpAddr, req: Request<Incoming>) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+    let from = client(peer, req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()));
     let method = req.method().as_str().to_string();
     let path = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default();
     let auth = req.headers().get(hyper::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).map(str::to_string);
@@ -90,7 +101,7 @@ async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, req: Request<Incomi
             // The permit goes with the work, which finishes even when the client is gone.
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                service.handle(&method, &path, auth.as_deref(), &body)
+                service.handle(from, &method, &path, auth.as_deref(), &body)
             })
             .await
             .unwrap_or((500, serde_json::json!({ "error": "server" })))
@@ -100,4 +111,19 @@ async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, req: Request<Incomi
     *r.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::INTERNAL_SERVER_ERROR);
     r.headers_mut().insert(hyper::header::CONTENT_TYPE, hyper::header::HeaderValue::from_static("application/json"));
     Ok(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_client_is_the_proxys_last_forwarded_address_and_only_from_the_host() {
+        let host: IpAddr = [127, 0, 0, 1].into();
+        let other: IpAddr = [198, 51, 100, 7].into();
+        assert_eq!(client(host, Some("10.0.0.1, 203.0.113.5")), IpAddr::from([203, 0, 113, 5]), "what the proxy added, not what the client sent");
+        assert_eq!(client(host, None), host);
+        assert_eq!(client(host, Some("garbage")), host);
+        assert_eq!(client(other, Some("203.0.113.5")), other, "a header from elsewhere is the client's own claim");
+    }
 }

@@ -25,14 +25,16 @@ pub struct Service {
     pub public: Public,
     pub turn: Turn,
     pub limits: Limits,
+    /// The public watch links' limits, for each address: they need no sign-in.
+    pub watchers: Limits<std::net::IpAddr>,
 }
 
 /// A token bucket for each caller: `burst` requests at once, then `per_second` more each second.
 /// Kept in memory: a restart forgets it, which costs a flooder nothing they could not get anyway.
-pub struct Limits {
+pub struct Limits<K = uuid::Uuid> {
     burst: f64,
     per_second: f64,
-    buckets: std::sync::Mutex<std::collections::HashMap<uuid::Uuid, (f64, std::time::Instant)>>,
+    buckets: std::sync::Mutex<std::collections::HashMap<K, (f64, std::time::Instant)>>,
 }
 
 /// The service's own limits: plenty for a player, Realtime's nudges included.
@@ -45,16 +47,26 @@ impl Default for Limits {
     }
 }
 
+/// For each address watching: Bragd asks every 3 seconds, so this leaves room for a household.
+const WATCH_BURST: f64 = 30.0;
+const WATCH_PER_SECOND: f64 = 2.0;
+
+impl Default for Limits<std::net::IpAddr> {
+    fn default() -> Self {
+        Limits::new(WATCH_BURST, WATCH_PER_SECOND)
+    }
+}
+
 /// Callers remembered before the full buckets are forgotten.
 const CALLERS: usize = 10_000;
 
-impl Limits {
-    pub fn new(burst: f64, per_second: f64) -> Limits {
+impl<K: std::hash::Hash + Eq> Limits<K> {
+    pub fn new(burst: f64, per_second: f64) -> Self {
         Limits { burst, per_second, buckets: Default::default() }
     }
 
     /// Whether `who` may make a request at `now`, which then counts.
-    pub fn allow(&self, who: uuid::Uuid, now: std::time::Instant) -> bool {
+    pub fn allow(&self, who: K, now: std::time::Instant) -> bool {
         let mut m = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
         let fill = |(tokens, at): (f64, std::time::Instant)| (tokens + now.saturating_duration_since(at).as_secs_f64() * self.per_second).min(self.burst);
         if m.len() >= CALLERS {
@@ -105,16 +117,17 @@ pub(crate) type Res = Result<Value, Error>;
 pub const MAX_BODY: usize = 64 * 1024;
 
 impl Service {
-    /// Answers `method path` with `body`, for the caller of the `Authorization` header.
-    pub fn handle(&self, method: &str, path: &str, authorization: Option<&str>, body: &str) -> (u16, Value) {
-        let out = self.route(method, path, authorization, body);
+    /// Answers `method path` with `body`, for the caller of the `Authorization` header, whose
+    /// request came from the address `from`.
+    pub fn handle(&self, from: std::net::IpAddr, method: &str, path: &str, authorization: Option<&str>, body: &str) -> (u16, Value) {
+        let out = self.route(from, method, path, authorization, body);
         match out {
             Ok(v) => (200, v),
             Err(Error(status, code)) => (status, json!({ "error": code })),
         }
     }
 
-    fn route(&self, method: &str, path: &str, authorization: Option<&str>, body: &str) -> Res {
+    fn route(&self, from: std::net::IpAddr, method: &str, path: &str, authorization: Option<&str>, body: &str) -> Res {
         let path = path.split('?').next().unwrap_or_default();
         if (method, path) == ("GET", "/v1/config") {
             let p = &self.public;
@@ -122,6 +135,9 @@ impl Service {
         }
         // A Tournament's public watch link: read only, for anyone who has it.
         if let ("GET", Some(code)) = (method, path.strip_prefix("/v1/watch/")) {
+            if !self.watchers.allow(from, std::time::Instant::now()) {
+                return Err(Error(429, "too_often"));
+            }
             return crate::tournaments::watch(self, code);
         }
         let token = authorization.and_then(|a| a.strip_prefix("Bearer ")).ok_or(Error(401, "signed_out"))?;

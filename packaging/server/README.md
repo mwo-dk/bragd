@@ -71,7 +71,7 @@ podman build -f packaging/server/Dockerfile --ignorefile packaging/server/Docker
 podman run -d --init --name bragd-server -p 127.0.0.1:8080:8080 --env-file /etc/bragd-server.env localhost/bragd-server:dev
 ```
 
-`--init` lets the container stop at once: the service itself does not wait for a signal. Put a TLS proxy in front of port 8080, set to buffer each request's body before passing it on (Caddy and nginx do by default) and to limit connections from one address. The service drops a connection that takes over 20 seconds, but only the proxy sees who opens them. Bragd's Settings → Online → *Bragd server address* is that
+`--init` lets the container stop at once: the service itself does not wait for a signal. Put a TLS proxy in front of port 8080, set to buffer each request's body before passing it on (Caddy and nginx do by default) and to limit connections from one address. The proxy must set `X-Forwarded-For` to the client's address (Caddy does by default; in nginx, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`): the public watch codes, which need no sign-in, are limited for each address, and the service takes the last address in that header from connections of the host itself only. The service drops a connection that takes over 20 seconds, but only the proxy sees who opens them. Bragd's Settings → Online → *Bragd server address* is that
 proxy's `https://` address.
 
 | Variable | What |
