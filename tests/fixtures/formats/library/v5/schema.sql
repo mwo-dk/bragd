@@ -1,10 +1,4 @@
-CREATE TABLE chains_waiting (
-    -- A new Game's chain hashes after NEAR_MIN_PLIES to its last ply but one, 8 bytes each as
-    -- `games.keys`, while a big import waits to look for the shorter Games it extends (`Bulk`).
-    -- Empty once the import ends.
-    game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
-    chain BLOB NOT NULL
-);
+CREATE TABLE duplicate_counts (family TEXT PRIMARY KEY, duplicates INTEGER NOT NULL DEFAULT 0, near_duplicates INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE game_sources (
     game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
     source TEXT NOT NULL,
@@ -72,6 +66,18 @@ CREATE INDEX games_family ON games (family);
 CREATE INDEX games_white ON games (white);
 CREATE INDEX games_white_elo ON games (white_elo);
 CREATE INDEX near_duplicates_long ON near_duplicates (long_id);
+CREATE TRIGGER duplicate_counts_game_gone BEFORE DELETE ON games BEGIN
+    UPDATE duplicate_counts SET duplicates = duplicates - ((SELECT count(*) FROM game_sources WHERE game_id = old.id) > 1),
+        near_duplicates = near_duplicates - (SELECT count(*) FROM near_duplicates WHERE short_id = old.id)
+    WHERE family = old.family;
+END;
+CREATE TRIGGER duplicates_added AFTER INSERT ON game_sources WHEN (SELECT count(*) FROM game_sources WHERE game_id = new.game_id) = 2 BEGIN
+    INSERT INTO duplicate_counts (family, duplicates) SELECT family, 1 FROM games WHERE id = new.game_id ON CONFLICT (family) DO UPDATE SET duplicates = duplicates + 1;
+END;
+CREATE TRIGGER duplicates_gone AFTER DELETE ON game_sources
+    WHEN EXISTS (SELECT 1 FROM games WHERE id = old.game_id) AND (SELECT count(*) FROM game_sources WHERE game_id = old.game_id) = 1 BEGIN
+    UPDATE duplicate_counts SET duplicates = duplicates - 1 WHERE family = (SELECT family FROM games WHERE id = old.game_id);
+END;
 CREATE TRIGGER games_names_added AFTER INSERT ON games BEGIN
     INSERT INTO player_names (name, games) SELECT name, 1 FROM (SELECT new.white AS name UNION SELECT new.black) WHERE name != '' ON CONFLICT (name) DO UPDATE SET games = games + 1;
 END;
@@ -83,6 +89,12 @@ END;
 CREATE TRIGGER games_names_deleted AFTER DELETE ON games BEGIN
     UPDATE player_names SET games = games - 1 WHERE name IN (old.white, old.black);
     DELETE FROM player_names WHERE name IN (old.white, old.black) AND games <= 0;
+END;
+CREATE TRIGGER near_duplicates_added AFTER INSERT ON near_duplicates BEGIN
+    INSERT INTO duplicate_counts (family, near_duplicates) SELECT family, 1 FROM games WHERE id = new.short_id ON CONFLICT (family) DO UPDATE SET near_duplicates = near_duplicates + 1;
+END;
+CREATE TRIGGER near_duplicates_gone AFTER DELETE ON near_duplicates WHEN EXISTS (SELECT 1 FROM games WHERE id = old.short_id) BEGIN
+    UPDATE duplicate_counts SET near_duplicates = near_duplicates - 1 WHERE family = (SELECT family FROM games WHERE id = old.short_id);
 END;
 CREATE TRIGGER player_names_added AFTER INSERT ON player_names BEGIN INSERT INTO player_words (rowid, name) VALUES (new.rowid, new.name); END;
 CREATE TRIGGER player_names_gone AFTER DELETE ON player_names BEGIN INSERT INTO player_words (player_words, rowid, name) VALUES ('delete', old.rowid, old.name); END;

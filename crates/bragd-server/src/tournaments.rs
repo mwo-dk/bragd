@@ -3,9 +3,10 @@
 //! `bragd_clubs::tournament`, as over the board), starts each board's Game once both players are
 //! there, and records the results as the Games end.
 //!
-//! Time is the database's: how long a Round or a proposal has waited is read from `now()`, and
-//! the service moves a Tournament on whenever someone looks at it and on its own every few
-//! seconds ([`Service::tick`]). So a test moves a Tournament's times back to make time pass.
+//! Time is the database's: how long a Round or a proposal has waited is read from its clock
+//! (`api::NOW`), and the service moves a Tournament on whenever someone looks at it and on its
+//! own every few seconds ([`Service::tick`]). A test gives the tick an exact moment instead
+//! ([`Service::tick_at`]), so no real time passes in its proof.
 //!
 //! An arena (`System::Arena`) has no Rounds: it runs for a fixed time from its start, and
 //! every tick pairs whoever is free and there ([`pairing::arena`]). Each of its Rounds is one
@@ -25,7 +26,7 @@ use bragd_clubs::tournament::{Game as Board, Outcome, Player, Round, Status, Sys
 use postgres::Transaction;
 use serde_json::{Value, json};
 
-use crate::api::{Error, Game, Res, Service, clock, text};
+use crate::api::{Error, Game, NOW, Res, Service, clock, text};
 use crate::db;
 use crate::jwt::Caller;
 
@@ -108,11 +109,14 @@ impl Row {
     }
 
     fn fetch(tx: &mut Transaction, id: uuid::Uuid, lock: bool) -> Result<Row, Error> {
-        const SELECT: &str = "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
-                 extract(epoch from now() - round_started)::bigint, extract(epoch from now() - proposed_at)::bigint, invite, watch, \
-                 arena_s, extract(epoch from now() - starts_at)::bigint, min_rating, max_rating, min_games \
-                 from public.tournaments where id = $1";
-        let r = tx.query_opt(&if lock { format!("{SELECT} for update") } else { SELECT.to_string() }, &[&id])?.ok_or(Error(404, "no_tournament"))?;
+        let select = format!(
+            "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
+             extract(epoch from {NOW} - round_started)::bigint, extract(epoch from {NOW} - proposed_at)::bigint, invite, watch, \
+             arena_s, extract(epoch from {NOW} - starts_at)::bigint, min_rating, max_rating, min_games \
+             from public.tournaments where id = $1{}",
+            if lock { " for update" } else { "" }
+        );
+        let r = tx.query_opt(&select, &[&id])?.ok_or(Error(404, "no_tournament"))?;
         let state = parse(r.get(2))?;
         let status: String = r.get(10);
         Ok(Row {
@@ -288,9 +292,11 @@ impl Row {
         let round = last as i32 + 1;
         let seats = self.seats(tx)?;
         let games = tx.query(
-            "select distinct on (board) board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial, match_game, \
-             extract(epoch from now() - created_at)::bigint, berserk_first, berserk_second \
-             from public.games where tournament_id = $1 and round = $2 order by board, match_game desc",
+            &format!(
+                "select distinct on (board) board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial, match_game, \
+                 extract(epoch from {NOW} - created_at)::bigint, berserk_first, berserk_second \
+                 from public.games where tournament_id = $1 and round = $2 order by board, match_game desc"
+            ),
             &[&self.id, &round],
         )?;
         let swap = black_first(&self.state.variant);
@@ -632,11 +638,29 @@ impl Service {
     /// Moves on every Tournament under way: the forfeits and the next Rounds that are due, and
     /// the flags of players who left. The service calls it every few seconds.
     pub fn tick(&self) -> Result<usize, Error> {
-        let ids: Vec<uuid::Uuid> =
-            self.pool.as_service(|tx| Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= now())", &[])?.iter().map(|r| r.get(0)).collect()))?;
+        self.tick_at(None)
+    }
+
+    /// The tick as if it were `at`, for how long things have waited; `None` is the database's
+    /// own clock. A test sets the moment exactly, so its proof needs no real time to pass.
+    pub fn tick_at(&self, at: Option<std::time::SystemTime>) -> Result<usize, Error> {
+        let at = |tx: &mut Transaction| -> Result<(), Error> {
+            if let Some(at) = at {
+                tx.execute("select set_config('bragd.now', $1::timestamptz::text, true)", &[&at])?;
+            }
+            Ok(())
+        };
+        let ids: Vec<uuid::Uuid> = self.pool.as_service(|tx| {
+            at(tx)?;
+            let due = format!("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= {NOW})");
+            Ok::<_, Error>(tx.query(&due, &[])?.iter().map(|r| r.get(0)).collect())
+        })?;
         for &id in &ids {
             // One Tournament that cannot move on holds up none of the others.
-            if let Err(e) = self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false)) {
+            if let Err(e) = self.pool.as_service(|tx| {
+                at(tx)?;
+                Row::load(tx, id)?.advance(tx, false)
+            }) {
                 eprintln!("tournament {id}: {e:?}");
             }
         }
