@@ -384,16 +384,17 @@ impl Table {
 
     /// Whether the file has every byte of the game at index `i`: false where a SCID or ChessBase
     /// database's games file was cut before the game's end, which `game` gives without its last
-    /// moves.
-    fn has_all_of(&self, i: u32) -> bool {
-        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i).map(|r| r.offset);
+    /// moves, and where the game is longer than `MAX_GAME`, the most `text` reads of it.
+    pub(crate) fn has_all_of(&self, i: u32) -> bool {
+        let rec = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i);
+        let at = rec.map(|r| r.offset);
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
         if let Some(cbh) = self.cbh.as_ref().filter(|_| self.archived().is_none()) {
             return at.is_some_and(|n| cbh.has_moves(n));
         }
-        true
+        rec.is_none_or(|r| r.len <= MAX_GAME)
     }
 
     /// `archived_pgn` of this file, kept once found: the Table holds the archive (`Held`), so

@@ -23,16 +23,31 @@ pub fn read_at(t: &Table, i: u32) -> io::Result<Read> {
     if t.format == Format::Backgammon {
         // Once for all the games: the whole match is parsed to read one.
         let m = t.backgammon.get_or_init(|| {
-            // As much of the file as the table listed games from (`scan`).
+            use bragd_gamefiles::chess::scan::MAX_GAME;
+            // As much of the file as the table listed games from (`scan`), and a byte more to
+            // tell whether the file goes on past it.
             let mut bytes = vec![];
-            crate::chess::games::open_regular(&t.path).and_then(|f| f.take(bragd_gamefiles::chess::scan::MAX_GAME as u64).read_to_end(&mut bytes)).map_err(|e| (e.kind(), e.to_string()))?;
+            crate::chess::games::open_regular(&t.path).and_then(|f| f.take(MAX_GAME as u64 + 1).read_to_end(&mut bytes)).map_err(|e| (e.kind(), e.to_string()))?;
+            let cut = bytes.len() > MAX_GAME as usize;
+            bytes.truncate(MAX_GAME as usize);
             #[cfg(test)]
             tests::PARSED.lock().unwrap().push(t.path.clone());
-            Ok(Box::new(bragd_gamefiles::backgammon::parse(&bragd_gamefiles::chess::scan::text(&bytes))))
+            let mut m = bragd_gamefiles::backgammon::parse(&bragd_gamefiles::chess::scan::text(&bytes));
+            // The game the cut falls in is not read, rather than read cut short (#767).
+            // shortcut: the last game listed counts as cut even when it ends just before the
+            // cut; reading on to the next game's start would tell, if that ever matters.
+            if cut {
+                m.games.pop();
+            }
+            Ok(Box::new(m))
         });
         let m = m.as_ref().map_err(|(kind, e)| io::Error::new(*kind, e.clone()))?;
         let g = m.games.get(i as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
         return Ok(backgammon(m, g));
+    }
+    // A game longer than `text` reads is not read cut short (#767).
+    if !t.has_all_of(i) {
+        return Err(io::ErrorKind::UnexpectedEof.into());
     }
     read(t.format, &t.text(i)?).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }

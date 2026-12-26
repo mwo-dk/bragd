@@ -129,7 +129,9 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
 /// Migration 5 (#756): `duplicate_counts`, filled once, then kept by triggers. A Duplicate is a
 /// Game with more than one Source; a Near-duplicate pair counts for its shorter Game's Family.
 /// A Game deleted takes its own counts away before its rows go (`ON DELETE CASCADE`), so the
-/// triggers on its rows count only rows deleted while their Game stays.
+/// triggers on its rows count only rows deleted while their Game stays. The triggers do not see
+/// `INSERT OR REPLACE` on these rows or an `UPDATE` of their Game ids or a Game's Family: either
+/// would make the counts drift.
 const DUPLICATE_COUNTS: &str = "
 CREATE TABLE duplicate_counts (family TEXT PRIMARY KEY, duplicates INTEGER NOT NULL DEFAULT 0, near_duplicates INTEGER NOT NULL DEFAULT 0);
 INSERT INTO duplicate_counts (family, duplicates)
@@ -1798,7 +1800,9 @@ pub(crate) mod tests {
             assert_eq!(got, (n as u64, n as u64, n as u64, n as u64, 0, 0));
             [DUPLICATES, NEAR_DUPLICATES].map(|q| lib.conn().prepare_cached(q).unwrap().get_status(rusqlite::StatementStatus::VmStep))
         };
-        assert_eq!(steps(2), steps(14), "the work grew with the Library");
+        let (small, big) = (steps(2), steps(14));
+        assert!(small.iter().all(|&s| s > 0), "the counts did not run the kept statements");
+        assert_eq!(small, big, "the work grew with the Library");
     }
 
     /// The kept counts follow every way a Duplicate or a Near-duplicate comes and goes: as
@@ -2252,6 +2256,27 @@ pub(crate) mod tests {
             let got = import(&mut lib, &path, "club");
             assert_eq!((got.read, got.added, got.skipped, got.whole()), (2, 1, 1, false), "{name}: {got:?}");
             assert_eq!(lib.count().unwrap(), 1, "{name}");
+        }
+    }
+
+    /// A Game of a file read as a table (KIF, CSA, backgammon, tafl) that is longer than a Game can be
+    /// read whole is counted as a Game that could not be read, never stored cut short (#767).
+    #[test]
+    fn a_table_game_too_long_to_read_whole_is_counted_not_stored_cut() {
+        let d = Dir::new("table-too-long");
+        let pad = |lead: &str| format!("{lead}{}\n", "x".repeat(999)).repeat(17_000);
+        let csa = format!("V2.2\nPI\n+\n+7776FU\n{}-3334FU\n%TORYO\n/\nV2.2\nPI\n+\n+2627FU\n%TORYO\n", pad("'"));
+        let kif = format!("手合割：平手\n手数----指手--\n{}   1 ７六歩(77)\n", pad("*"));
+        let turn = "  1) 31: 8/5 6/5                    42: 8/4 6/4\n";
+        let mat = format!(" 0 point match\n\n Game 1\n Anna : 0                       Bram : 0\n{turn}      Wins 1 point\n\n Game 2\n Anna : 1                       Bram : 0\n{}", turn.repeat(360_000));
+        let otg = format!("[attackers:Anna]\n[defenders:Bram]\n[rules:dim:7 name:Brandubh start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 e4-e6\n[{}]\n", pad(""));
+        for (name, text, want) in [("a.csa", csa, (2, 1, 1)), ("a.kif", kif, (1, 0, 1)), ("a.mat", mat, (2, 1, 1)), ("a.otg", otg, (1, 0, 1))] {
+            let mut lib = Library::open(&d.0.join(format!("{name}.bragd"))).unwrap();
+            let path = d.0.join(name);
+            std::fs::write(&path, text).unwrap();
+            let got = import(&mut lib, &path, "club");
+            assert_eq!((got.read, got.added, got.skipped), want, "{name}: {got:?}");
+            assert_eq!(lib.count().unwrap(), want.1 as u64, "{name}");
         }
     }
 
