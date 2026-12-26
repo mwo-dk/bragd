@@ -3,6 +3,7 @@
   // making one takes, and Make or Delete. The Helper makes them on this machine; Rust says how
   // far it has come.
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { jobCancel } from "./knowledge.js";
   import { t } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
@@ -15,8 +16,7 @@
   // A table being made shows how far it has come.
   $effect(() => {
     if (!tables.some((x) => x.job !== null)) return;
-    const id = setInterval(load, 2000);
-    return () => clearInterval(id);
+    return poll(load, 2000);
   });
   const act = (/** @type {Promise<any>} */ p) => p.then(load, (e) => (error = String(e)));
   async function remove(/** @type {any} */ x) {
