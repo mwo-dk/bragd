@@ -149,28 +149,12 @@ fn parse_position(text: &str, size: u8) -> Result<(Position, Option<i16>), GameE
     Ok((Position::from_picture(&rows, to_move), komi))
 }
 
-/// The conventional star points: corners and centre, and the sides on 19×19.
 pub(crate) fn dead_stones<S: AsRef<str>>(stones: &[S]) -> Result<String, GameError> {
     let dead = stones
         .iter()
         .map(|s| Point::parse(s.as_ref()).ok_or_else(|| GameError::BadPosition { reason: format!("{:?} is not a point", s.as_ref()) }))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Entry::Mark(dead).to_wire())
-}
-
-fn star_points(size: u8) -> Vec<(u8, u8)> {
-    let edge = if size == 9 { 2 } else { 3 };
-    let lines = [edge, size / 2, size - 1 - edge];
-    let mut points = Vec::new();
-    for x in lines {
-        for y in lines {
-            let corner_or_centre = (x != size / 2 && y != size / 2) || (x == y);
-            if size == 19 || corner_or_centre {
-                points.push((x, y));
-            }
-        }
-    }
-    points
 }
 
 fn state(variant: Variant, game: &Game) -> State {
@@ -222,7 +206,7 @@ fn state(variant: Variant, game: &Game) -> State {
         })
         .collect();
 
-    let mut highlights: Vec<Highlight> = star_points(board.size())
+    let mut highlights: Vec<Highlight> = rules_go::board::stars(board.size(), board.size())
         .into_iter()
         .map(|(x, y)| Highlight {
             x,

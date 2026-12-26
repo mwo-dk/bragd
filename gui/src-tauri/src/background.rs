@@ -64,7 +64,8 @@ pub fn opened_job(cfg: &Config, o: &Opened) -> Option<Job> {
     if !cfg.analysis.open_games || o.variant.is_empty() || o.spots.is_empty() {
         return None;
     }
-    let engine = local::default_for(cfg, &o.variant).filter(|e| local::availability(cfg, e).ready())?;
+    let availability = local::availabilities(cfg);
+    let engine = local::default_by(cfg, &o.variant, &availability).filter(|e| availability(e).ready())?;
     Some(Job::new(&o.family, &o.variant, &engine, None, Per::Depth(cfg.analysis.depth.clamp(1, 99) as u32), o.spots.clone(), true, &o.title))
 }
 
@@ -104,16 +105,17 @@ pub struct Offer {
 
 pub fn offer(cfg: &Config, variants: &[String]) -> Offer {
     let mut o = Offer { engines: vec![], defaults: vec![], more: false };
+    let availability = local::availabilities(cfg);
     for v in variants {
         for key in local::engines_for(cfg, v) {
-            if !local::availability(cfg, &key).ready() {
+            if !availability(&key).ready() {
                 o.more = true;
             } else if !o.engines.iter().any(|e| e.key == key) {
                 let name = bragd_engines::known::known(&key).map_or_else(|| key.clone(), |k| k.name.to_string());
                 o.engines.push(Offered { key, name });
             }
         }
-        if let Some(d) = local::default_for(cfg, v).filter(|d| local::availability(cfg, d).ready() && !o.defaults.contains(d)) {
+        if let Some(d) = local::default_by(cfg, v, &availability).filter(|d| availability(d).ready() && !o.defaults.contains(d)) {
             o.defaults.push(d);
         }
     }
@@ -322,6 +324,15 @@ mod tests {
         let o = offer(&cfg, &["draughts".into()]);
         assert!(o.engines.iter().any(|e| e.key == "checkers") && !o.engines.iter().any(|e| e.key == "mine"));
         assert_eq!(o.defaults, ["checkers"]);
+    }
+
+    /// Issue 747: *Analyse in background* and a Game opened ask the runtime about each image
+    /// once, however many Variants share an engine and whether it is also the default.
+    #[cfg(unix)]
+    #[test]
+    fn the_offer_asks_the_runtime_once_per_image() {
+        crate::engines::asks_once_per_image("offer", |cfg| drop(offer(cfg, &["chess".into(), "chess960".into()])));
+        crate::engines::asks_once_per_image("opened", |cfg| drop(opened_job(cfg, &Opened::of_file(&replay(&[pgn::START])))));
     }
 
     #[test]

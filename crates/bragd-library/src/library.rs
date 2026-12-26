@@ -118,6 +118,8 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
         // `positions` one tree by position, with no row a ply in Game order (#671). Every
         // Library is indexed again.
         KEYS_IN_GAMES,
+        // 4: a Family's Games found by `games_family`, not by reading every Game (#705).
+        "CREATE INDEX IF NOT EXISTS games_family ON games (family);",
     ],
 };
 
@@ -229,10 +231,15 @@ CREATE INDEX IF NOT EXISTS games_eco ON games (eco);
 CREATE INDEX IF NOT EXISTS games_date ON games (date);
 CREATE INDEX IF NOT EXISTS games_white_elo ON games (white_elo);
 CREATE INDEX IF NOT EXISTS games_black_elo ON games (black_elo);
+CREATE INDEX IF NOT EXISTS games_family ON games (family);
 ";
 
+/// `count_of`, apart so a Family's count is found in `games_family`, not by a whole scan.
+const COUNT_OF_FAMILY: &str = "SELECT count(*) FROM games WHERE family = ?1";
+const COUNT_ALL: &str = "SELECT count(*) FROM games";
+
 /// `LATER_INDEXES` by name, to set them aside.
-const LATER_NAMES: [&str; 6] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo"];
+const LATER_NAMES: [&str; 7] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo", "games_family"];
 
 /// Every ply of the Games `g` as a row of `positions` (key, ply, Game), read from `games.keys`:
 /// add a `WHERE` on `g`.
@@ -740,6 +747,8 @@ pub struct Library {
     pub max_ratio: u64,
     /// The most Games of one file read through a table (`Limits::games`); a test sets fewer.
     max_games: usize,
+    /// The most Games of a Slice `frequent` counts, the newest (`FREQUENT_GAMES`); a test sets fewer.
+    pub(crate) frequent_games: usize,
     /// Games an import adds before it may set the indexes aside (`Bulk`); a test sets fewer.
     pub bulk_after: usize,
 }
@@ -757,7 +766,7 @@ impl Library {
         conn.execute_batch("PRAGMA journal_size_limit = 67108864; PRAGMA cache_size = -65536;")?;
         key_functions(&conn)?;
         FORMAT.open(&mut conn)?;
-        let lib = Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games, bulk_after: BULK_AFTER };
+        let lib = Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games, frequent_games: crate::slice::FREQUENT_GAMES, bulk_after: BULK_AFTER };
         lib.indexes_again()?;
         Ok(lib)
     }
@@ -1067,7 +1076,11 @@ impl Library {
 
     /// How many Games of `family` it holds; every Game with None.
     pub fn count_of(&self, family: Option<&str>) -> Result<u64> {
-        Ok(self.conn.query_row("SELECT count(*) FROM games WHERE ?1 IS NULL OR family = ?1", [family], |r| r.get::<_, i64>(0))? as u64)
+        let n: i64 = match family {
+            Some(f) => self.conn.prepare_cached(COUNT_OF_FAMILY)?.query_row([f], |r| r.get(0))?,
+            None => self.conn.prepare_cached(COUNT_ALL)?.query_row([], |r| r.get(0))?,
+        };
+        Ok(n as u64)
     }
 
     /// The Near-duplicates of `family` (every Family with None) found, for review: the shorter
@@ -1215,6 +1228,8 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         })
         .collect::<Result<_>>()?;
     let (mut failed, mut n, mut cancelled, mut gave_up) = (None::<Error>, 0usize, false, false);
+    // Games too long to read whole (`scan::Head::text`): counted as not read, never stored cut.
+    let mut too_long = 0usize;
     // Each Game read, offered to every way; false once one failed.
     let mut offer = |game: NewGame, source_ref: String| -> bool {
         for (i, w) in ways.iter_mut().enumerate() {
@@ -1259,7 +1274,7 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         let games = parse_all(bunch);
         bunch.drain(..).zip(games).all(|((_, _, source_ref), game)| offer(game, source_ref))
     };
-    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text, _| {
+    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text, cut| {
         if stop() {
             // The Games read before go where they would have gone one by one: the batch under
             // way is then rolled back.
@@ -1268,6 +1283,10 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             return false;
         }
         n += 1;
+        if cut {
+            too_long += 1;
+            return true;
+        }
         let source_ref = if member.is_empty() { format!("{}#{n}", path.display()) } else { format!("{}!{member}#{n}", path.display()) };
         bunch.push((format, text.to_vec(), source_ref));
         gave_up = bunch.len() == PARSE_BUNCH && !offer_bunch(&mut bunch);
@@ -1300,6 +1319,8 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             w.p.cancelled = true;
         } else {
             w.tx.take().expect("a transaction is open").commit()?;
+            w.done.read += too_long;
+            w.done.skipped += too_long;
             w.done.committed = w.done.added + w.done.merged;
             w.done.error.clone_from(&error);
             w.p = w.done;
@@ -1623,6 +1644,22 @@ pub(crate) mod tests {
     /// A PGN with Comments and NAGs: the game's comment before the first move, a move's comment
     /// with its glyph, one after a later move. German, for *Translate*.
     pub const ANNOTATED: &str = include_str!("../tests/annotated.pgn");
+
+    /// A Family's Games are counted through `games_family`: no step of a whole scan, however
+    /// many Games of other Families the Library holds (#705).
+    #[test]
+    fn a_family_is_counted_without_a_scan() {
+        let d = Dir::new("count-of");
+        let mut lib = Library::open(&d.0.join("c.bragd")).unwrap();
+        let firsts = ["a3", "a4", "b3", "b4", "c3", "c4", "d3", "d4", "e3", "e4", "f3", "f4", "g3", "g4", "h3", "h4", "Na3", "Nc3", "Nf3", "Nh3"];
+        for (i, m) in firsts.iter().enumerate() {
+            lib.add(&NewGame::from_chess(&pgn::parse(&pgn(&[], &format!("1. {m}"), "*"))), "mine", &format!("a.pgn#{i}")).unwrap();
+        }
+        lib.add(&NewGame::from_go(&go::parse(b"(;FF[4]GM[1]SZ[9];B[df];W[cf])")), "mine", "b.sgf#1").unwrap();
+        assert_eq!((lib.count_of(Some("go")).unwrap(), lib.count_of(Some("chess")).unwrap(), lib.count_of(None).unwrap()), (1, 20, 21));
+        let st = lib.conn().prepare_cached(COUNT_OF_FAMILY).unwrap();
+        assert_eq!(st.get_status(rusqlite::StatementStatus::FullscanStep), 0, "rows stepped through by a whole scan");
+    }
 
     /// An imported Game's Comments and NAGs come back with it, keyed by ply, from PGN and SGF.
     #[test]
@@ -2028,6 +2065,23 @@ pub(crate) mod tests {
             let got = import(&mut lib, &cut_scid(&d.0.join(n.to_string()), cut, 5466 / 2), "club");
             assert!(got.skipped > 0 && got.skipped < 30 && !got.whole(), "{cut}: {got:?}");
             assert_eq!((got.read, got.added + got.merged + got.skipped), (30, 30), "{cut}");
+        }
+    }
+
+    /// A Game with a comment longer than a line can be read is never stored cut short: it is
+    /// counted as a Game that could not be read, packed or not, and the Game after it comes whole.
+    #[test]
+    fn a_game_too_long_to_read_whole_is_counted_not_stored_cut() {
+        let d = Dir::new("too-long");
+        let long = pgn(&[("Event", "a"), ("White", "Anna")], &format!("1. e4 {{{}}} e5 2. Nf3", "x".repeat(2 << 20)), "*");
+        let text = format!("{long}{}", pgn(&[("Event", "b"), ("White", "Bo")], "1. d4 d5", "*"));
+        for (name, bytes) in [("a.pgn", text.clone().into_bytes()), ("a.pgn.gz", crate::stream::tests::gz(&text))] {
+            let mut lib = Library::open(&d.0.join(format!("{name}.bragd"))).unwrap();
+            let path = d.0.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let got = import(&mut lib, &path, "club");
+            assert_eq!((got.read, got.added, got.skipped, got.whole()), (2, 1, 1, false), "{name}: {got:?}");
+            assert_eq!(lib.count().unwrap(), 1, "{name}");
         }
     }
 

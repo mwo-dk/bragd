@@ -268,6 +268,10 @@ impl Position {
             for character in row.chars() {
                 if let Some(skip) = character.to_digit(10) {
                     file += skip as u8;
+                    // Refused here, before a long run of digits overflows the counter.
+                    if file > FILES {
+                        return None;
+                    }
                     continue;
                 }
                 let role = Role::from_letter(character)?;
@@ -961,6 +965,15 @@ impl fmt::Debug for Position {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A run of empty points past nine files is refused rather than
+    /// overflowing the file counter, as the lenient reader refuses it.
+    #[test]
+    fn a_rank_that_runs_past_nine_files_is_refused() {
+        let nines = "9".repeat(29);
+        let fen = format!("rnbakabnr/{nines}4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w");
+        assert!(Position::from_fen(&fen).is_none());
+    }
 
     #[test]
     fn a_lenient_fen_takes_what_a_game_file_may_hold() {

@@ -16,10 +16,11 @@ WORKDIR /src
 RUN curl -fsSLo fsf.tar.gz https://github.com/fairy-stockfish/Fairy-Stockfish/archive/refs/tags/fairy_sf_14_0_1_xq.tar.gz \
  && echo "53914fc89d89afca7cfcfd20660ccdda125f1751f59a68b1f3ed1d4eb6cfe805  fsf.tar.gz" | sha256sum -c - \
  && tar xzf fsf.tar.gz --strip-components=1 && rm fsf.tar.gz
-# Any CPU of its kind: SSE4.1 and POPCNT on amd64, plain ARMv8 on arm64.
+# Any CPU of its kind: SSE4.1 and POPCNT on amd64, plain ARMv8 on arm64. Classical evaluation
+# (nnue=no, the makefile's default, said so the build fetches no network).
 RUN cd src \
  && arch=$([ "$TARGETARCH" = arm64 ] && echo armv8 || echo x86-64-modern) \
- && make -j"$(nproc)" build ARCH="$arch" COMP=gcc largeboards=yes all=yes EXTRALDFLAGS=-static EXTRACXXFLAGS=-U_FORTIFY_SOURCE \
+ && make -j"$(nproc)" build ARCH="$arch" COMP=gcc largeboards=yes all=yes nnue=no EXTRALDFLAGS=-static EXTRACXXFLAGS=-U_FORTIFY_SOURCE \
  && strip stockfish \
  && ./stockfish bench 16 1 6 >/dev/null 2>&1 \
  && mv stockfish fairy-stockfish

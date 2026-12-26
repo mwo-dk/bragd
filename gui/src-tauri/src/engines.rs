@@ -391,6 +391,27 @@ pub fn stop_move(held: &Held) {
     held.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Runs `f` with a fake container runtime that has no image, and fails when `f` asks it about
+/// none, or about an image more than once.
+#[cfg(all(test, unix))]
+pub(crate) fn asks_once_per_image(name: &str, f: impl FnOnce(&Config)) {
+    let d = std::env::temp_dir().join(format!("bragd-gui-asks-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let rt = bragd_engines::fake_program(&d, "podman", &format!("echo \"$*\" >> {}/log\nexit 1", d.display()));
+    let mut cfg = Config::default();
+    cfg.engines.containers = true;
+    cfg.engines.runtime = rt.display().to_string();
+    f(&cfg);
+    let log = std::fs::read_to_string(d.join("log")).unwrap_or_default();
+    std::fs::remove_dir_all(&d).unwrap();
+    let mut lines: Vec<&str> = log.lines().collect();
+    let all = lines.len();
+    lines.sort();
+    lines.dedup();
+    assert!(all > 0, "the runtime was not asked");
+    assert_eq!(all, lines.len(), "an image asked about more than once:\n{log}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,20 +421,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_page_asks_the_runtime_once_per_image() {
-        let d = std::env::temp_dir().join(format!("bragd-gui-engine-page-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let rt = bragd_engines::fake_program(&d, "podman", &format!("echo \"$*\" >> {}/log\nexit 1", d.display()));
-        let mut cfg = Config::default();
-        cfg.engines.containers = true;
-        cfg.engines.runtime = rt.display().to_string();
-        page(&cfg, &Held::default(), Family::Chess);
-        let log = std::fs::read_to_string(d.join("log")).unwrap_or_default();
-        let mut lines: Vec<&str> = log.lines().collect();
-        let all = lines.len();
-        lines.sort();
-        lines.dedup();
-        assert_eq!(all, lines.len(), "an image asked about more than once:\n{log}");
-        std::fs::remove_dir_all(&d).unwrap();
+        asks_once_per_image("page", |cfg| drop(page(cfg, &Held::default(), Family::Chess)));
     }
 
     #[test]
