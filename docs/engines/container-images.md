@@ -102,7 +102,7 @@ Bragd runs an image built this way only when it is started with `BRAGD_DEV_IMAGE
 Every master build pushes the images again, tagged `latest` and the Engine's version (such as `bragd-stockfish:17.1`), so old versions pile up on ghcr.io. After each master build, `tools/ghcr-prune.py` deletes the old untagged ones. It keeps:
 
 - every tagged version, such as `latest`
-- every digest pinned on master and in the newest 3 releases, so a pinned image can always be pulled
+- every digest pinned on master and in any release, so a pinned image can always be pulled, however old the release
 - the newest 5 untagged images
 - the amd64 and arm64 parts of every image it keeps
 

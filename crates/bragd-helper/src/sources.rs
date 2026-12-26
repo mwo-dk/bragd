@@ -455,18 +455,35 @@ fn twic_url(issue: u32) -> String {
     TWIC_URL.replace("{issue}", &issue.to_string())
 }
 
+/// How far past `from` the newest issue may be: some 50 issues a year, so decades. A site that
+/// says yes beyond it answers every address, and the search gives up.
+const TWIC_REACH: u32 = 4096;
+
+fn stopped() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "stopped")
+}
+
 /// The last issue there, from `from` (which is there) upwards, issues being numbered without
 /// gaps: steps that double until one is missing, then halving between the last there and it.
-pub fn latest_issue(exists: &dyn Fn(u32) -> io::Result<bool>, from: u32) -> io::Result<u32> {
-    let (mut there, mut step) = (from, 1);
-    while exists(there + step)? {
-        there += step;
+/// At most some 26 requests, `stop` asked before each.
+pub fn latest_issue(exists: &dyn Fn(u32) -> io::Result<bool>, from: u32, stop: &dyn Fn() -> bool) -> io::Result<u32> {
+    let ask = |n: u32| if stop() { Err(stopped()) } else { exists(n) };
+    let ceiling = from.saturating_add(TWIC_REACH);
+    let (mut there, mut step) = (from, 1u32);
+    let mut missing = loop {
+        let next = there.checked_add(step).filter(|&n| n <= ceiling);
+        let Some(next) = next else {
+            return Err(io::Error::other(format!("cannot tell the latest issue: every one up to {ceiling} answers")));
+        };
+        if !ask(next)? {
+            break next;
+        }
+        there = next;
         step *= 2;
-    }
-    let mut missing = there + step;
+    };
     while missing - there > 1 {
         let mid = there + (missing - there) / 2;
-        if exists(mid)? { there = mid } else { missing = mid }
+        if ask(mid)? { there = mid } else { missing = mid }
     }
     Ok(there)
 }
@@ -490,14 +507,15 @@ impl Source for Twic {
     }
 
     fn fetch(&self, cx: &mut Cx) -> io::Result<Vec<PathBuf>> {
-        let exists = |n: u32| cx.net.exists(&twic_url(n));
+        let stop = cx.stop;
+        let exists = |n: u32| if stop() { Err(stopped()) } else { cx.net.exists(&twic_url(n)) };
         // The first time, only the newest issue: the archive back to 1994 is a Source of its own.
         let issues: Vec<u32> = match cx.memo.last_issue {
             None => {
                 if !exists(TWIC_SEED)? {
                     return Err(io::Error::other(format!("{} is not there", twic_url(TWIC_SEED))));
                 }
-                vec![latest_issue(&exists, TWIC_SEED)?]
+                vec![latest_issue(&exists, TWIC_SEED, stop)?]
             }
             Some(last) => {
                 let mut new = vec![];
@@ -722,11 +740,28 @@ pub(crate) mod tests {
             asked.borrow_mut().push(n);
             Ok(n <= 1663)
         };
-        assert_eq!(latest_issue(&exists, TWIC_SEED).unwrap(), 1663);
+        assert_eq!(latest_issue(&exists, TWIC_SEED, &|| false).unwrap(), 1663);
         // About twice the log of the distance, not one request per issue.
         assert!(asked.borrow().len() < 20, "{:?}", asked.borrow());
-        assert_eq!(latest_issue(&|n| Ok(n <= 1500), 1500).unwrap(), 1500);
-        assert_eq!(latest_issue(&|n| Ok(n <= 1501), 1500).unwrap(), 1501);
+        assert_eq!(latest_issue(&|n| Ok(n <= 1500), 1500, &|| false).unwrap(), 1500);
+        assert_eq!(latest_issue(&|n| Ok(n <= 1501), 1500, &|| false).unwrap(), 1501);
+    }
+
+    /// Issue 714: a site that answers every address (a soft 404) gets a bounded number of
+    /// requests and an error, and a stop is heard before the next request.
+    #[test]
+    fn twic_gives_up_when_every_issue_seems_there() {
+        let asked = std::cell::Cell::new(0);
+        let exists = |_| {
+            asked.set(asked.get() + 1);
+            Ok(true)
+        };
+        assert!(latest_issue(&exists, TWIC_SEED, &|| false).is_err());
+        assert!(asked.get() <= 20, "{} requests", asked.get());
+        // Stopped: not one more request.
+        asked.set(0);
+        let e = latest_issue(&exists, TWIC_SEED, &|| true).unwrap_err();
+        assert_eq!((e.kind(), asked.get()), (io::ErrorKind::Interrupted, 0));
     }
 
     fn fixture(issues: std::ops::RangeInclusive<u32>) -> Recorded {

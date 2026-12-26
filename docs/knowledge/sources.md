@@ -57,7 +57,7 @@ Some well-known Sources are listed but not fetched by this version: LumbrasGigaB
 
 **Parts and months.** The Lichess database, FICS and PGN Mentor have **What to fetch** in their Options: Variants, game types or sections. The Lichess database and FICS, a file a month, also have **First month**, the month their first fetch starts from. Each has a page of its own, linked in the table.
 
-**TWIC.** The first fetch takes only the newest issue. Each later fetch takes the new issues in order, at most 26 at a time. The zips are imported as they are, without unpacking.
+**TWIC.** The first fetch takes only the newest issue. It finds it in a couple of dozen requests at most, and stops with an error if the site seems to have every issue, as it does when it answers missing files with a web page. Each later fetch takes the new issues in order, at most 26 at a time. The zips are imported as they are, without unpacking.
 
 **Rating lists.** FIDE, DSU, ECF, CFC, SShL, NZCF, SSF, ŠSČR and FCA are rating lists, not Games. Each fetch downloads the whole list, and its players replace the list's players from before in `rating-lists.sqlite`, where the [Clubs](../clubs/clubs.md) page finds them by name or ID. They have no Routes and no *After import*. FIDE's list and your own federation's show first, found from Bragd's language and your system's region (Danish or Denmark: the DSU). The others are folded under **More lists** until you turn one on. Where each comes from and on what terms: [Rating lists](../reference/rating-lists.md).
 
