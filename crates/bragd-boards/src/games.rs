@@ -21,13 +21,13 @@ use crate::{Count, Game, Work};
 pub struct Games<S> {
     from: From<S>,
     format: Format,
-    /// The rows listed; with `kept`, only those of the call to `more` under way.
-    recs: Vec<Rec>,
-    names: Vec<Box<str>>,
+    list: List,
     kept: Option<Kept>,
-    indexer: Indexer,
     /// Where the pass goes on in the source.
     next: u64,
+    /// A stream's packed size ([`Games::packed`]), and the bytes read from it so far.
+    packed: Option<u64>,
+    streamed: u64,
     done: bool,
     /// The games the query lets through, in its order; `None`: every game in the file's order.
     order: Option<Vec<u32>>,
@@ -43,6 +43,66 @@ enum From<S> {
     /// Text games the host streams in (`Games::more_from`): the bytes read past the last game
     /// listed, where the pass goes on.
     Stream(Vec<u8>),
+}
+
+/// What one file may cost the host (`Games::limit`): a file of endless games, of a new long
+/// name in each game, or a small packed file that unpacks to terabytes, stops at the limit with
+/// the games listed so far. The defaults are bragd-library's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Games in the table.
+    pub games: u32,
+    /// Bytes of memory the table may hold: each name (players, events, openings) counts twice
+    /// its bytes (the list and the lookup) and 64 more, and each row held in memory (no
+    /// [`Games::keep`]) its size. A call to [`Games::more_from`] reads no more than what is
+    /// left of it.
+    pub memory: usize,
+    /// How many times its packed size a streamed file may unpack to ([`Games::packed`]).
+    pub ratio: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { games: u32::MAX, memory: 256 << 20, ratio: 50 }
+    }
+}
+
+/// The pass's rows and names, and what they cost against the limits.
+struct List {
+    /// The rows listed; with `kept`, only those of the call to `more` under way.
+    recs: Vec<Rec>,
+    names: Vec<Box<str>>,
+    indexer: Indexer,
+    limits: Limits,
+    /// Whether the rows go to the kept files, so cost no memory.
+    kept: bool,
+    /// Games listed, and the memory they cost.
+    games: u32,
+    cost: usize,
+    capped: bool,
+}
+
+impl List {
+    /// Takes the game `h` into the table, its offset counted from `base`, unless a limit is
+    /// reached: false then, and the list capped.
+    fn add(&mut self, h: &scan::Head, base: u64) -> bool {
+        if self.games >= self.limits.games || self.cost >= self.limits.memory {
+            self.capped = true;
+            return false;
+        }
+        let mut r = self.indexer.rec(h);
+        r.offset += base;
+        self.recs.push(r);
+        self.games += 1;
+        if !self.kept {
+            self.cost += std::mem::size_of::<Rec>();
+        }
+        for (_, n) in self.indexer.take_fresh() {
+            self.cost += 2 * n.len() + 64;
+            self.names.push(n);
+        }
+        true
+    }
 }
 
 /// The rows and names kept in the host's files (`Games::keep`).
@@ -139,7 +199,27 @@ impl<S: Read + Seek> Games<S> {
     }
 
     fn with(from: From<S>, format: Format, next: u64) -> Games<S> {
-        Games { from, format, recs: vec![], names: vec![], kept: None, indexer: Indexer::new(format), next, done: false, order: None, index: None, work: Work::default() }
+        let list = List { recs: vec![], names: vec![], indexer: Indexer::new(format), limits: Limits::default(), kept: false, games: 0, cost: 0, capped: false };
+        Games { from, format, list, kept: None, next, packed: None, streamed: 0, done: false, order: None, index: None, work: Work::default() }
+    }
+
+    /// Sets what the pass may cost ([`Limits`]; by default 256 MiB of memory for names, rows held
+    /// in memory and a stream's bytes between games, no cap on games, and a ratio of 50).
+    pub fn limit(&mut self, limits: Limits) {
+        self.list.limits = limits;
+    }
+
+    /// Tells the packed size of the file a stream ([`Games::stream`]) unpacks: the pass then
+    /// stops, capped, once it has read [`Limits::ratio`] times that. A host that unpacks a file
+    /// says so here, or bounds the unpacked bytes itself.
+    pub fn packed(&mut self, len: u64) {
+        self.packed = Some(len);
+    }
+
+    /// Whether the pass stopped at a limit ([`Games::limit`]): the table then holds only the
+    /// games listed before it, and a kept table is not finished, so it is made again next time.
+    pub fn capped(&self) -> bool {
+        self.list.capped
     }
 
     /// Lists up to `games` more games; true once every game is listed. A host calls it on its
@@ -150,14 +230,12 @@ impl<S: Read + Seek> Games<S> {
             return Ok(self.done);
         }
         let stop = AtomicBool::new(false);
-        let (recs, names, ix, work) = (&mut self.recs, &mut self.names, &mut self.indexer, &mut self.work);
+        let (list, work) = (&mut self.list, &mut self.work);
         // `base`: where the scan began in the source, which its offsets count from.
         let mut add = |h: &scan::Head, base: u64| {
-            let mut r = ix.rec(h);
-            r.offset += base;
-            recs.push(r);
-            names.extend(ix.take_fresh().into_iter().map(|(_, n)| n));
-            work.games_listed += 1;
+            let took = list.add(h, base);
+            work.games_listed += took as u64;
+            took
         };
         match &mut self.from {
             From::Text(source, range) => {
@@ -166,22 +244,21 @@ impl<S: Read + Seek> Games<S> {
                 let r = BufReader::with_capacity(64 << 10, source.take(range.end.saturating_sub(base)));
                 let (mut listed, mut end) = (0u32, None);
                 scan::scan(r, &stop, self.format, true, false, |h| {
-                    add(h, base);
+                    if !add(h, base) {
+                        return false;
+                    }
                     listed += 1;
                     end = Some(base + h.offset + h.len);
                     listed < games
                 })?;
-                // Fewer than asked: the pass reached the end of the range.
+                // Fewer than asked: the pass reached the end of the range, or a limit.
                 match end {
-                    Some(e) if listed >= games && e < range.end && e > base => self.next = e,
+                    Some(e) if listed >= games && e < range.end && e > base && !self.list.capped => self.next = e,
                     _ => self.done = true,
                 }
             }
             From::Scid(base) => {
-                scan::scid_heads(base, &stop, &Default::default(), |h| {
-                    add(h, 0);
-                    true
-                })?;
+                scan::scid_heads(base, &stop, &Default::default(), |h| add(h, 0))?;
                 self.done = true;
             }
             From::Stream(_) => return Err(io::Error::new(io::ErrorKind::Unsupported, "a stream is read by Games::more_from")),
@@ -198,8 +275,7 @@ impl<S: Read + Seek> Games<S> {
                             head.tags[i].clone_from(v);
                         }
                     }
-                    add(&head, 0);
-                    true
+                    add(&head, 0)
                 })?;
                 self.done = true;
             }
@@ -220,22 +296,34 @@ impl<S: Read + Seek> Games<S> {
             return Ok(self.done);
         }
         let (base, format, stop) = (self.next, self.format, AtomicBool::new(false));
-        let (recs, names, ix, work) = (&mut self.recs, &mut self.names, &mut self.indexer, &mut self.work);
+        let (list, work) = (&mut self.list, &mut self.work);
         let mut seen = vec![];
-        let tape = Tape { r: carry.as_slice().chain(source), seen: &mut seen };
+        // The call holds every byte it reads until it returns, so it reads no more than the
+        // memory still free, nor past the ratio's allowance. One byte past either shows that
+        // the stream unpacks too far or holds too much between games.
+        let ratio_left = self.packed.map_or(u64::MAX, |p| p.saturating_mul(list.limits.ratio).saturating_add(1).saturating_sub(self.streamed));
+        let free = list.limits.memory.saturating_sub(list.cost).saturating_sub(carry.len()) as u64;
+        let allowed = ratio_left.min(free.saturating_add(1));
+        let mut source = source.take(allowed);
+        let tape = Tape { r: carry.as_slice().chain(&mut source), seen: &mut seen };
         let (mut listed, mut end) = (0u32, None);
         scan::scan(BufReader::with_capacity(64 << 10, tape), &stop, format, true, false, |h| {
-            let mut r = ix.rec(h);
-            r.offset += base;
-            recs.push(r);
-            names.extend(ix.take_fresh().into_iter().map(|(_, n)| n));
+            if !list.add(h, base) {
+                return false;
+            }
             work.games_listed += 1;
             listed += 1;
             end = Some(base + h.offset + h.len);
             listed < games
         })?;
+        let read = allowed - source.limit();
+        self.streamed += read;
+        // Past the allowance, and the games ran out before the count asked for: capped.
+        if read == allowed && listed < games {
+            self.list.capped = true;
+        }
         match end {
-            Some(e) if listed >= games && e > base => {
+            Some(e) if listed >= games && e > base && !self.list.capped => {
                 *carry = seen.get((e - base) as usize..).unwrap_or_default().to_vec();
                 self.next = e;
             }
@@ -254,9 +342,9 @@ impl<S: Read + Seek> Games<S> {
     /// host's to know.
     pub fn keep(&mut self, rows: File, names: File) -> io::Result<bool> {
         if let Some((count, n)) = whole(&rows, &names)? {
-            (self.names, self.done, self.order) = (n, true, None);
-            self.recs.clear();
-            self.kept = Some(Kept { rows, names_written: self.names.len(), names, count });
+            (self.list.names, self.done, self.order) = (n, true, None);
+            self.list.recs.clear();
+            self.kept = Some(Kept { rows, names_written: self.list.names.len(), names, count });
             return Ok(true);
         }
         rows.set_len(0)?;
@@ -264,6 +352,7 @@ impl<S: Read + Seek> Games<S> {
         (&names).seek(SeekFrom::Start(0))?;
         (&names).write_all(NAMES)?;
         self.kept = Some(Kept { rows, names, count: 0, names_written: 0 });
+        self.list.kept = true;
         self.flush()?;
         Ok(false)
     }
@@ -272,41 +361,42 @@ impl<S: Read + Seek> Games<S> {
     /// done.
     fn flush(&mut self) -> io::Result<()> {
         let Some(k) = &mut self.kept else { return Ok(()) };
-        let mut b = Vec::with_capacity(self.recs.len() * ROW);
-        for r in &self.recs {
+        let mut b = Vec::with_capacity(self.list.recs.len() * ROW);
+        for r in &self.list.recs {
             let mut row = [0; ROW];
             r.put(&mut row);
             b.extend_from_slice(&row);
         }
         (&k.rows).seek(SeekFrom::Start(k.count as u64 * ROW as u64))?;
         (&k.rows).write_all(&b)?;
-        k.count += self.recs.len() as u32;
-        self.recs.clear();
+        k.count += self.list.recs.len() as u32;
+        self.list.recs.clear();
         b.clear();
-        for n in self.names.get(k.names_written..).unwrap_or_default() {
+        for n in self.list.names.get(k.names_written..).unwrap_or_default() {
             b.extend_from_slice(&(n.len() as u32).to_le_bytes());
             b.extend_from_slice(n.as_bytes());
         }
-        if self.done {
+        // Only a whole table is finished: one cut at a limit is made again next time.
+        if self.done && !self.list.capped {
             b.extend_from_slice(&u32::MAX.to_le_bytes());
             b.extend_from_slice(&k.count.to_le_bytes());
         }
         (&k.names).seek(SeekFrom::End(0))?;
         (&k.names).write_all(&b)?;
-        k.names_written = self.names.len();
+        k.names_written = self.list.names.len();
         Ok(())
     }
 
     /// Games listed so far.
     fn listed(&self) -> u32 {
-        self.kept.as_ref().map_or(0, |k| k.count) + self.recs.len() as u32
+        self.kept.as_ref().map_or(0, |k| k.count) + self.list.recs.len() as u32
     }
 
     /// Game `g`'s row, from memory or the kept file.
     fn rec(&self, g: u32) -> io::Result<Option<Rec>> {
         match &self.kept {
             Some(k) => table::get(&mut &k.rows, g, k.count),
-            None => Ok(self.recs.get(g as usize).copied()),
+            None => Ok(self.list.recs.get(g as usize).copied()),
         }
     }
 
@@ -321,7 +411,7 @@ impl<S: Read + Seek> Games<S> {
     /// is emptied first. Kept rows ([`Games::keep`]) are read by seeking, one read each.
     pub fn rows(&self, from: u64, n: u64, out: &mut Vec<Row>) {
         out.clear();
-        let name = |id: u32| self.names.get(id as usize).map_or(String::new(), |n| n.to_string());
+        let name = |id: u32| self.list.names.get(id as usize).map_or(String::new(), |n| n.to_string());
         let end = from.saturating_add(n.min(1000)).min(self.count().n);
         for i in from..end {
             let g = self.number(i).unwrap_or(u32::MAX);
@@ -348,7 +438,7 @@ impl<S: Read + Seek> Games<S> {
             (Some((idx, _)), fen) => Some(positions::key_of(self.format, fen).map_or(Ok(vec![]), |k| idx.reaching(k))?),
             (None, _) => Some(vec![]),
         };
-        let (recs, kept) = (&self.recs, &self.kept);
+        let (recs, kept) = (&self.list.recs, &self.kept);
         let mut rows = |each: &mut dyn FnMut(u32, &Rec)| -> io::Result<()> {
             if let Some(k) = kept {
                 return table::each(&mut &k.rows, k.count, |i, r| each(i, r));
@@ -359,7 +449,7 @@ impl<S: Read + Seek> Games<S> {
             Ok(())
         };
         let all = *q == Query::default();
-        let order = table::query(q, self.listed(), &mut rows, &Names(&self.names), within.as_deref())?;
+        let order = table::query(q, self.listed(), &mut rows, &Names(&self.list.names), within.as_deref())?;
         self.order = (!all).then_some(order);
         Ok(())
     }
@@ -435,7 +525,7 @@ impl<S: Read + Seek> Games<S> {
         out.clear();
         let Some((idx, depth)) = &self.index else { return Ok(None) };
         let rec = |g: u32| self.rec(g).ok().flatten();
-        let name = |id: u32| self.names.get(id as usize).map_or(String::new(), |n| n.to_string());
+        let name = |id: u32| self.list.names.get(id as usize).map_or(String::new(), |n| n.to_string());
         let t = if self.format == Format::Xiangqi {
             positions::tree(&positions::Xiangqi, idx, fen, *depth, &rec, &name)?
         } else {
@@ -622,15 +712,31 @@ mod tests {
     /// Two files to keep a table in, under the system's temporary folder, and their paths.
     fn files(name: &str) -> [(File, std::path::PathBuf); 2] {
         ["rows", "names"].map(|k| {
-            let p = std::env::temp_dir().join(format!("bragd-boards-{}-{name}.{k}", std::process::id()));
+            let p = temp(name, k);
             (File::options().read(true).write(true).create(true).truncate(false).open(&p).unwrap(), p)
         })
+    }
+
+    fn temp(name: &str, k: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("bragd-boards-{}-{name}.{k}", std::process::id()))
+    }
+
+    /// Removes the files `files(name)` makes when the test ends, passed or failed.
+    struct Gone(&'static str);
+
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            for k in ["rows", "names"] {
+                let _ = std::fs::remove_file(temp(self.0, k));
+            }
+        }
     }
 
     #[test]
     fn rows_kept_on_disk_and_reopened_without_reading_the_file() {
         let bytes = file(2500);
         let open = || Games::open(Counted { r: Cursor::new(bytes.clone()), read: 0 }, 0..bytes.len() as u64, Format::Pgn).unwrap();
+        let _gone = Gone("kept");
         let [(rows, rp), (names, np)] = files("kept");
         let mut games = open();
         assert!(!games.more(100).unwrap());
@@ -638,9 +744,9 @@ mod tests {
         assert!(!games.keep(rows, names).unwrap());
         assert_eq!(games.count(), Count { n: 100, exact: false });
         while !games.more(1000).unwrap() {
-            assert_eq!(games.recs.len(), 0, "no row held in memory between calls");
+            assert_eq!(games.list.recs.len(), 0, "no row held in memory between calls");
         }
-        assert_eq!((games.recs.len(), games.count()), (0, Count { n: 2500, exact: true }));
+        assert_eq!((games.list.recs.len(), games.count()), (0, Count { n: 2500, exact: true }));
         assert_eq!(std::fs::metadata(&rp).unwrap().len(), 2500 * ROW as u64);
         let mut out = vec![];
         games.rows(999, 2, &mut out);
@@ -672,9 +778,6 @@ mod tests {
         assert!(!cut.keep(rows, names).unwrap());
         assert_eq!(cut.count().n, 0);
         drop((again, cut));
-        for p in [rp, np] {
-            std::fs::remove_file(p).unwrap();
-        }
     }
 
     impl<R> Games<Counted<R>> {
@@ -722,6 +825,83 @@ mod tests {
                 bytes[r.offset as usize..].starts_with(format!("[White \"W{g}\"]").as_bytes())
             })
         }
+    }
+
+    #[test]
+    fn a_file_of_long_names_stops_at_the_names_budget() {
+        // 2,000 games, each with a White name of its own as long as a tag keeps: 8 MB of names.
+        let long = "x".repeat(bragd_gamefiles::chess::pgn::MAX_TAG - 8);
+        let bytes: Vec<u8> = (0..2000).flat_map(|g| format!("[White \"{g} {long}\"]\n[Black \"B\"]\n\n1. e4 *\n\n").into_bytes()).collect();
+        let limits = Limits { memory: 1 << 20, ..Limits::default() };
+        let mut games = Games::open(Cursor::new(bytes.clone()), 0..bytes.len() as u64, Format::Pgn).unwrap();
+        games.limit(limits);
+        assert!(!games.capped());
+        assert!(games.more(u32::MAX).unwrap());
+        // Each name costs twice its bytes and 64 more: 1 MiB holds about 128 of them.
+        let n = games.work().games_listed;
+        assert!(games.capped() && (120..=130).contains(&n), "{n} games listed");
+        assert_eq!(games.count(), Count { n, exact: true });
+
+        // Streamed, the same; a kept table cut short is not finished, so it is made again.
+        let _gone = Gone("capped");
+        let [(rows, _), (names, _)] = files("capped");
+        let mut s = Games::stream(Format::Pgn).unwrap();
+        s.limit(limits);
+        assert!(!s.keep(rows, names).unwrap());
+        let mut source = &bytes[..];
+        while !s.more_from(&mut source, 100).unwrap() {}
+        // Kept rows cost no memory, so a few more fit.
+        let kept_n = s.work().games_listed;
+        assert!(s.capped() && (n..n + 10).contains(&kept_n), "{kept_n} games listed");
+        let [(rows, _), (names, _)] = files("capped");
+        assert!(!Games::stream(Format::Pgn).unwrap().keep(rows, names).unwrap());
+
+        // A cap on games stops there too.
+        let mut few = Games::open(Cursor::new(bytes.clone()), 0..bytes.len() as u64, Format::Pgn).unwrap();
+        few.limit(Limits { games: 10, ..Limits::default() });
+        assert!(few.more(u32::MAX).unwrap() && few.capped());
+        assert_eq!(few.count().n, 10);
+    }
+
+    #[test]
+    fn tiny_games_stop_at_the_memory_budget_and_a_stream_at_its_ratio() {
+        // 100,000 games with the same one name: each row held in memory counts.
+        let bytes = "[White \"a\"]\n\n1. e4 *\n\n".repeat(100_000).into_bytes();
+        let row = std::mem::size_of::<Rec>();
+        let mut games = Games::stream(Format::Pgn).unwrap();
+        games.limit(Limits { memory: 1000 * row, ..Limits::default() });
+        let mut source = &bytes[..];
+        while !games.more_from(&mut source, 300).unwrap() {}
+        let n = games.work().games_listed;
+        assert!(games.capped() && (990..=1000).contains(&n), "{n} games listed");
+
+        // Said to unpack from 1,000 bytes, the stream stops at 50 times that.
+        let mut s = Games::stream(Format::Pgn).unwrap();
+        s.packed(1000);
+        let mut source = &bytes[..];
+        while !s.more_from(&mut source, 1000).unwrap() {}
+        let n = s.work().games_listed;
+        // 50,001 bytes hold 2,272 games of 22 bytes, and the start of one more.
+        assert!(s.capped() && (2272..=2273).contains(&n), "{n} games listed");
+        assert!(bytes.len() - source.len() <= 50_001);
+        // From 100,000 bytes it may unpack to all 2,200,000: not capped.
+        let mut all = Games::stream(Format::Pgn).unwrap();
+        all.packed(100_000);
+        let mut source = &bytes[..];
+        while !all.more_from(&mut source, 30_000).unwrap() {}
+        assert!(!all.capped() && all.work().games_listed == 100_000);
+    }
+
+    #[test]
+    fn a_stream_with_no_game_end_stops_at_the_memory_budget() {
+        // 20 MiB of spaces: no game ever ends, so one call would hold every byte.
+        let mut source = Counted { r: io::repeat(b' ').take(20 << 20), read: 0 };
+        let mut games = Games::stream(Format::Pgn).unwrap();
+        games.limit(Limits { memory: 1 << 20, ..Limits::default() });
+        games.packed(1 << 20);
+        while !games.more_from(&mut source, 1000).unwrap() {}
+        assert!(games.capped() && games.work().games_listed == 0);
+        assert!(source.read <= (1 << 20) + 1, "{} bytes read", source.read);
     }
 
     /// A database's files beside the fixture `name` of `bragd-gamefiles`.
