@@ -8,12 +8,12 @@ use bragd_core::config::Config;
 use bragd_core::t;
 use bragd_engines::local;
 use bragd_helper::helper::Request;
+use bragd_helper::analysis::Chosen;
 use bragd_helper::jobs::Work;
 use bragd_library::library::{Library, position_keys};
-use bragd_library::slice::Frequent;
 use bragd_positions::queue::{Job, Per, Spot};
 use bragd_positions::{Edition, Store};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::State;
 
 use crate::Ctx;
@@ -78,15 +78,6 @@ pub fn queue_opened(k: &Knowledge, cfg: &Config, o: &Opened) {
     }
 }
 
-/// One Engine chosen for a Slice job, with the oldest version that may answer (empty: any).
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Chosen {
-    pub engine: String,
-    #[serde(default)]
-    pub min_version: String,
-}
-
 /// An Engine *Analyse in background* offers.
 #[derive(Serialize)]
 pub struct Offered {
@@ -127,29 +118,12 @@ pub fn background_engines(variants: Vec<String>, ctx: State<'_, Ctx>) -> Offer {
     offer(&ctx.cfg(), &variants)
 }
 
-/// The jobs for `found`, a Slice's most frequent positions: one per Variant and chosen Engine
-/// that plays it, each to `per`.
-pub fn slice_jobs(cfg: &Config, name: &str, found: &[Frequent], engines: &[Chosen], per: Per) -> Vec<Job> {
-    let mut variants: Vec<(&str, &str)> = found.iter().map(|f| (f.family.as_str(), f.variant.as_str())).collect();
-    variants.sort_unstable();
-    variants.dedup();
-    let mut out = vec![];
-    for (family, v) in variants {
-        let spots: Vec<Spot> = found.iter().filter(|f| f.variant == v).map(|f| Spot { key: f.key, setup: f.setup.clone(), moves: f.moves.clone(), count: f.count }).collect();
-        let plays = local::engines_for(cfg, v);
-        for c in engines.iter().filter(|c| plays.contains(&c.engine)) {
-            out.push(Job::new(family, v, &c.engine, Some(c.min_version.clone()), per, spots.clone(), false, name));
-        }
-    }
-    out
-}
-
-/// *Analyse in background*: the `top` positions the Games of the Slice `name` of `family`
-/// (empty: any) reach most often, each to `depth` or for `seconds`, one job per Variant and
-/// Engine that plays it. The jobs' ids.
+/// *Analyse in background*: a Helper job that counts the `top` positions the Games of the Slice
+/// `name` of `family` (empty: any) reach most often, then queues one job per Variant and Engine
+/// that plays it, each to `depth` or for `seconds` (`Work::SliceAnalyse`). Its id.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments, reason = "one argument per thing the page sends")]
-pub fn slice_analyse(library: String, name: String, family: String, engines: Vec<Chosen>, depth: Option<u32>, seconds: Option<f64>, top: u32, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<Vec<u64>> {
+pub fn slice_analyse(library: String, name: String, family: String, engines: Vec<Chosen>, depth: Option<u32>, seconds: Option<f64>, top: u32, k: State<'_, Knowledge>, ctx: State<'_, Ctx>) -> Res<u64> {
     bragd_core::tips::used("background");
     if engines.is_empty() {
         return Err(t!("background.no_engine"));
@@ -159,14 +133,8 @@ pub fn slice_analyse(library: String, name: String, family: String, engines: Vec
         (_, Some(s)) if s > 0.0 => Per::Millis((s * 1000.0).round().min(3_600_000.0) as u32),
         _ => return Err(t!("background.no_limit")),
     };
-    let lib = Library::open(&crate::databases::library_at(&ctx.cfg(), &library, false)?).map_err(|e| e.to_string())?;
-    let ids = lib.slice_games(&name).map_err(|e| e.to_string())?;
-    let found = lib.frequent(&ids, &family, top.clamp(1, MOST) as usize).map_err(|e| e.to_string())?;
-    let jobs = slice_jobs(&ctx.cfg(), &name, &found, &engines, per);
-    if jobs.is_empty() {
-        return Err(t!("background.no_positions"));
-    }
-    jobs.into_iter().map(|job| k.link.start(&Request::Start { work: Work::Analyse { job } })).collect()
+    let library = crate::databases::library_at(&ctx.cfg(), &library, false)?;
+    k.link.start(&Request::Start { work: Work::SliceAnalyse { library, slice: name, family, engines, per, top: top.clamp(1, MOST) } })
 }
 
 /// One Edition's share of the Position store, as Disk watch lists it.
@@ -305,16 +273,10 @@ mod tests {
         assert_eq!(job.spots[4].moves, ["32-28", "19-23", "28x19:23", "14x23:19"]);
     }
 
-    /// A Slice's jobs: one per Variant and chosen Engine that plays it.
+    /// *Analyse in background* offers only the Engines that play one of the Variants.
     #[test]
-    fn a_slice_job_goes_only_to_engines_that_play_it() {
-        let cfg = with_engine();
-        let f = |family: &str, variant: &str, key: u64| Frequent { key, family: family.into(), variant: variant.into(), setup: String::new(), moves: vec![], count: 1 };
-        let found = [f("chess", "chess", 1), f("draughts", "draughts", 2), f("chess", "chess", 3), f("go", "go-9", 4)];
-        let chosen = |k: &str| Chosen { engine: k.into(), min_version: String::new() };
-        let jobs = slice_jobs(&cfg, "S", &found, &[chosen("mine"), chosen("checkers")], Per::Depth(9));
-        assert_eq!(jobs.iter().map(|j| (j.variant.as_str(), j.engine.as_str(), j.spots.len())).collect::<Vec<_>>(), [("chess", "mine", 2), ("draughts", "checkers", 1)]);
-        let o = offer(&cfg, &["draughts".into()]);
+    fn the_offer_holds_only_engines_that_play_it() {
+        let o = offer(&with_engine(), &["draughts".into()]);
         assert!(o.engines.iter().any(|e| e.key == "checkers") && !o.engines.iter().any(|e| e.key == "mine"));
         assert_eq!(o.defaults, ["checkers"]);
     }
