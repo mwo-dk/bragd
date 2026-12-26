@@ -218,7 +218,7 @@ Members of the Club and the players whose Game is not on. It is kept on the Brag
 
 #### Why does a result take a few seconds to reach the standings?
 
-The server moves every Tournament on every 5 seconds: it records the results of the Games that ended, the forfeits that are due and the next Round. Watching only reads the Tournament, so however many people watch, the server does the same work.
+The server moves every running Tournament on every 5 seconds: it records the results of the Games that ended, the forfeits that are due and the next Round. A paused Tournament waits until the director resumes it. Watching only reads the Tournament, so however many people watch, the server does the same work.
 
 #### Why does watching with a code say it is more than the server allows?
 

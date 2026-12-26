@@ -17,6 +17,7 @@ pub const CASES: &[crate::Case] = &[
     ("spectators_watch_and_talk_where_players_cannot_hear", spectators_watch_and_talk_where_players_cannot_hear),
     ("the_public_watch_link_is_the_directors_to_make", the_public_watch_link_is_the_directors_to_make),
     ("the_service_moves_tournaments_on_while_nobody_looks", the_service_moves_tournaments_on_while_nobody_looks),
+    ("one_broken_tournament_holds_up_no_other", one_broken_tournament_holds_up_no_other),
     ("reading_a_tournament_writes_nothing", reading_a_tournament_writes_nothing),
     ("the_watch_link_is_limited_for_each_address", the_watch_link_is_limited_for_each_address),
     ("go_handicap_games_start_with_the_stones_and_black_is_the_weaker", go_handicap_games_start_with_the_stones_and_black_is_the_weaker),
@@ -425,6 +426,19 @@ fn the_service_moves_tournaments_on_while_nobody_looks(pg: &Pg) {
 
 /// A Tournament of `variant` with `handicap` and `match_to` set as the Club file has them, run
 /// with Bo, Carl, Dan and Eve.
+fn one_broken_tournament_holds_up_no_other(pg: &Pg) {
+    let db = pg.fresh();
+    let c = club(&db);
+    let broken = four(&db, &c, 2, json!({}));
+    let id = four(&db, &c, 2, json!({}));
+    // A state from a newer server, which this one refuses to read.
+    db.owner().execute("update public.tournaments set state = '{\"format\": 999999}' where id = $1::text::uuid", &[&broken]).unwrap();
+    wait(&db, &id, 301);
+    assert_eq!(db.service.tick().unwrap(), 2, "the tick goes on past the broken one");
+    let state: Value = db.owner().query_one("select state from public.tournaments where id = $1::text::uuid", &[&id]).unwrap().get(0);
+    assert!(state["played"][0]["games"].as_array().unwrap().iter().all(|g| g["result"] == "double_forfeit"), "{state}");
+}
+
 /// The row's version: every UPDATE of it, even one that changes nothing, makes a new one.
 fn version(db: &Db, id: &str) -> String {
     db.owner().query_one("select xmin::text from public.tournaments where id = $1::text::uuid", &[&id]).unwrap().get(0)

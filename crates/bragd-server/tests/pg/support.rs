@@ -103,6 +103,7 @@ impl Pg {
             // The game tests play whole Games at once; `abuse` puts the real limits back.
             limits: Limits::new(1e9, 0.0),
             watchers: Limits::new(1e9, 0.0),
+            proxies: bragd_server::api::Net::list("").unwrap(),
             turn: Turn { urls: vec!["stun:turn.test:3478".into(), "turn:turn.test:3478".into(), "turns:turn.test:5349".into()], secret: "turn-secret".into() },
         };
         Db { url, service }

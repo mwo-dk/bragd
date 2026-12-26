@@ -71,7 +71,7 @@ podman build -f packaging/server/Dockerfile --ignorefile packaging/server/Docker
 podman run -d --init --name bragd-server -p 127.0.0.1:8080:8080 --env-file /etc/bragd-server.env localhost/bragd-server:dev
 ```
 
-`--init` lets the container stop at once: the service itself does not wait for a signal. Put a TLS proxy in front of port 8080, set to buffer each request's body before passing it on (Caddy and nginx do by default) and to limit connections from one address. The proxy must set `X-Forwarded-For` to the client's address (Caddy does by default; in nginx, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`): the public watch codes, which need no sign-in, are limited for each address, and the service takes the last address in that header from connections of the host itself only. The service drops a connection that takes over 20 seconds, but only the proxy sees who opens them. Bragd's Settings → Online → *Bragd server address* is that
+`--init` lets the container stop at once: the service itself does not wait for a signal. Put a TLS proxy in front of port 8080, set to buffer each request's body before passing it on (Caddy and nginx do by default) and to limit connections from one address. The proxy must set `X-Forwarded-For` to the client's address (Caddy does by default; in nginx, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`): the public watch codes, which need no sign-in, are limited for each address (an IPv6 address by its /64), and the service takes the last address in that header from the proxies named in `BRAGD_SERVER_PROXIES` only. The service drops a connection that takes over 20 seconds, but only the proxy sees who opens them. Bragd's Settings → Online → *Bragd server address* is that
 proxy's `https://` address.
 
 | Variable | What |
@@ -82,6 +82,7 @@ proxy's `https://` address.
 | `BRAGD_SERVER_JWT_SECRET` | The project's legacy JWT secret, while its tokens are still signed with HS256. Leave it empty once the project uses signing keys |
 | `BRAGD_SERVER_OAUTH` | The sign-in providers turned on in the project, such as `github,google` |
 | `BRAGD_SERVER_LISTEN` | Where it listens; `0.0.0.0:8080` by default |
+| `BRAGD_SERVER_PROXIES` | The addresses or ranges the proxy connects from, comma-separated, such as `10.89.0.1,192.168.0.0/16`; loopback by default. In a container the proxy on the host arrives from the network's gateway, or with rootless podman from one of the host's own addresses, never from loopback: name the private ranges (`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`), which is safe while the port is published on `127.0.0.1` only. With none of the proxy's addresses named, every watcher shares the proxy's one limit |
 | `BRAGD_SERVER_TURN_URLS` | The STUN and TURN addresses a Call may use, such as `stun:turn.example.org:3478,turn:turn.example.org:3478,turns:turn.example.org:5349` |
 | `BRAGD_SERVER_TURN_SECRET` | The secret shared with coturn (`static-auth-secret`). Empty: Calls get STUN only |
 

@@ -635,7 +635,10 @@ impl Service {
         let ids: Vec<uuid::Uuid> =
             self.pool.as_service(|tx| Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= now())", &[])?.iter().map(|r| r.get(0)).collect()))?;
         for &id in &ids {
-            self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false))?;
+            // One Tournament that cannot move on holds up none of the others.
+            if let Err(e) = self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false)) {
+                eprintln!("tournament {id}: {e:?}");
+            }
         }
         Ok(ids.len())
     }
