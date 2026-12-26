@@ -272,10 +272,7 @@ impl Base {
         let result = ["*", "1-0", "0-1", "1/2-1/2"][e.result as usize & 3];
         let game = decode(bytes);
         let mut out = String::new();
-        let mut tag = |k: &str, v: &str| {
-            let v: String = v.chars().filter(|c| !c.is_control()).map(|c| if c == '"' { '\'' } else { c }).collect();
-            out.push_str(&format!("[{k} \"{}\"]\n", v.replace('\\', "/")));
-        };
+        let mut tag = |k: &str, v: &str| out.push_str(&format!("[{k} \"{}\"]\n", super::pgn::tag_value(v)));
         let or_q = |s: &str| if s.is_empty() { "?".to_string() } else { s.to_string() };
         tag("Event", &or_q(self.event(e)));
         tag("Site", &or_q(self.site(e)));

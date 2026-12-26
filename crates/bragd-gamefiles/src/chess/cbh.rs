@@ -308,7 +308,7 @@ pub fn pgn(files: &Files, record: u32) -> io::Result<String> {
     }
     let mut out = String::new();
     for (k, v) in tags.iter().filter(|t| !t.1.is_empty()) {
-        out.push_str(&format!("[{k} \"{}\"]\n", v.replace('\\', "\\\\").replace('"', "\\\"")));
+        out.push_str(&format!("[{k} \"{}\"]\n", pgn::tag_value(v)));
     }
     out.push('\n');
     if game.added_rights {
@@ -1477,6 +1477,23 @@ mod tests {
         assert!(opera.contains("12. O-O-O Rd8") && opera.contains("( 15... Qxd7 16. Qb8+ Ke7 ) 16. Qb8+ Nxb8 17. Rd8# 1-0"), "{opera}");
         let other = pgn(&*crate::tests::beside(&p), 2).unwrap();
         assert!(other.contains("5. bxa8=N e6") && other.contains("7. Be2 O-O 8. O-O *"), "{other}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_line_break_in_a_player_name_forges_no_moves() {
+        let d = dir("break");
+        let p = d.join("break.cbh");
+        assert_eq!(write_base("[White \"SmithAAAAAAA\"]\n[Black \"Jones\"]\n[Result \"*\"]\n\n1. d4 d5 *\n", &p), 1);
+        // The player's name in the .cbp file made to hold a line break and moves of its own.
+        let cbp = std::fs::read(p.with_extension("cbp")).unwrap();
+        let at = cbp.windows(12).position(|w| w == b"SmithAAAAAAA").unwrap();
+        let mut cbp2 = cbp.clone();
+        cbp2[at..at + 12].copy_from_slice(b"Smith\n\n1. a4");
+        std::fs::write(p.with_extension("cbp"), cbp2).unwrap();
+        let g = pgn::parse(&pgn(&*crate::tests::beside(&p), 1).unwrap());
+        let sans: Vec<&str> = g.main_line().iter().map(|&n| g.nodes[n as usize].san.as_str()).collect();
+        assert_eq!((sans, g.tag("White"), g.tag("Black")), (vec!["d4", "d5"], Some("Smith  1. a4"), Some("Jones")));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

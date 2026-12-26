@@ -167,6 +167,16 @@ mod tests {
     }
 
     #[test]
+    fn a_line_break_in_a_tag_forges_no_moves() {
+        let tags = vec![("White".to_string(), "Smith\n\n1. a4 *".to_string()), ("Black".to_string(), "Jones".to_string())];
+        let g = pgn::parse(&line_pgn(&tags, pgn::START, &["e4".to_string()]));
+        assert_eq!(g.main_line().len(), 1);
+        assert_eq!(g.nodes[g.main_line()[0] as usize].san, "e4");
+        assert_eq!(g.tag("White"), Some("Smith  1. a4 *"));
+        assert_eq!(g.tag("Black"), Some("Jones"));
+    }
+
+    #[test]
     fn a_line_as_pgn() {
         let tags = vec![("White".to_string(), "Morphy \"Paul\"".to_string()), ("Result".to_string(), "1-0".to_string())];
         let sans: Vec<String> = ["e4", "e5", "Nf3"].map(String::from).to_vec();

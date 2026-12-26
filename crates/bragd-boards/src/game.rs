@@ -958,7 +958,7 @@ fn go_point(s: &str, (w, h): (u8, u8)) -> Option<Option<(u8, u8)>> {
 pub(crate) fn tag_text(tags: &[(String, String)]) -> String {
     let mut out = String::new();
     for (k, v) in tags {
-        out.push_str(&format!("[{k} \"{}\"]\n", v.replace('\\', "\\\\").replace('"', "\\\"")));
+        out.push_str(&format!("[{k} \"{}\"]\n", pgn::tag_value(v)));
     }
     out.push('\n');
     out

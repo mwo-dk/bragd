@@ -13,6 +13,8 @@ bragd-core = { path = "../bragd-core" }
 pairing = { path = "../pairing" }
 # A Tournament's Variant and its Family: go's handicaps and backgammon's matches.
 bragd-games = { path = "../bragd-games" }
+# Writes the PGN tag pairs (`chess::pgn::tag_value`).
+bragd-gamefiles = { path = "../bragd-gamefiles" }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

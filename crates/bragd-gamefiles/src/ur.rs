@@ -189,6 +189,15 @@ mod tests {
     }
 
     #[test]
+    fn a_line_break_in_a_tag_is_written_as_a_space() {
+        let mut g = parse(ASEB);
+        g.tags.retain(|(k, _)| k != "White");
+        g.tags.insert(0, ("White".into(), "Carl\n\n1. 4: a\n[Game \"Ur".into()));
+        let again = parse(&write(&g));
+        assert_eq!((again.tag("White"), again.turns.len(), &again.error), (Some("Carl  1. 4: a [Game \"Ur"), 12, &None));
+    }
+
+    #[test]
     fn the_finkel_game_checked_by_hand() {
         let g = parse(FINKEL);
         let t = &g.turns;
