@@ -4,7 +4,7 @@
 
 The [Helper](../knowledge/helper.md) puts positions to an Engine while you do other things, and keeps each result in the Position store, the one file per machine where Bragd keeps its Evaluations of positions, for every Library. In F1 → Features this is the entry `background`.
 
-![A saved Slice with Analyse in background open: Stockfish ticked, its oldest version empty, depth 20 per position, the 1000 most frequent positions, and Queue](../screenshots/background-analysis-1100.png)
+![A saved Slice with Analyse in background open: Stockfish ticked, its oldest version empty, depth 20 per position, the 1000 most frequent positions, the line saying only the newest 100,000 Games are counted, and Queue](../screenshots/background-analysis-1100.png)
 *Databases → Libraries → a saved Slice → Analyse in background.*
 
 ## How to reach it
@@ -26,7 +26,11 @@ The action is there for every Game family with an Engine: chess and its Variants
 | A Game you open from a Library | Each of its positions once, by the Engine its Variant is analysed with, to the depth in Settings | After the Slices. Only the newest 20 wait; older ones give way |
 | A Game you open from a Foreign database | The same, for chess, xiangqi and shogi, whose positions its board draws. A draughts or go file's Games are queued once they are in a Library | The same |
 
-Whole Libraries are never queued. Within a job the positions that occur most often go first, counted over the Slice's Games: the newest 100,000 of them, each up to its 40th ply.
+Whole Libraries are never queued. Within a job the positions that occur most often go first, counted over the Slice's Games: the newest 100,000 of them, each up to its 40th ply. The page says so under *Most frequent positions*.
+
+## Counting a Slice
+
+**Queue** first starts a Helper job, *Count the positions of …*, that counts the Slice's positions. Its line shows below the button and under Jobs, with how many Games it has counted of how many, and **Cancel** to stop it. Once counted it queues one analysis job per Variant and Engine, and its line says how many. A Slice with no positions the ticked Engines can analyse says so instead. The window stays free while it counts.
 
 ## Setting up a Slice job
 
@@ -52,7 +56,7 @@ A position the store already holds from a new enough Edition, at least as deep a
 
 While it waits for its hours or for the mains, the Jobs page says so.
 
-![The Jobs page with Background analysis: a job of the Slice White wins by Stockfish, done, 47 of 47 positions](../screenshots/background-jobs-1100.png)
+![The Jobs page: the count of the Slice White wins, done, 7 of 7 Games, with one analysis job queued; below it, under Background analysis, that job by Stockfish, done, 47 of 47 positions](../screenshots/background-jobs-1100.png)
 *The Jobs page, opened from the Helper's line at the foot of the sidebar.*
 
 ## What it needs
@@ -72,7 +76,7 @@ No. Only Slices you mark, and Games you open. A Slice job holds at most the numb
 
 #### Why are only a Slice's newest Games counted?
 
-Counting every position of every Game in a Slice of millions of Games would fill the temporary folder and keep Bragd busy for a long time. So the most frequent positions are counted over the newest 100,000 Games of the Slice, by when they came into the Library, and over each Game's first 40 plies. The positions many Games share are in the opening, so the list barely changes. To have older Games counted, make a Slice that holds only them.
+Counting every position of every Game in a Slice of millions of Games would fill the temporary folder and keep the Helper busy for a long time. So the most frequent positions are counted over the newest 100,000 Games of the Slice, by when they came into the Library, and over each Game's first 40 plies. The positions many Games share are in the opening, so the top of the list changes little. A job that asks for more positions than those Games reach in their first 40 plies gets fewer than it asked for: no later position is queued. To have older Games counted, make a Slice that holds only them.
 
 #### Why does a new Engine version not analyse everything again?
 

@@ -10,11 +10,15 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
+use bragd_core::config::Config;
+use bragd_engines::local;
 use bragd_engines::seam::{self, Notation};
 use bragd_engines::session::Analysis;
 use bragd_engines::{Limit, Session, think};
-use bragd_positions::queue::{Job, Per};
+use bragd_library::slice::Frequent;
+use bragd_positions::queue::{Job, Per, Spot};
 use bragd_positions::{Edition, Evaluation, Second, Store};
+use serde::{Deserialize, Serialize};
 
 /// An engine started for a job: its session, how it writes moves, and its Edition.
 pub struct Started {
@@ -164,9 +168,47 @@ pub fn local_hour() -> u64 {
     bragd_core::fs::now() / 3600 % 24
 }
 
+/// One Engine chosen for a Slice job, with the oldest version that may answer (empty: any).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chosen {
+    pub engine: String,
+    #[serde(default)]
+    pub min_version: String,
+}
+
+/// The jobs for `found`, a Slice's most frequent positions: one per Variant and chosen Engine
+/// that plays it, each to `per`.
+pub fn slice_jobs(cfg: &Config, name: &str, found: &[Frequent], engines: &[Chosen], per: Per) -> Vec<Job> {
+    let mut variants: Vec<(&str, &str)> = found.iter().map(|f| (f.family.as_str(), f.variant.as_str())).collect();
+    variants.sort_unstable();
+    variants.dedup();
+    let mut out = vec![];
+    for (family, v) in variants {
+        let spots: Vec<Spot> = found.iter().filter(|f| f.variant == v).map(|f| Spot { key: f.key, setup: f.setup.clone(), moves: f.moves.clone(), count: f.count }).collect();
+        let plays = local::engines_for(cfg, v);
+        for c in engines.iter().filter(|c| plays.contains(&c.engine)) {
+            out.push(Job::new(family, v, &c.engine, Some(c.min_version.clone()), per, spots.clone(), false, name));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Slice's jobs: one per Variant and chosen Engine that plays it. `mine` is added for chess.
+    #[test]
+    fn a_slice_job_goes_only_to_engines_that_play_it() {
+        let mut cfg = Config::default();
+        cfg.engines.added.insert("mine".into(), "chess".into());
+        let f = |family: &str, variant: &str, key: u64| Frequent { key, family: family.into(), variant: variant.into(), setup: String::new(), moves: vec![], count: 1 };
+        let found = [f("chess", "chess", 1), f("draughts", "draughts", 2), f("chess", "chess", 3), f("go", "go-9", 4)];
+        let chosen = |k: &str| Chosen { engine: k.into(), min_version: String::new() };
+        let jobs = slice_jobs(&cfg, "S", &found, &[chosen("mine"), chosen("scan")], Per::Depth(9));
+        assert_eq!(jobs.iter().map(|j| (j.variant.as_str(), j.engine.as_str(), j.spots.len())).collect::<Vec<_>>(), [("chess", "mine", 2), ("draughts", "scan", 1)]);
+    }
     use bragd_engines::Score;
     use bragd_engines::session::Line;
 

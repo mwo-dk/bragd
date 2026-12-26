@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use bragd_core::config::Config;
 use bragd_library::library::{Error, Library, Progress, Pruned, local_fault};
+use bragd_library::slice::FREQUENT_GAMES;
 use bragd_library::strip::{self, Rewritten, StripRule};
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +60,10 @@ pub enum Work {
     /// (empty: any) with no Commentary in `language` yet (`commentary::slice`), each queued as a
     /// `Commentary` job. Only when the user asks, after being told how many.
     SliceCommentary { library: PathBuf, slice: String, family: String, language: String },
+    /// *Analyse in background* for a Slice: the `top` positions its Games of `family` (empty:
+    /// any) reach most often (`Library::frequent`), counted here with progress and Stop, then
+    /// one `Analyse` job per Variant and Engine of `engines` that plays it, each to `per`.
+    SliceAnalyse { library: PathBuf, slice: String, family: String, engines: Vec<crate::analysis::Chosen>, per: bragd_positions::queue::Per, top: u32 },
     /// The solved table of an Ur Variant's rule set (`bragd_engines::ur_table`), worked out on
     /// every core; on the matches' worker, as it runs for minutes.
     UrTable { variant: String },
@@ -113,6 +118,9 @@ pub struct Report {
     /// The files of an import or a fetch whose Games did not all come in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub short: Vec<Short>,
+    /// *Analyse in background*'s count (`Work::SliceAnalyse`): the analysis jobs it queued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<u64>,
     /// The Source's next fetch asks for the `short` files again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
@@ -712,6 +720,19 @@ impl Jobs {
                 let queued = todo.len() as u64;
                 self.add_all(todo.into_iter().map(|f| Work::Commentary { family: f.family, variant: f.variant, key: f.key, mv: f.mv, language: language.clone(), facts: f.text }).collect());
                 Ok(queued)
+            }
+            Work::SliceAnalyse { library, slice, family, engines, per, top } => {
+                let lib = self.open_library(library)?;
+                let ids = lib.slice_games(slice).map_err(|e| e.to_string())?;
+                let stop = || self.should_stop(id);
+                let found = lib.frequent(&ids, family, *top as usize, &stop, &mut |n, of| self.progress(id, n, Some(of))).map_err(|e| e.to_string())?;
+                if self.should_stop(id) {
+                    return Ok(0);
+                }
+                let jobs = crate::analysis::slice_jobs(&Config::load().unwrap_or_default(), slice, &found, engines, *per);
+                let queued = self.add_all(jobs.into_iter().map(|job| Work::Analyse { job }).collect()).len() as u64;
+                self.set_report(id, Report { queued: Some(queued), ..Default::default() });
+                Ok(ids.len().min(FREQUENT_GAMES) as u64)
             }
             Work::UrTable { variant } => {
                 let rules = bragd_games::ur_rules(variant).ok_or_else(|| format!("{variant} is not an Ur Variant"))?;
@@ -1919,6 +1940,27 @@ pub(crate) mod tests {
         let j = jobs.list().into_iter().find(|j| j.id == id).unwrap();
         assert_eq!((j.status, j.error.as_deref()), (Status::Done, None), "{:?}", j.work);
         j
+    }
+
+    /// Issue 752: *Analyse in background* counts a Slice's positions as a job of its own, with
+    /// how many Games of how many, then queues one analysis job per Variant and Engine.
+    #[test]
+    fn a_slice_is_counted_as_a_job_that_queues_its_analysis() {
+        let d = crate::tests::Dir::new("slice-analyse");
+        let jobs = jobs_in(&d.0, Recorded::default(), Arc::default());
+        let (lib, pgn) = (d.0.join("lib/main.bragd"), d.0.join("two.pgn"));
+        std::fs::write(&pgn, PGN).unwrap();
+        std::fs::create_dir_all(d.0.join("lib")).unwrap();
+        let mut l = Library::open(&lib).unwrap();
+        l.import(&pgn, "mine", &|| false, &mut |_| {}).unwrap();
+        l.save_slice("All", &bragd_library::slice::Query::default()).unwrap();
+        let chosen = vec![crate::analysis::Chosen { engine: "stockfish".into(), min_version: String::new() }];
+        let j = run(&jobs, Work::SliceAnalyse { library: lib, slice: "All".into(), family: "chess".into(), engines: chosen, per: bragd_positions::queue::Per::Depth(9), top: 5 });
+        assert_eq!((j.done, j.total), (2, Some(2)), "2 Games counted");
+        assert_eq!(j.report.and_then(|r| r.queued), Some(1), "one job queued");
+        let queued: Vec<_> = jobs.list().into_iter().filter_map(|j| match j.work { Work::Analyse { job } => Some(job), _ => None }).collect();
+        assert_eq!(queued.len(), 1);
+        assert_eq!((queued[0].engine.as_str(), queued[0].about.as_str(), queued[0].spots.len()), ("stockfish", "All", 5));
     }
 
     #[test]

@@ -209,30 +209,48 @@ impl Library {
     /// counted in their `games.keys`; the start position is not among them, nor a position of
     /// a Variant Bragd does not play. Each is played again from one Game that reaches it
     /// (`replay`), the first time it is there: a backgammon position before its roll.
-    /// Only the newest `FREQUENT_GAMES` of `ids` are counted, each up to ply `FREQUENT_PLIES`.
-    pub fn frequent(&self, ids: &[i64], family: &str, top: usize) -> Result<Vec<Frequent>> {
+    /// Only the newest `FREQUENT_GAMES` of `ids` are counted, each up to ply `FREQUENT_PLIES`,
+    /// `batch` Games at a time: `progress` hears how many of how many after each, and `stop`,
+    /// asked before each, ends the count with nothing found.
+    pub fn frequent(&self, ids: &[i64], family: &str, top: usize, stop: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64, u64)) -> Result<Vec<Frequent>> {
         let mut ids = ids.to_vec();
         if ids.len() > self.frequent_games {
             ids.select_nth_unstable_by(self.frequent_games - 1, |a, b| b.cmp(a));
             ids.truncate(self.frequent_games);
         }
         let c = self.conn();
-        c.execute_batch("CREATE TEMP TABLE IF NOT EXISTS picked (id INTEGER PRIMARY KEY); DELETE FROM temp.picked;")?;
-        {
-            let mut put = c.prepare_cached("INSERT OR IGNORE INTO temp.picked (id) VALUES (?1)")?;
-            for id in &ids {
-                put.execute([id])?;
-            }
-        }
+        c.execute_batch(
+            "CREATE TEMP TABLE IF NOT EXISTS picked (id INTEGER PRIMARY KEY); \
+             CREATE TEMP TABLE IF NOT EXISTS counted (hash INTEGER, family TEXT, variant TEXT, n INTEGER, game INTEGER, PRIMARY KEY (hash, family, variant)) WITHOUT ROWID; \
+             DELETE FROM temp.picked; DELETE FROM temp.counted;",
+        )?;
         // The catalogue's keys are plain words, safe to write into the statement.
         let known: Vec<String> = bragd_games::VARIANTS.iter().map(|v| format!("'{}'", v.key)).collect();
-        let mut st = c.prepare(&format!(
-            "SELECT key_at(g.keys, s.value) AS hash, g.family, g.variant, count(*) AS n, min(g.id) FROM temp.picked k JOIN games g ON g.id = k.id, generate_series(1, min(length(g.keys) / 8, {FREQUENT_PLIES})) s \
-             WHERE g.variant IN ({}) AND (?2 = '' OR g.family = ?2) GROUP BY hash, g.family, g.variant ORDER BY n DESC, hash LIMIT ?1",
+        let mut count = c.prepare(&format!(
+            "INSERT INTO temp.counted (hash, family, variant, n, game) \
+             SELECT key_at(g.keys, s.value), g.family, g.variant, count(*), min(g.id) FROM temp.picked k JOIN games g ON g.id = k.id, generate_series(1, min(length(g.keys) / 8, {FREQUENT_PLIES})) s \
+             WHERE g.variant IN ({}) AND (?1 = '' OR g.family = ?1) GROUP BY 1, 2, 3 \
+             ON CONFLICT DO UPDATE SET n = n + excluded.n, game = min(game, excluded.game)",
             known.join(", ")
         ))?;
-        let rows: Vec<(i64, String, String, u32, i64)> = st.query_map(params![top as i64, family], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
-        c.execute_batch("DELETE FROM temp.picked;")?;
+        let mut done = 0;
+        for chunk in ids.chunks(self.batch.max(1)) {
+            if stop() {
+                c.execute_batch("DELETE FROM temp.picked; DELETE FROM temp.counted;")?;
+                return Ok(vec![]);
+            }
+            c.execute_batch("DELETE FROM temp.picked;")?;
+            let mut put = c.prepare_cached("INSERT OR IGNORE INTO temp.picked (id) VALUES (?1)")?;
+            for id in chunk {
+                put.execute([id])?;
+            }
+            count.execute([family])?;
+            done += chunk.len() as u64;
+            progress(done, ids.len() as u64);
+        }
+        let rows: Vec<(i64, String, String, u32, i64)> =
+            c.prepare("SELECT hash, family, variant, n, game FROM temp.counted ORDER BY n DESC, hash LIMIT ?1")?.query_map([top as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
+        c.execute_batch("DELETE FROM temp.picked; DELETE FROM temp.counted;")?;
         let mut plies = Vec::with_capacity(rows.len());
         let mut deepest: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
         for (hash, _, _, _, game) in &rows {
@@ -290,7 +308,7 @@ mod tests {
         let d = Dir::new("frequent");
         let lib = library(&d);
         let all = lib.find(&Query::default()).unwrap();
-        let f = lib.frequent(&all, "chess", 3).unwrap();
+        let f = lib.frequent(&all, "chess", 3, &|| false, &mut |_, _| {}).unwrap();
         assert_eq!(f.len(), 3);
         // 1. e4 is in two Games; nothing else is in more than one.
         assert_eq!(f.iter().map(|p| p.count).collect::<Vec<_>>(), [2, 1, 1]);
@@ -300,9 +318,9 @@ mod tests {
         }
         assert!(f[0].setup.starts_with("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b"), "{}", f[0].setup);
         // Only the Games asked about.
-        let one = lib.frequent(&all[3..], "", 10).unwrap();
+        let one = lib.frequent(&all[3..], "", 10, &|| false, &mut |_, _| {}).unwrap();
         assert_eq!((one.len(), one[0].count), (2, 1));
-        assert!(lib.frequent(&[], "", 10).unwrap().is_empty());
+        assert!(lib.frequent(&[], "", 10, &|| false, &mut |_, _| {}).unwrap().is_empty());
     }
 
     /// Issue 715: `frequent` reads at most `FREQUENT_PLIES` keys of a Game, however long it is,
@@ -334,14 +352,37 @@ mod tests {
                 Ok(keys.get(i * 8..i * 8 + 8).map(|b| i64::from_be_bytes(b.try_into().unwrap())))
             })
             .unwrap();
-        assert!(!lib.frequent(&[1, 2, 3], "", 1000).unwrap().is_empty());
+        assert!(!lib.frequent(&[1, 2, 3], "", 1000, &|| false, &mut |_, _| {}).unwrap().is_empty());
         let keys = read.swap(0, Ordering::Relaxed);
         assert!(keys <= 3 * 2 * FREQUENT_PLIES as u64, "{keys} keys read for 3 Games");
         // Only the newest two: the position after 1. a3 is not counted.
         lib.frequent_games = 2;
         let a3 = lib.keys(1, 1).unwrap()[0];
-        let f = lib.frequent(&[1, 2, 3], "", 1000).unwrap();
+        let f = lib.frequent(&[1, 2, 3], "", 1000, &|| false, &mut |_, _| {}).unwrap();
         assert!(!f.is_empty() && f.iter().all(|p| p.key != a3), "the oldest Game was counted");
+    }
+
+    /// Issue 752: the count says how far it is after each `batch` of Games, and a stop ends it
+    /// between two of them with nothing found. Counted in steps, it finds what it found at once.
+    #[test]
+    fn frequent_counts_in_steps_with_progress_and_stop() {
+        let d = Dir::new("frequent-steps");
+        let mut lib = library(&d);
+        let all: Vec<i64> = (1..=4).collect();
+        let whole = lib.frequent(&all, "chess", 50, &|| false, &mut |_, _| {}).unwrap();
+        lib.batch = 1;
+        let mut heard = vec![];
+        let stepped = lib.frequent(&all, "chess", 50, &|| false, &mut |n, of| heard.push((n, of))).unwrap();
+        assert_eq!(heard, [(1, 4), (2, 4), (3, 4), (4, 4)]);
+        assert_eq!(stepped.iter().map(|p| (p.key, p.count)).collect::<Vec<_>>(), whole.iter().map(|p| (p.key, p.count)).collect::<Vec<_>>());
+        let asked = std::cell::Cell::new(0);
+        let stop = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 2
+        };
+        let mut heard = vec![];
+        assert!(lib.frequent(&all, "chess", 50, &stop, &mut |n, of| heard.push((n, of))).unwrap().is_empty());
+        assert_eq!(heard, [(1, 4), (2, 4)], "it went on after the stop");
     }
 
     /// Every Family with an Engine has its frequent positions: go's as moves from the empty
@@ -371,8 +412,8 @@ mod tests {
         let history = bragd_games::replay("backgammon", None, &entries).unwrap().history;
         lib.add(&NewGame::played("backgammon", "backgammon", None, history, &positions, vec![], "*"), "match", "1").unwrap();
         let all: Vec<i64> = (1..=lib.count().unwrap() as i64).collect();
-        let f = lib.frequent(&all, "", 100).unwrap();
-        let go_only = lib.frequent(&all, "go", 100).unwrap();
+        let f = lib.frequent(&all, "", 100, &|| false, &mut |_, _| {}).unwrap();
+        let go_only = lib.frequent(&all, "go", 100, &|| false, &mut |_, _| {}).unwrap();
         assert!(!go_only.is_empty() && go_only.iter().all(|p| p.family == "go"));
         let of = |v: &str| f.iter().filter(|p| p.variant == v).collect::<Vec<_>>();
         // Go: 1. e5 and 1. e5 c7 in both Games.
