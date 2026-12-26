@@ -712,15 +712,31 @@ mod tests {
     /// Two files to keep a table in, under the system's temporary folder, and their paths.
     fn files(name: &str) -> [(File, std::path::PathBuf); 2] {
         ["rows", "names"].map(|k| {
-            let p = std::env::temp_dir().join(format!("bragd-boards-{}-{name}.{k}", std::process::id()));
+            let p = temp(name, k);
             (File::options().read(true).write(true).create(true).truncate(false).open(&p).unwrap(), p)
         })
+    }
+
+    fn temp(name: &str, k: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("bragd-boards-{}-{name}.{k}", std::process::id()))
+    }
+
+    /// Removes the files `files(name)` makes when the test ends, passed or failed.
+    struct Gone(&'static str);
+
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            for k in ["rows", "names"] {
+                let _ = std::fs::remove_file(temp(self.0, k));
+            }
+        }
     }
 
     #[test]
     fn rows_kept_on_disk_and_reopened_without_reading_the_file() {
         let bytes = file(2500);
         let open = || Games::open(Counted { r: Cursor::new(bytes.clone()), read: 0 }, 0..bytes.len() as u64, Format::Pgn).unwrap();
+        let _gone = Gone("kept");
         let [(rows, rp), (names, np)] = files("kept");
         let mut games = open();
         assert!(!games.more(100).unwrap());
@@ -762,9 +778,6 @@ mod tests {
         assert!(!cut.keep(rows, names).unwrap());
         assert_eq!(cut.count().n, 0);
         drop((again, cut));
-        for p in [rp, np] {
-            std::fs::remove_file(p).unwrap();
-        }
     }
 
     impl<R> Games<Counted<R>> {
@@ -830,7 +843,8 @@ mod tests {
         assert_eq!(games.count(), Count { n, exact: true });
 
         // Streamed, the same; a kept table cut short is not finished, so it is made again.
-        let [(rows, rp), (names, np)] = files("capped");
+        let _gone = Gone("capped");
+        let [(rows, _), (names, _)] = files("capped");
         let mut s = Games::stream(Format::Pgn).unwrap();
         s.limit(limits);
         assert!(!s.keep(rows, names).unwrap());
@@ -847,9 +861,6 @@ mod tests {
         few.limit(Limits { games: 10, ..Limits::default() });
         assert!(few.more(u32::MAX).unwrap() && few.capped());
         assert_eq!(few.count().n, 10);
-        for p in [rp, np] {
-            std::fs::remove_file(p).unwrap();
-        }
     }
 
     #[test]
