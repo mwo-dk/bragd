@@ -12,6 +12,8 @@ Needs bragd-gamefiles 0.3.1 and rules-go 0.1.1.
 
   **Behaviour change**, not breaking: a host that upgrades and changes nothing now gets a list cut short at the default limits: about 4.8 million games without `Games::keep`, or 256 MiB of names. Check `Games::capped`, and raise the limits with `Games::limit` if needed.
 - `play::line_pgn`, `play::annotated_pgn` and `Game::text` turn control characters in a tag value into spaces, so a line break no longer ends the tag and forges moves (#721). Needs the bragd-gamefiles release with `chess::pgn::tag_value`.
+- `Limits` is bragd-gamefiles' `chess::table::Limits`, and `Games` lists through its `table::Pass`: one pass for bragd-boards and Bragd (#731). `Limits::plies` caps the half-moves of the games listed, in all (no cap by default).
+- `Games::keep` writes Bragd's kept-table format (`table::Kept`, version 2) in place of its own. **Behaviour change**, not breaking: files kept by 0.2.0 or earlier are not a whole table to this version, so a host's first `keep` after the upgrade lists the source once more and writes them again. Files that hold a table of a newer version give an `InvalidData` error and are left as they are.
 
 ## 0.2.0 (2026-12-24)
 

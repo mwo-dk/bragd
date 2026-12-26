@@ -796,7 +796,7 @@ pub struct Library {
     /// `Limits::ratio`): `knowledge.max_unpack_ratio`.
     pub max_ratio: u64,
     /// The most Games of one file read through a table (`Limits::games`); a test sets fewer.
-    max_games: usize,
+    max_games: u32,
     /// The most Games of a Slice `frequent` counts, the newest (`FREQUENT_GAMES`); a test sets fewer.
     pub(crate) frequent_games: usize,
     /// Games an import adds before it may set the indexes aside (`Bulk`); a test sets fewer.
