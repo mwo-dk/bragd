@@ -7,6 +7,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 - `Games::limit` and `Limits`: what listing a file may cost: 256 MiB of memory for names and the rows held in memory, no cap on games, and a streamed file unpacking to at most 50 times its packed size, which the host tells with `Games::packed`. A call to `Games::more_from` reads no more than the memory still free. The pass stops at a limit, `Games::capped` says so, and a kept table cut short is not finished (#719).
 
   **Behaviour change**, not breaking: a host that upgrades and changes nothing now gets a list cut short at the default limits: about 4.8 million games without `Games::keep`, or 256 MiB of names. Check `Games::capped`, and raise the limits with `Games::limit` if needed.
+- `Limits` is bragd-gamefiles' `chess::table::Limits`, and `Games` lists through its `table::Pass`: one pass for bragd-boards and Bragd (#731). `Limits::plies` caps the half-moves of the games listed, in all (no cap by default).
+- `Games::keep` writes Bragd's kept-table format (`table::Kept`, version 2) in place of its own. **Behaviour change**, not breaking: files kept by 0.2.0 or earlier are not a whole table to this version, so a host's first `keep` after the upgrade lists the source once more and writes them again. Files that hold a table of a newer version give an `InvalidData` error and are left as they are.
 
 ## 0.2.0 (2026-12-24)
 

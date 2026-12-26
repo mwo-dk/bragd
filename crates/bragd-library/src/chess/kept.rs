@@ -2,11 +2,9 @@
 //! opens with only its names in memory, and opens again at once. One folder a database, named
 //! by a hash of its path, size and time, holding:
 //!
-//! - `rows`: each game's `table::ROW` bytes (`Rec::put`), in the file's order;
-//! - `names`: `MAGIC`, the version byte, then each name as a little-endian `u32` length and its
-//!   UTF-8 bytes, then `u32::MAX` and the number of rows (`u32`). Written last, so a folder
-//!   whose `names` has no end holds no whole table. Only a pass that read the whole file writes
-//!   one: a file cut at a limit is read again each time;
+//! - `rows` and `names`: the table in `table::Kept`'s format (`table::VERSION`), shared with
+//!   bragd-boards. A folder whose `names` has no end holds no whole table. Only a pass that read
+//!   the whole file writes one: a file cut at a limit is read again each time;
 //! - `source`: the database's path, so `prune` can tell a table whose database changed or went.
 //!
 //! A pass writes `rows.part-…` and `names.part-…` of its own and renames them when it is done,
@@ -17,15 +15,11 @@
 //! more, and the oldest past 4 GB in all.
 
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use bragd_gamefiles::chess::table::{ROW, Rec};
-
-const MAGIC: &[u8; 7] = b"BRGAMES";
-/// The format's version: one more when `rows` or `names` change.
-pub const VERSION: u8 = 2;
+use bragd_gamefiles::chess::table::{self, Kept, Rec, Stored};
 /// The most the tables may take together; the oldest go first past it.
 pub const MAX_BYTES: u64 = 4 << 30;
 /// A table not opened for this long goes.
@@ -48,9 +42,7 @@ pub(crate) enum Opened {
 pub(crate) struct Writer {
     dir: PathBuf,
     tag: String,
-    rows: File,
-    names: File,
-    count: u32,
+    kept: Kept,
     /// The folder holds a table of a newer Bragd: the pass's files go at the end, not over it.
     newer: bool,
 }
@@ -73,17 +65,20 @@ pub(crate) fn open(root: &Path, path: &Path) -> io::Result<Opened> {
     let key = key(path)?;
     let dir = root.join(&key);
     prune(root, &key, SystemTime::now());
-    if let (Ok(rows), Ok(names)) = (File::open(dir.join("rows")), File::open(dir.join("names")))
-        && let Some((count, list)) = whole(&rows, &names)?
-    {
-        // Opened now: `prune` counts its age from here.
-        let _ = File::options().write(true).open(dir.join("names")).and_then(|f| f.set_modified(SystemTime::now()));
-        return Ok(Opened::Whole { rows, count, names: list });
-    }
-    let newer = File::open(dir.join("names")).is_ok_and(|mut f| {
-        let mut head = [0; 8];
-        f.read_exact(&mut head).is_ok() && head.starts_with(MAGIC) && head[7] > VERSION
-    });
+    let rows = File::open(dir.join("rows")).ok();
+    let stored = match File::open(dir.join("names")) {
+        Ok(names) => table::stored(rows.as_ref(), &names)?,
+        Err(_) => Stored::Unfinished,
+    };
+    let newer = match stored {
+        Stored::Whole { count, names } => {
+            // Opened now: `prune` counts its age from here.
+            let _ = File::options().write(true).open(dir.join("names")).and_then(|f| f.set_modified(SystemTime::now()));
+            return Ok(Opened::Whole { rows: rows.expect("a whole table has rows"), count, names });
+        }
+        Stored::Newer => true,
+        Stored::Unfinished => false,
+    };
     std::fs::create_dir_all(&dir)?;
     if !newer {
         std::fs::write(dir.join("source"), std::path::absolute(path)?.as_os_str().as_encoded_bytes())?;
@@ -91,10 +86,8 @@ pub(crate) fn open(root: &Path, path: &Path) -> io::Result<Opened> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let tag = format!("part-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let rows = File::options().read(true).write(true).create_new(true).open(dir.join(format!("rows.{tag}")))?;
-    let mut names = File::options().write(true).create_new(true).open(dir.join(format!("names.{tag}")))?;
-    names.write_all(MAGIC)?;
-    names.write_all(&[VERSION])?;
-    Ok(Opened::Fresh(Writer { dir, tag, rows, names, count: 0, newer }))
+    let names = File::options().write(true).create_new(true).open(dir.join(format!("names.{tag}")))?;
+    Ok(Opened::Fresh(Writer { dir, tag, kept: Kept::start(rows, names)?, newer }))
 }
 
 impl Writer {
@@ -105,21 +98,7 @@ impl Writer {
 
     /// Writes `recs` after the rows so far, and `names` after the names so far.
     pub(crate) fn push(&mut self, recs: &[Rec], names: &[Box<str>]) -> io::Result<()> {
-        let mut b = Vec::with_capacity(recs.len() * ROW);
-        for r in recs {
-            let mut row = [0; ROW];
-            r.put(&mut row);
-            b.extend_from_slice(&row);
-        }
-        self.rows.seek(SeekFrom::Start(u64::from(self.count) * ROW as u64))?;
-        self.rows.write_all(&b)?;
-        self.count += recs.len() as u32;
-        b.clear();
-        for n in names {
-            b.extend_from_slice(&(n.len() as u32).to_le_bytes());
-            b.extend_from_slice(n.as_bytes());
-        }
-        self.names.write_all(&b)
+        self.kept.push(recs, names)
     }
 
     /// The pass is done: the end of the names, then both files under their own names, `names`
@@ -129,11 +108,7 @@ impl Writer {
             self.remove();
             return Ok(());
         }
-        let mut end = u32::MAX.to_le_bytes().to_vec();
-        end.extend_from_slice(&self.count.to_le_bytes());
-        self.names.write_all(&end)?;
-        self.rows.sync_all()?;
-        self.names.sync_all()?;
+        self.kept.finish()?;
         std::fs::rename(self.dir.join(format!("rows.{}", self.tag)), self.dir.join("rows"))?;
         std::fs::rename(self.dir.join(format!("names.{}", self.tag)), self.dir.join("names"))
     }
@@ -149,28 +124,6 @@ impl Writer {
             let _ = std::fs::remove_file(self.dir.join(format!("{f}.{}", self.tag)));
         }
     }
-}
-
-/// The number of rows and the names, when `names` and `rows` hold a whole table of this version.
-fn whole(rows: &File, mut names: &File) -> io::Result<Option<(u32, Vec<Box<str>>)>> {
-    let mut b = vec![];
-    names.read_to_end(&mut b)?;
-    let Some(mut rest) = b.strip_prefix(MAGIC.as_slice()).and_then(|r| r.strip_prefix(&[VERSION])) else { return Ok(None) };
-    let mut out = vec![];
-    while let Some((len, r)) = rest.split_first_chunk::<4>() {
-        let len = u32::from_le_bytes(*len);
-        if len == u32::MAX {
-            let Ok(count) = <[u8; 4]>::try_from(r) else { return Ok(None) };
-            let count = u32::from_le_bytes(count);
-            let fits = rows.metadata()?.len() == u64::from(count) * ROW as u64;
-            return Ok(fits.then_some((count, out)));
-        }
-        let Some((s, r)) = r.split_at_checked(len as usize) else { return Ok(None) };
-        let Ok(s) = std::str::from_utf8(s) else { return Ok(None) };
-        out.push(s.into());
-        rest = r;
-    }
-    Ok(None)
 }
 
 /// Bytes in `dir`'s files.
@@ -257,7 +210,7 @@ mod tests {
         // A newer Bragd's table: the database is read again, but its table is left as it was.
         let mut b = std::fs::read(dir.join("names")).unwrap();
         let rows_before = std::fs::read(dir.join("rows")).unwrap();
-        b[7] = VERSION + 1;
+        b[7] = table::VERSION + 1;
         std::fs::write(dir.join("names"), &b).unwrap();
         let Opened::Fresh(mut w) = open(&root, &db).unwrap() else { panic!("a newer version") };
         w.push(&[rec(5)], &["c".into()]).unwrap();
@@ -266,7 +219,7 @@ mod tests {
         assert!(!std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("part-")), "no parts left");
 
         // An older version, or names cut short: made again.
-        b[7] = VERSION - 1;
+        b[7] = table::VERSION - 1;
         std::fs::write(dir.join("names"), &b).unwrap();
         let Opened::Fresh(mut w) = open(&root, &db).unwrap() else { panic!("an older version") };
         w.push(&[rec(0)], &["a".into()]).unwrap();
@@ -278,7 +231,7 @@ mod tests {
         assert!(matches!(open(&root, &db).unwrap(), Opened::Fresh(_)), "cut short");
     }
 
-    /// The files of a kept table, byte by byte: a change to them needs a new `VERSION`.
+    /// The files of a kept table, byte by byte: a change to them needs a new `table::VERSION`.
     #[test]
     fn the_kept_table_keeps_its_format() {
         let d = crate::chess::games::tests::tempdir::Dir::new();
@@ -291,7 +244,7 @@ mod tests {
         let dir = root.join(key(&db).unwrap());
         let hex = |f: &str| std::fs::read(dir.join(f)).unwrap().iter().map(|b| format!("{b:02x}")).collect::<String>();
         let shape = format!("rows {}\nnames {}\n", hex("rows"), hex("names"));
-        bragd_core::format::snapshot("games-table", i64::from(VERSION), "shape.txt", &shape);
+        bragd_core::format::snapshot("games-table", i64::from(table::VERSION), "shape.txt", &shape);
     }
 
     /// A table a limit cut short leaves its folder without names; another open's prune keeps

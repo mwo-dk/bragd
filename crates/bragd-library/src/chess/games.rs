@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bragd_gamefiles::chess::scan::{self, Counted, Head, MAX_GAME, scan, text};
-use bragd_gamefiles::chess::table::{self, Indexer, Query, Rec, Row};
+use bragd_gamefiles::chess::table::{self, Pass, Query, Rec, Row};
 use bragd_gamefiles::chess::{Format, pgn};
 use bragd_gamefiles::Progress;
 
@@ -80,27 +80,10 @@ pub(crate) fn is_dhtml(path: &Path) -> bool {
     open_regular(path).and_then(|mut f| read_full(&mut f, &mut head)).is_ok_and(|n| bragd_gamefiles::xiangqi::is_dhtml(&head[..n]))
 }
 
-/// What one file may cost: a file of endless tiny games, or a small packed file that unpacks
-/// to terabytes, stops here, with the games read so far and a note saying so.
-#[derive(Clone, Copy, Debug)]
-pub struct Limits {
-    /// Games in the table (a row in the kept table each).
-    pub games: usize,
-    /// Bytes of the names kept (players, events, openings), with what keeping each costs.
-    pub names: usize,
-    /// Half-moves of the games listed, in all: a backgammon match's actions, which
-    /// `records::read_at` keeps for all its games (`records::MATCH_ACTIONS`).
-    pub plies: usize,
-    /// How many times its own size a packed file may unpack to: `knowledge.max_unpack_ratio`,
-    /// the rule an import keeps (`stream::games`).
-    pub ratio: u64,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Limits { games: u32::MAX as usize, names: 256 << 20, plies: usize::MAX, ratio: bragd_core::config::MAX_UNPACK_RATIO }
-    }
-}
+/// What one file may cost (`table::Limits`): a file of endless tiny games, or a small packed
+/// file that unpacks to terabytes, stops there, with the games read so far and a note saying so.
+/// Its `ratio` is `knowledge.max_unpack_ratio`, the rule an import keeps (`stream::games`).
+pub use bragd_gamefiles::chess::table::Limits;
 
 /// The file's text, unpacked as it is read (up to `unpacked` bytes); `read` counts the file's
 /// own bytes.
@@ -361,7 +344,7 @@ impl Table {
         }
         let format = kind(path);
         // As many games as `records::read_at` keeps; past them, the table says it was cut.
-        let limits = if format == Format::Backgammon { Limits { games: limits.games.min(bragd_gamefiles::backgammon::MAX_GAMES), plies: limits.plies.min(crate::records::MATCH_ACTIONS), ..limits } } else { limits };
+        let limits = if format == Format::Backgammon { Limits { games: limits.games.min(bragd_gamefiles::backgammon::MAX_GAMES as u32), plies: limits.plies.min(crate::records::MATCH_ACTIONS), ..limits } } else { limits };
         if let Some(writer) = writer {
             let r = reader(path, read.clone(), u64::MAX)?;
             let (sh, st, rd) = (shared.clone(), stop.clone(), read.clone());
@@ -504,47 +487,38 @@ impl table::Names for Strings<'_> {
     }
 }
 
-/// The pass over the games: their rows (`table::Indexer`), written to the kept table in
+/// The pass over the games (`table::Pass`): their rows, written to the kept table in
 /// batches (`kept::Writer`) so the table fills, and the table finished once the pass has read
 /// the whole file. A pass stopped (the table closed), cut at a limit or failed leaves no table
 /// to open again.
 fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, shared: &Mutex<Shared>, format: Format, limits: Limits, mut writer: super::kept::Writer, stop: &AtomicBool) {
-    let mut ix = Indexer::new(format);
-    let (mut games, mut plies, mut capped) = (0usize, 0usize, false);
-    // What the names cost so far: their bytes, twice (the list and the lookup), and the rest.
-    let mut names = 0usize;
-    let (mut batch, mut fresh): (Vec<Rec>, Vec<Box<str>>) = (vec![], vec![]);
+    let mut pass = Pass::new(format, limits);
+    pass.keep_rows();
     let mut failed = None;
-    let mut flush = |batch: &mut Vec<Rec>, fresh: &mut Vec<Box<str>>, failed: &mut Option<io::Error>| {
-        if let Err(e) = writer.push(batch, fresh) {
+    let mut flush = |pass: &mut Pass, failed: &mut Option<io::Error>| {
+        if let Err(e) = writer.push(&pass.recs, &pass.names) {
             failed.get_or_insert(e);
         }
         let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
-        s.strings.append(fresh);
-        s.count += batch.len() as u32;
-        batch.clear();
+        s.strings.append(&mut pass.names);
+        s.count += pass.recs.len() as u32;
+        pass.recs.clear();
     };
     let mut last = std::time::Instant::now();
     let res = feed(&mut |h| {
-        if games >= limits.games || names >= limits.names || plies.saturating_add(h.plies as usize) > limits.plies {
-            capped = true;
+        if !pass.add(h, 0) {
             return false;
         }
-        games += 1;
-        plies += h.plies as usize;
-        batch.push(ix.rec(h));
-        for (_, n) in ix.take_fresh() {
-            names += 2 * n.len() + 64;
-            fresh.push(n);
-        }
-        if batch.len() >= 1 << 16 || (batch.len() >= 4096 && last.elapsed().as_millis() >= 200) {
-            flush(&mut batch, &mut fresh, &mut failed);
+        let n = pass.recs.len();
+        if n >= 1 << 16 || (n >= 4096 && last.elapsed().as_millis() >= 200) {
+            flush(&mut pass, &mut failed);
             last = std::time::Instant::now();
         }
         failed.is_none()
     });
-    flush(&mut batch, &mut fresh, &mut failed);
+    flush(&mut pass, &mut failed);
     drop(flush);
+    let capped = pass.capped();
     let mut err = match (res, failed) {
         (Err(e), _) | (Ok(()), Some(e)) => Some(e),
         (Ok(()), None) => None,
@@ -798,7 +772,7 @@ pub(crate) mod tests {
         let full = Limits::default();
         let p1 = wait(&Table::open_with(&p, Limits { games: 1000, ..full }).unwrap());
         assert_eq!((p1.games, p1.capped), (1000, true));
-        let p2 = wait(&Table::open_with(&p, Limits { names: 64 * 1024, ..full }).unwrap());
+        let p2 = wait(&Table::open_with(&p, Limits { memory: 64 * 1024, ..full }).unwrap());
         assert!(p2.capped && p2.games < 1000, "{p2:?}");
         let p4 = wait(&Table::open(&p).unwrap());
         assert_eq!((p4.games, p4.capped), (50_000, false));
@@ -830,6 +804,7 @@ pub(crate) mod tests {
             l.progress()
         };
         let ratio = bragd_core::config::MAX_UNPACK_RATIO;
+        assert_eq!(Limits::default().ratio, ratio, "an open file unpacks as far as an import may");
         let p1 = wait(&Table::open(&p).unwrap());
         // The last game, whose end the blank lines hold, is not listed.
         assert_eq!(p1.games, 999);

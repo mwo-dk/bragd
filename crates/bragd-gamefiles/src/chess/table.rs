@@ -5,12 +5,14 @@
 //! A row is `ROW` bytes on the disk (`Rec::put`, `Rec::get`, read back with `get` and `each`
 //! from any `Read + Seek`). Names (players, events, openings, sites, results as written) are
 //! kept apart, each once, by an id from 0 in the order they were first met; `u32::MAX` is no
-//! name. Where the rows and the names are kept, and how names are sorted and searched
-//! (`Names`), are the caller's.
+//! name. The pass (`Pass`) stops at `Limits`; the rows and names can be kept in two files
+//! (`Kept`). Where those files are, and how names are sorted and searched (`Names`), are the
+//! caller's.
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::hash::{BuildHasher, RandomState};
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -170,7 +172,7 @@ pub fn eco_text(e: u16) -> String {
 /// Makes the rows of the games the games pass (`scan`) hands over, and interns their names:
 /// each new name is kept for the caller (`take_fresh`) with its id, the ones met before only by
 /// a 64-bit hash, seeded for this pass (two names alike in it, one in billions, would show as
-/// one). Limits (games, `names() * NAME_COST` bytes) are the caller's to check.
+/// one). Limits are checked by the pass (`Pass`).
 pub struct Indexer {
     chess: bool,
     seed: RandomState,
@@ -226,6 +228,218 @@ impl Indexer {
             result: result_code(h.tag(RESULT)),
             result_name: if self.chess { u32::MAX } else { self.intern(h.tag(RESULT)) },
         }
+    }
+}
+
+/// What listing one file may cost (`Pass`): a file of endless games, of a new long name in each
+/// game, or a small packed file that unpacks to terabytes, stops at the limit with the games
+/// listed so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Games in the table.
+    pub games: u32,
+    /// Bytes of memory the table may hold: each name (players, events, openings) counts twice
+    /// its bytes (the list and the lookup) and 64 more, and each row held in memory (no
+    /// `Pass::keep_rows`) its size.
+    pub memory: usize,
+    /// Half-moves of the games listed, in all (a backgammon match's actions, which a reader may
+    /// keep for all its games).
+    pub plies: usize,
+    /// How many times its packed size a packed file may unpack to; the caller's to heed.
+    pub ratio: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { games: u32::MAX, memory: 256 << 20, plies: usize::MAX, ratio: 50 }
+    }
+}
+
+/// The games pass: the rows of the games the scan hands over (`Indexer`) and their new names,
+/// checked against `Limits` as they come. A game past a limit is not taken, and the pass is
+/// capped. The caller takes `recs` and `names` as it goes, to keep them (`Kept`) or hold them.
+pub struct Pass {
+    indexer: Indexer,
+    limits: Limits,
+    /// Whether the rows go to the caller's files, so cost no memory.
+    rows_kept: bool,
+    games: u32,
+    plies: usize,
+    cost: usize,
+    capped: bool,
+    /// The rows taken since the caller last emptied it.
+    pub recs: Vec<Rec>,
+    /// The names met since the caller last emptied it, in the order of their ids.
+    pub names: Vec<Box<str>>,
+}
+
+impl Pass {
+    pub fn new(format: Format, limits: Limits) -> Pass {
+        Pass { indexer: Indexer::new(format), limits, rows_kept: false, games: 0, plies: 0, cost: 0, capped: false, recs: vec![], names: vec![] }
+    }
+
+    pub fn limits(&self) -> Limits {
+        self.limits
+    }
+
+    pub fn set_limits(&mut self, limits: Limits) {
+        self.limits = limits;
+    }
+
+    /// The rows from here on go to the caller's files: they cost no memory.
+    pub fn keep_rows(&mut self) {
+        self.rows_kept = true;
+    }
+
+    /// The memory the table holds so far, as `Limits::memory` counts it.
+    pub fn cost(&self) -> usize {
+        self.cost
+    }
+
+    /// Whether the pass stopped at a limit.
+    pub fn capped(&self) -> bool {
+        self.capped
+    }
+
+    /// The caller stopped the pass at a limit of its own.
+    pub fn cap(&mut self) {
+        self.capped = true;
+    }
+
+    /// Takes game `h` into the table, its offset counted from `base`, unless a limit is reached:
+    /// false then, and the pass capped.
+    pub fn add(&mut self, h: &Head, base: u64) -> bool {
+        let l = self.limits;
+        if self.games >= l.games || self.cost >= l.memory || self.plies.saturating_add(h.plies as usize) > l.plies {
+            self.capped = true;
+            return false;
+        }
+        let mut r = self.indexer.rec(h);
+        r.offset += base;
+        self.recs.push(r);
+        self.games += 1;
+        self.plies += h.plies as usize;
+        if !self.rows_kept {
+            self.cost += std::mem::size_of::<Rec>();
+        }
+        for (_, n) in self.indexer.take_fresh() {
+            self.cost += 2 * n.len() + 64;
+            self.names.push(n);
+        }
+        true
+    }
+}
+
+/// The start of a kept table's names file (`Kept`); the byte after it is `VERSION`.
+const MAGIC: &[u8; 7] = b"BRGAMES";
+/// The kept table's version: one more when its rows or names change.
+pub const VERSION: u8 = 2;
+
+/// A games table kept in two files: `rows`, each game's `ROW` bytes (`Rec::put`) in the file's
+/// order; and `names`, `MAGIC`, the `VERSION` byte, then each name as a little-endian `u32`
+/// length and its UTF-8 bytes, then `u32::MAX` and the number of rows (`u32`). The end is
+/// written last (`finish`), so names with no end hold no whole table.
+pub struct Kept {
+    rows: File,
+    names: File,
+    count: u32,
+}
+
+/// What a kept table's files hold (`stored`).
+#[derive(Debug, PartialEq)]
+pub enum Stored {
+    /// A whole table of this version: its number of rows and its names.
+    Whole { count: u32, names: Vec<Box<str>> },
+    /// A table of a newer version: left as it is.
+    Newer,
+    /// No whole table: an older version, one cut short, or anything else.
+    Unfinished,
+}
+
+/// What `names` and `rows` (`None`: no rows file) hold.
+pub fn stored(rows: Option<&File>, mut names: &File) -> io::Result<Stored> {
+    let mut b = vec![];
+    names.seek(SeekFrom::Start(0))?;
+    names.read_to_end(&mut b)?;
+    let Some((&version, mut rest)) = b.strip_prefix(MAGIC.as_slice()).and_then(|r| r.split_first()) else { return Ok(Stored::Unfinished) };
+    if version > VERSION {
+        return Ok(Stored::Newer);
+    }
+    if version < VERSION {
+        return Ok(Stored::Unfinished);
+    }
+    let mut out = vec![];
+    while let Some((len, r)) = rest.split_first_chunk::<4>() {
+        let len = u32::from_le_bytes(*len);
+        if len == u32::MAX {
+            let (Ok(count), Some(rows)) = (<[u8; 4]>::try_from(r), rows) else { return Ok(Stored::Unfinished) };
+            let count = u32::from_le_bytes(count);
+            let fits = rows.metadata()?.len() == u64::from(count) * ROW as u64;
+            return Ok(if fits { Stored::Whole { count, names: out } } else { Stored::Unfinished });
+        }
+        let Some((s, r)) = r.split_at_checked(len as usize) else { return Ok(Stored::Unfinished) };
+        let Ok(s) = std::str::from_utf8(s) else { return Ok(Stored::Unfinished) };
+        out.push(s.into());
+        rest = r;
+    }
+    Ok(Stored::Unfinished)
+}
+
+impl Kept {
+    /// A table to write in `rows` and `names`, which are emptied first.
+    pub fn start(rows: File, mut names: File) -> io::Result<Kept> {
+        rows.set_len(0)?;
+        names.set_len(0)?;
+        names.seek(SeekFrom::Start(0))?;
+        names.write_all(MAGIC)?;
+        names.write_all(&[VERSION])?;
+        Ok(Kept { rows, names, count: 0 })
+    }
+
+    /// The whole table of `count` rows `stored` found in `rows` and `names`, to read.
+    pub fn whole(rows: File, names: File, count: u32) -> Kept {
+        Kept { rows, names, count }
+    }
+
+    /// The rows file, to read rows from (`get`, `each`).
+    pub fn rows(&self) -> &File {
+        &self.rows
+    }
+
+    /// Rows written.
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+
+    /// Writes `recs` after the rows so far, and `names` after the names so far.
+    pub fn push(&mut self, recs: &[Rec], names: &[Box<str>]) -> io::Result<()> {
+        let mut b = Vec::with_capacity(recs.len() * ROW);
+        for r in recs {
+            let mut row = [0; ROW];
+            r.put(&mut row);
+            b.extend_from_slice(&row);
+        }
+        (&self.rows).seek(SeekFrom::Start(u64::from(self.count) * ROW as u64))?;
+        (&self.rows).write_all(&b)?;
+        self.count += recs.len() as u32;
+        b.clear();
+        for n in names {
+            b.extend_from_slice(&(n.len() as u32).to_le_bytes());
+            b.extend_from_slice(n.as_bytes());
+        }
+        (&self.names).seek(SeekFrom::End(0))?;
+        (&self.names).write_all(&b)
+    }
+
+    /// The pass read the whole file: the end of the names, and both files synced. Only a whole
+    /// file's table is finished; one cut at a limit is made again next time.
+    pub fn finish(&mut self) -> io::Result<()> {
+        let mut end = u32::MAX.to_le_bytes().to_vec();
+        end.extend_from_slice(&self.count.to_le_bytes());
+        (&self.names).seek(SeekFrom::End(0))?;
+        (&self.names).write_all(&end)?;
+        self.rows.sync_all()?;
+        self.names.sync_all()
     }
 }
 
@@ -450,6 +664,64 @@ mod tests {
         assert_eq!((eco_text(eco_code("c33")), eco_code("F00"), eco_text(0)), ("C33".into(), 0, String::new()));
         // A row's bytes from anywhere: no code past E99 is shown, and none panics.
         assert_eq!((eco_text(19100), eco_text(44700), eco_text(u16::MAX), eco_text(99)), (String::new(), String::new(), String::new(), String::new()));
+    }
+
+    /// A kept table is whole only once finished; one of an older version or cut short is
+    /// not, and one of a newer version says so.
+    #[test]
+    fn a_kept_table_is_whole_once_finished() {
+        let path = |k: &str| std::env::temp_dir().join(format!("bragd-gamefiles-kept-{}.{k}", std::process::id()));
+        let open = |k: &str| File::options().read(true).write(true).create(true).truncate(false).open(path(k)).unwrap();
+        let r = Rec { offset: 7, len: 3, white: 0, black: 1, ..Default::default() };
+        let mut k = Kept::start(open("rows"), open("names")).unwrap();
+        k.push(&[r, r], &["a".into()]).unwrap();
+        k.push(&[r], &["b".into()]).unwrap();
+        assert_eq!(stored(Some(&open("rows")), &open("names")).unwrap(), Stored::Unfinished, "no end yet");
+        k.finish().unwrap();
+        assert_eq!(get(&mut k.rows(), 2, k.count()).unwrap(), Some(r));
+        assert_eq!(stored(Some(&open("rows")), &open("names")).unwrap(), Stored::Whole { count: 3, names: vec!["a".into(), "b".into()] });
+        assert_eq!(stored(None, &open("names")).unwrap(), Stored::Unfinished, "no rows");
+        let b = std::fs::read(path("names")).unwrap();
+        for (version, want) in [(VERSION + 1, Stored::Newer), (VERSION - 1, Stored::Unfinished)] {
+            let mut v = b.clone();
+            v[7] = version;
+            std::fs::write(path("names"), &v).unwrap();
+            assert_eq!(stored(Some(&open("rows")), &open("names")).unwrap(), want);
+        }
+        std::fs::write(path("names"), &b[..b.len() - 1]).unwrap();
+        assert_eq!(stored(Some(&open("rows")), &open("names")).unwrap(), Stored::Unfinished, "cut short");
+        // Started again: emptied.
+        let k = Kept::start(open("rows"), open("names")).unwrap();
+        assert_eq!((k.count(), std::fs::metadata(path("rows")).unwrap().len()), (0, 0));
+        for f in ["rows", "names"] {
+            std::fs::remove_file(path(f)).unwrap();
+        }
+    }
+
+    /// The pass stops at each limit, and rows kept in files cost no memory.
+    #[test]
+    fn the_pass_stops_at_its_limits() {
+        let head = |name: &str, plies: u32| {
+            let mut h = Head { offset: 0, len: 1, tags: Default::default(), plies, sans: vec![], text: vec![], format: Format::Pgn };
+            h.tags[WHITE] = name.into();
+            h
+        };
+        let run = |limits: Limits, kept: bool| {
+            let mut p = Pass::new(Format::Pgn, limits);
+            if kept {
+                p.keep_rows();
+            }
+            let n = (0..1000).take_while(|i| p.add(&head(&format!("p{i}"), 10), 0)).count();
+            (n, p.capped())
+        };
+        assert_eq!(run(Limits::default(), false), (1000, false));
+        assert_eq!(run(Limits { games: 5, ..Limits::default() }, false), (5, true));
+        assert_eq!(run(Limits { plies: 95, ..Limits::default() }, false), (9, true));
+        // A row held and a name of 2 bytes: 10 of them fill the memory; kept rows leave room.
+        let memory = 10 * (std::mem::size_of::<Rec>() + 2 * 2 + 64);
+        assert_eq!(run(Limits { memory, ..Limits::default() }, false), (10, true));
+        let (kept, capped) = run(Limits { memory, ..Limits::default() }, true);
+        assert!(capped && kept > 10, "{kept}");
     }
 
     struct Mem(Vec<Box<str>>);
