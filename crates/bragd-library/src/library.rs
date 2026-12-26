@@ -1268,7 +1268,7 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         let games = parse_all(bunch);
         bunch.drain(..).zip(games).all(|((_, _, source_ref), game)| offer(game, source_ref))
     };
-    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text| {
+    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text, _| {
         if stop() {
             // The Games read before go where they would have gone one by one: the batch under
             // way is then rolled back.

@@ -32,7 +32,11 @@ fn main() {
         urls: var("BRAGD_SERVER_TURN_URLS").split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect(),
         secret: var("BRAGD_SERVER_TURN_SECRET"),
     };
-    let service = Service { pool, verifier: Verifier::new(Some(&secret), Some(&jwks)), public, turn, limits: Default::default() };
+    let proxies = bragd_server::api::Net::list(&var("BRAGD_SERVER_PROXIES")).unwrap_or_else(|e| {
+        eprintln!("bragd-server: BRAGD_SERVER_PROXIES: {e}");
+        std::process::exit(2)
+    });
+    let service = Service { pool, verifier: Verifier::new(Some(&secret), Some(&jwks)), public, turn, limits: Default::default(), watchers: Default::default(), proxies };
     let listen = std::env::var("BRAGD_SERVER_LISTEN").unwrap_or_else(|_| "0.0.0.0:8080".into());
     eprintln!("bragd-server: listening on {listen}");
     if let Err(e) = http::serve(service, &listen, 8) {

@@ -184,10 +184,11 @@ pub(crate) fn capped<'s>(r: impl Read + 's, ratio: u64, packed: &'s AtomicU64, s
 }
 
 /// The games of `r`, the bytes of a file named `name`, each handed to `each` (whose games they
-/// are, and the game's text) until it says false. `stop` is asked as the bytes come, and a stop
+/// are, the game's text, and whether that text was cut short: `scan::Head::text`) until it says
+/// false. `stop` is asked as the bytes come, and a stop
 /// ends the read with an error, as do more than `max_ratio` times the bytes of `r` unpacked
 /// (past the first 64 MB).
-pub fn games(name: &str, r: impl Read + Send, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8]) -> bool) -> io::Result<Stats> {
+pub fn games(name: &str, r: impl Read + Send, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let packed = Arc::new(AtomicU64::new(0));
     let cap = Cap { ratio: max_ratio, floor: FLOOR, packed: &packed };
     games_in(name, Tally { r, n: packed.clone() }, cap, 0, stop, each)
@@ -195,12 +196,12 @@ pub fn games(name: &str, r: impl Read + Send, max_ratio: u64, stop: &dyn Fn() ->
 
 /// `games` for a zip member, already unpacked as it is read, that takes `packed` bytes in its
 /// zip.
-pub(crate) fn member_games(name: &str, r: impl Read + Send, packed: u64, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8]) -> bool) -> io::Result<Stats> {
+pub(crate) fn member_games(name: &str, r: impl Read + Send, packed: u64, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let packed = AtomicU64::new(packed);
     games_in(name, r, Cap { ratio: max_ratio, floor: FLOOR, packed: &packed }, 0, stop, each)
 }
 
-fn games_in(name: &str, r: impl Read + Send, cap: Cap, before: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8]) -> bool) -> io::Result<Stats> {
+fn games_in(name: &str, r: impl Read + Send, cap: Cap, before: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let mut buf = BufReader::with_capacity(1 << 16, Count { r: unpack(name, r)?, n: 0, before, cap, stop });
     let format = if unpacked_name(name).to_ascii_lowercase().ends_with(".pdn") {
         Format::Pdn
@@ -213,25 +214,25 @@ fn games_in(name: &str, r: impl Read + Send, cap: Cap, before: u64, stop: &dyn F
     scan::scan(&mut buf, &AtomicBool::new(false), format, false, true, |h| {
         stats.games += 1;
         stats.peak = stats.peak.max(h.text.len());
-        each(format, &h.text)
+        each(format, &h.text, h.text.len() as u64 != h.len)
     })?;
     stats.unpacked = buf.get_ref().n;
     Ok(stats)
 }
 
 /// The games of the file at `path` (`streams`), each handed to `each` with the zip member it is
-/// in (`""` for a file of its own) until it says false. Members of a zip that are not game text
+/// in (`""` for a file of its own), as `games` hands them, until it says false. Members of a zip that are not game text
 /// are left out. `max_ratio` and `stop` as for `games`, the ratio over the whole file.
-pub fn file_games(path: &Path, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(&str, Format, &[u8]) -> bool) -> io::Result<Stats> {
+pub fn file_games(path: &Path, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(&str, Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     file_games_from(path, max_ratio, FLOOR, stop, each)
 }
 
-fn file_games_from(path: &Path, max_ratio: u64, floor: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(&str, Format, &[u8]) -> bool) -> io::Result<Stats> {
+fn file_games_from(path: &Path, max_ratio: u64, floor: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(&str, Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let packed = Arc::new(AtomicU64::new(0));
     let cap = Cap { ratio: max_ratio, floor, packed: &packed };
     let file = Tally { r: File::open(path)?, n: packed.clone() };
     if !is_zip(path) {
-        return games_in(&path.to_string_lossy(), file, cap, 0, stop, &mut |f, t| each("", f, t));
+        return games_in(&path.to_string_lossy(), file, cap, 0, stop, &mut |f, t, cut| each("", f, t, cut));
     }
     let mut zip = zip::ZipArchive::new(file).map_err(io::Error::other)?;
     let mut stats = Stats::default();
@@ -242,8 +243,8 @@ fn file_games_from(path: &Path, max_ratio: u64, floor: u64, stop: &dyn Fn() -> b
             continue;
         }
         let mut go = true;
-        stats.add(games_in(&name, member, cap, stats.unpacked, stop, &mut |f, t| {
-            go = each(&name, f, t);
+        stats.add(games_in(&name, member, cap, stats.unpacked, stop, &mut |f, t, cut| {
+            go = each(&name, f, t, cut);
             go
         })?);
         if !go {
@@ -326,7 +327,7 @@ pub(crate) mod tests {
             std::fs::write(&p, &bytes).unwrap();
             let mut seen = 0u64;
             let mut members = std::collections::BTreeSet::new();
-            let s = file_games(&p, 50, &|| false, &mut |m, f, t| {
+            let s = file_games(&p, 50, &|| false, &mut |m, f, t, _| {
                 assert_eq!(f, Format::Pgn);
                 assert!(t.starts_with(b"[Event"), "{name}: a game starts at its first tag");
                 members.insert(m.to_string());
@@ -355,9 +356,9 @@ pub(crate) mod tests {
         for (name, bytes) in [("blank.pgn.zst", zst(&blank)), ("blank.pgn.gz", gz(&blank)), ("blank.zip", zip_of(&[("a.pgn", blank.as_bytes())]))] {
             let p = d.0.join(name);
             std::fs::write(&p, &bytes).unwrap();
-            let e = file_games_from(&p, ratio, 1 << 20, &|| false, &mut |_, _, _| true).unwrap_err();
+            let e = file_games_from(&p, ratio, 1 << 20, &|| false, &mut |_, _, _, _| true).unwrap_err();
             assert!(e.to_string().contains(&format!("more than {ratio} times")), "{name}: {e}");
-            assert_eq!(file_games_from(&p, u64::MAX, 1 << 20, &|| false, &mut |_, _, _| true).unwrap().unpacked, blank.len() as u64, "{name}");
+            assert_eq!(file_games_from(&p, u64::MAX, 1 << 20, &|| false, &mut |_, _, _, _| true).unwrap().unpacked, blank.len() as u64, "{name}");
         }
         // Games as varied as real ones: players, ratings, dates and moves drawn at random. (The
         // knight dances of `many` pack 50 to 1, far past any real file.)
@@ -378,7 +379,7 @@ pub(crate) mod tests {
         for (name, bytes) in [("a.pgn.gz", gz(&text)), ("a.pgn.zst", zst(&text)), ("a.pgn.bz2", bz2(&text)), ("a.zip", zip_of(&[("a.pgn", text.as_bytes())]))] {
             let p = d.0.join(name);
             std::fs::write(&p, &bytes).unwrap();
-            assert_eq!(file_games_from(&p, ratio, 64 << 10, &|| false, &mut |_, _, _| true).unwrap().games, 3000, "{name}: {} bytes packed", bytes.len());
+            assert_eq!(file_games_from(&p, ratio, 64 << 10, &|| false, &mut |_, _, _, _| true).unwrap().games, 3000, "{name}: {} bytes packed", bytes.len());
         }
     }
 
@@ -396,7 +397,7 @@ pub(crate) mod tests {
         assert!(out == text, "every frame unpacked, the skippable one left out");
         let p = d.0.join("month.pgn.zst");
         std::fs::write(&p, &bytes).unwrap();
-        assert_eq!(file_games(&p, 50, &|| false, &mut |_, _, _| true).unwrap().games, 200);
+        assert_eq!(file_games(&p, 50, &|| false, &mut |_, _, _, _| true).unwrap().games, 200);
         // Cut inside the skippable frame or inside a frame, it is an error, not a short read.
         for cut in [6, bytes.len() - 3] {
             assert!(unpack("a.pgn.zst", &bytes[..cut]).and_then(|mut r| r.read_to_end(&mut vec![])).is_err(), "cut at {cut}");
@@ -409,7 +410,7 @@ pub(crate) mod tests {
         let p = d.0.join("a.pgn.bz2");
         std::fs::write(&p, bz2(&many(50))).unwrap();
         let mut n = 0;
-        let s = file_games(&p, 50, &|| false, &mut |_, _, _| {
+        let s = file_games(&p, 50, &|| false, &mut |_, _, _, _| {
             n += 1;
             n < 10
         })
@@ -422,7 +423,7 @@ pub(crate) mod tests {
         let e = file_games(&blank, 50, &|| {
             asked.set(asked.get() + 1);
             asked.get() > 3
-        }, &mut |_, _, _| true)
+        }, &mut |_, _, _, _| true)
         .unwrap_err();
         assert_eq!((e.to_string().as_str(), asked.get()), ("stopped", 4));
         assert!(is_text("x.PGN.BZ2") && is_text("a.pdn.gz") && !is_text("a.sgf") && !is_text("a.bz2"));
