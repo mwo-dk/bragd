@@ -121,11 +121,11 @@ fn is_pgn(p: &Path) -> bool {
 
 /// The PGN file a ChessBase archive (`.cbv`) of a PGN database unpacks to (`cbv::unpacked`,
 /// once per archive as it is); None for any other file.
-fn archived_pgn(path: &Path) -> Option<PathBuf> {
+fn archived_pgn(path: &Path) -> io::Result<Option<PathBuf>> {
     if !super::bases::is_cbv(path) {
-        return None;
+        return Ok(None);
     }
-    super::bases::unpacked(path).ok()?.into_iter().next().filter(|p| is_pgn(p))
+    Ok(super::bases::unpacked(path)?.into_iter().next().filter(|p| is_pgn(p)))
 }
 
 /// An index of `len` bytes holds whole entries of `entry` bytes, or its last one was cut.
@@ -280,6 +280,9 @@ pub struct Table {
     _held: Option<super::bases::Held>,
     /// A ChessBase database's files, opened once for all its games.
     cbh: Option<super::bases::Cbh>,
+    /// The PGN file a ChessBase archive of a PGN database unpacks to, looked up once (`archived`);
+    /// boxed, so a Table stays small enough to sit beside a Go collection in an enum.
+    archived: Box<std::sync::OnceLock<Option<PathBuf>>>,
     /// A backgammon match file, read and parsed once for all its games (`records::read_at`).
     pub(crate) backgammon: std::sync::OnceLock<Result<Box<bragd_gamefiles::backgammon::Match>, (io::ErrorKind, String)>>,
 }
@@ -337,7 +340,7 @@ impl Table {
                     if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
                 }, &sh, Format::Pgn, limits, writer, &st))?;
             }
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, cbh: None, backgammon: Default::default() });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, cbh: None, archived: Default::default(), backgammon: Default::default() });
         }
         if super::bases::is_cbh(path) {
             // An archive is unpacked first, then read: its bar has both (`scan_cbh`).
@@ -349,7 +352,7 @@ impl Table {
                     .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits, writer, &st))?;
             }
             let _held = super::bases::is_cbv(path).then(|| super::bases::hold(path));
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, cbh: Some(super::bases::Cbh::new(path)), backgammon: Default::default() });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, cbh: Some(super::bases::Cbh::new(path)), archived: Default::default(), backgammon: Default::default() });
         }
         let format = kind(path);
         if let Some(writer) = writer {
@@ -362,7 +365,7 @@ impl Table {
                 index(|each| scan(r, &st, format, true, false, each), &sh, format, limits, writer, &st)
             })?;
         }
-        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, cbh: None, backgammon: Default::default() })
+        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, cbh: None, archived: Default::default(), backgammon: Default::default() })
     }
 
     pub fn progress(&self) -> Progress {
@@ -373,7 +376,7 @@ impl Table {
     /// How many Games the file says it has and does not: it was cut short. Only SCID 4's index
     /// and a ChessBase header (in records, which may be texts) say how many they have.
     pub fn missing(&self) -> u64 {
-        if super::bases::is_cbh(&self.path) && archived_pgn(&self.path).is_none() {
+        if super::bases::is_cbh(&self.path) && self.archived().is_none() {
             return super::bases::cbh_missing(&self.path).unwrap_or(0);
         }
         self.scid.as_ref().map_or(0, |b| b.stated().saturating_sub(b.count).into())
@@ -387,10 +390,20 @@ impl Table {
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
-        if let Some(cbh) = self.cbh.as_ref().filter(|_| archived_pgn(&self.path).is_none()) {
+        if let Some(cbh) = self.cbh.as_ref().filter(|_| self.archived().is_none()) {
             return at.is_some_and(|n| cbh.has_moves(n));
         }
         true
+    }
+
+    /// `archived_pgn` of this file, kept once found: the Table holds the archive (`Held`), so
+    /// it cannot change. A failed lookup is not kept, so the next read tries again.
+    fn archived(&self) -> Option<&Path> {
+        if let Some(found) = self.archived.get() {
+            return found.as_deref();
+        }
+        let found = archived_pgn(&self.path).ok()?;
+        self.archived.get_or_init(|| found).as_deref()
     }
 
     /// The game at index `i`, read and played out, where the file has every byte of it
@@ -434,8 +447,8 @@ impl Table {
         if let Some(base) = &self.scid {
             return base.pgn(offset as u32);
         }
-        if let Some(pgn) = archived_pgn(&self.path) {
-            return Ok(text(&Source { path: pgn, open: None }.read(offset, len)?).into_owned());
+        if let Some(pgn) = self.archived() {
+            return Ok(text(&Source { path: pgn.to_path_buf(), open: None }.read(offset, len)?).into_owned());
         }
         if let Some(cbh) = &self.cbh {
             return cbh.pgn(offset);
@@ -571,7 +584,7 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
         each(*n, &keys);
         *n += 1;
     };
-    if let Some(pgn) = archived_pgn(path) {
+    if let Some(pgn) = archived_pgn(path).ok().flatten() {
         return positions(&pgn, stop, each);
     }
     if super::bases::is_cbh(path) {

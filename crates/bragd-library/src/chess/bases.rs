@@ -303,6 +303,8 @@ pub fn unpacked(cbv: &Path) -> io::Result<Vec<PathBuf>> {
 
 /// `unpacked`, asking `stop` between blocks and telling `progress` the packed bytes read of all.
 pub(crate) fn unpacked_with(cbv: &Path, stop: &dyn Fn() -> bool, progress: &dyn Fn(u64, u64)) -> io::Result<Vec<PathBuf>> {
+    #[cfg(test)]
+    tests::LOOKED.lock().unwrap_or_else(|e| e.into_inner()).push(cbv.to_path_buf());
     let meta = std::fs::metadata(cbv)?;
     let (size, time) = (meta.len(), meta.modified().ok());
     let current = |done: &[Unpacked]| done.iter().find(|d| d.0 == cbv && d.1 == size && d.2 == time && d.3.iter().all(|p| p.is_file())).map(|d| d.3.clone());
@@ -384,6 +386,9 @@ mod tests {
 
     /// Every file `open` opened, by path.
     pub(super) static OPENED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    /// Every archive `unpacked_with` looked up, by path.
+    pub(super) static LOOKED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     /// A ChessBase game read again opens no file again: the database's files are opened once
     /// per table, not once per game.
@@ -616,6 +621,30 @@ mod tests {
         let mut seen = vec![];
         games::positions(&cbv, &|| false, |n, keys| seen.push((n, keys.len()))).unwrap();
         assert_eq!(seen, [(0, 5), (1, 2)]);
+        drop(lib);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// A table on an archive looks its unpacked files up once: a game read again looks them
+    /// up no more.
+    #[test]
+    fn a_table_looks_up_an_archive_once() {
+        let _one = UNPACKING.lock().unwrap_or_else(|e| e.into_inner());
+        let d = std::env::temp_dir().join(format!("bragd-cbv-looks-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pgn = "[White \"Morphy, Paul\"]\n[Result \"1-0\"]\n\n1. e4 e5 1-0\n";
+        let cbv = d.join("Games.cbv");
+        std::fs::write(&cbv, archive(&[("Games.pgn".into(), pgn.into())])).unwrap();
+        let lib = Table::open(&cbv).unwrap();
+        done(&lib);
+        let looks = || LOOKED.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|p| **p == cbv).count();
+        let read = || assert_eq!(lib.whole_game(0).unwrap().main_line().len(), 2);
+        read();
+        let first = looks();
+        for _ in 0..3 {
+            read();
+        }
+        assert_eq!(looks(), first, "a game read again looks the archive up again");
         drop(lib);
         std::fs::remove_dir_all(&d).unwrap();
     }
