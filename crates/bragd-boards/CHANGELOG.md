@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- `Games::limit` and `Limits`: what listing a file may cost, 256 MiB of names and no cap on games by default. The pass stops at a limit, `Games::capped` says so, and a kept table cut short is not finished (#719).
+
 ## 0.2.0 (2026-12-24)
 
 **Breaking**: needs bragd-gamefiles 0.3, whose `chess::pgn` and `go` it re-exports.
