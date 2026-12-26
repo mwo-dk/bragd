@@ -75,9 +75,18 @@ A PGN or PDN file, packed or not, and every zip is read as a stream, one Game at
 
 A Library takes about 4.2 KB a chess Game of 80 plies: a month of Lichess Games, 68 plies a Game on average, took 3.8 KB a Game. About 28 bytes a ply are the positions: 8 for the key of each position in the Game's own row, and about 20 in the index of every position, which finds the Games that reach a position. A million Games took 25 minutes on a busy desktop, about half of it making the indexes at the end. LumbrasGigaBase's 13.5 million Games take some six hours there and about 57 GB of disk.
 
+A large import into a Library bigger than itself takes more while it runs, for each Game past its first 20,000:
+
+| Where | About | For how long |
+|---|---|---|
+| The Library | 0.6 kB a Game: its chain of positions, kept for the end to find the shorter Games it extends | Until the import ends. The space then stays in the file, and the Games added next take it before the file grows |
+| SQLite's temporary folder (`SQLITE_TMPDIR`, else `TMPDIR`, else `/var/tmp`, else `/tmp`) | 1.2 kB a Game: those chains sorted, at the import's end | Until the import ends |
+
+A million Games past the first 20,000 take about 0.6 GB more in the Library and 1.2 GB in the temporary folder.
+
 Before an import of more than 100,000 Games starts, Bragd says how many Games it will add, the disk and a range of time, and warns when the disk has less room ([Before a large import](foreign-databases.md#before-a-large-import)).
 
-Once an import has added 20,000 Games, it keeps the positions of the Games it brings for its end, and writes them there in one sorted pass. There it also looks, with one search a new Game, for the longer Games each new Game is the start of. Duplicates, and the shorter Games a new Game extends, are still found as the Games come in. Once it has also added as many Games as the Library had before, it sets the Library's search indexes aside as well and makes them again at its end, in one pass. It then looks for the shorter Games at its end too, with one search for each Game of the Library: as the import is at least as big as the Library, that costs no more than the import itself. Meanwhile the Library stays usable, but searches by player, ECO, date or rating are slow while the indexes are aside, and a search by position finds the Games the import brings only once it ends. The last minutes of such an import go to this work, with its count standing still. If the import is cut off, the next time the Library is opened writes the positions, makes the indexes again and looks for the Near-duplicates it left.
+Once an import has added 20,000 Games, it keeps the positions of the Games it brings for its end, and writes them there in one sorted pass. There it also looks, with one search a new Game, for the longer Games each new Game is the start of, and, in one sorted pass for the whole import, for the shorter Games each new Game extends. Duplicates are still found as the Games come in. Once it has also added as many Games as the Library had before, it sets the Library's search indexes aside as well and makes them again at its end, in one pass. It then looks for the shorter Games from the Library's side instead, with one search for each Game of the Library: as the import is at least as big as the Library, that costs no more than the import itself. Meanwhile the Library stays usable, but searches by player, ECO, date or rating are slow while the indexes are aside, and a search by position finds the Games the import brings only once it ends. The last minutes of such an import go to this work, with its count standing still. If the import is cut off, the next time the Library is opened writes the positions, makes the indexes again and looks for the Near-duplicates it left.
 
 #### Why is my Library indexed again after an update?
 
