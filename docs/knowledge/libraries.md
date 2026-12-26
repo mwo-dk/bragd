@@ -83,6 +83,8 @@ Once an import has added as many Games as the Library had before (and at least 2
 
 Bragd now keeps a Library's positions in a smaller layout: each Game holds the keys of its positions in its own row, and one index of every position finds the Games that reach it. The first time the new Bragd opens a Library made before, it moves the Library to that layout and indexes its positions again. A small Library takes a moment; one of millions of Games takes a while, once. Its Games, Sources and Slices stay as they were, and the file ends up about 13% smaller.
 
+A later update adds one more index, of each Game's Family, so a Family's page counts its Games without reading every Game. It is built the first time that Bragd opens the Library: one read through the Games, once.
+
 #### Does the Games list show only the Family I came from?
 
 Yes. On the chess page the Games tab lists the Library's chess Games, on the go page its go Games, and so on, filtered further by the player you type. The Libraries table counts every Game, whatever its Family. A Slice can be limited to one Variant of the Family as well.

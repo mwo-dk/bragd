@@ -118,6 +118,8 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
         // `positions` one tree by position, with no row a ply in Game order (#671). Every
         // Library is indexed again.
         KEYS_IN_GAMES,
+        // 4: a Family's Games found by `games_family`, not by reading every Game (#705).
+        "CREATE INDEX IF NOT EXISTS games_family ON games (family);",
     ],
 };
 
@@ -229,10 +231,15 @@ CREATE INDEX IF NOT EXISTS games_eco ON games (eco);
 CREATE INDEX IF NOT EXISTS games_date ON games (date);
 CREATE INDEX IF NOT EXISTS games_white_elo ON games (white_elo);
 CREATE INDEX IF NOT EXISTS games_black_elo ON games (black_elo);
+CREATE INDEX IF NOT EXISTS games_family ON games (family);
 ";
 
+/// `count_of`, apart so a Family's count is found in `games_family`, not by a whole scan.
+const COUNT_OF_FAMILY: &str = "SELECT count(*) FROM games WHERE family = ?1";
+const COUNT_ALL: &str = "SELECT count(*) FROM games";
+
 /// `LATER_INDEXES` by name, to set them aside.
-const LATER_NAMES: [&str; 6] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo"];
+const LATER_NAMES: [&str; 7] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo", "games_family"];
 
 /// Every ply of the Games `g` as a row of `positions` (key, ply, Game), read from `games.keys`:
 /// add a `WHERE` on `g`.
@@ -1067,7 +1074,11 @@ impl Library {
 
     /// How many Games of `family` it holds; every Game with None.
     pub fn count_of(&self, family: Option<&str>) -> Result<u64> {
-        Ok(self.conn.query_row("SELECT count(*) FROM games WHERE ?1 IS NULL OR family = ?1", [family], |r| r.get::<_, i64>(0))? as u64)
+        let n: i64 = match family {
+            Some(f) => self.conn.prepare_cached(COUNT_OF_FAMILY)?.query_row([f], |r| r.get(0))?,
+            None => self.conn.prepare_cached(COUNT_ALL)?.query_row([], |r| r.get(0))?,
+        };
+        Ok(n as u64)
     }
 
     /// The Near-duplicates of `family` (every Family with None) found, for review: the shorter
@@ -1623,6 +1634,22 @@ pub(crate) mod tests {
     /// A PGN with Comments and NAGs: the game's comment before the first move, a move's comment
     /// with its glyph, one after a later move. German, for *Translate*.
     pub const ANNOTATED: &str = include_str!("../tests/annotated.pgn");
+
+    /// A Family's Games are counted through `games_family`: no step of a whole scan, however
+    /// many Games of other Families the Library holds (#705).
+    #[test]
+    fn a_family_is_counted_without_a_scan() {
+        let d = Dir::new("count-of");
+        let mut lib = Library::open(&d.0.join("c.bragd")).unwrap();
+        let firsts = ["a3", "a4", "b3", "b4", "c3", "c4", "d3", "d4", "e3", "e4", "f3", "f4", "g3", "g4", "h3", "h4", "Na3", "Nc3", "Nf3", "Nh3"];
+        for (i, m) in firsts.iter().enumerate() {
+            lib.add(&NewGame::from_chess(&pgn::parse(&pgn(&[], &format!("1. {m}"), "*"))), "mine", &format!("a.pgn#{i}")).unwrap();
+        }
+        lib.add(&NewGame::from_go(&go::parse(b"(;FF[4]GM[1]SZ[9];B[df];W[cf])")), "mine", "b.sgf#1").unwrap();
+        assert_eq!((lib.count_of(Some("go")).unwrap(), lib.count_of(Some("chess")).unwrap(), lib.count_of(None).unwrap()), (1, 20, 21));
+        let st = lib.conn().prepare_cached(COUNT_OF_FAMILY).unwrap();
+        assert_eq!(st.get_status(rusqlite::StatementStatus::FullscanStep), 0, "rows stepped through by a whole scan");
+    }
 
     /// An imported Game's Comments and NAGs come back with it, keyed by ply, from PGN and SGF.
     #[test]
