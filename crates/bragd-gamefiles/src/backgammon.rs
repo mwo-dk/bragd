@@ -406,15 +406,7 @@ fn score_line(t: &str) -> Option<([String; 2], [u16; 2])> {
 /// One line of a game: its number (`12)`), then White's entry, Black's or both. An entry on
 /// its own is told by its column.
 fn mat_line(r: &mut Reading, line: &str) -> Result<(), Error> {
-    // Columns as written, tabs every 8.
-    let mut cols = String::with_capacity(line.len());
-    for c in line.chars() {
-        if c == '\t' {
-            cols.push_str(&" ".repeat(8 - cols.chars().count() % 8));
-        } else {
-            cols.push(c);
-        }
-    }
+    let cols = expand_tabs(line);
     let mut words: Vec<(usize, &str)> = vec![];
     let mut col = 0;
     for w in cols.split(' ') {
@@ -450,6 +442,30 @@ fn mat_line(r: &mut Reading, line: &str) -> Result<(), Error> {
         mat_entry(r, side, e)?;
     }
     Ok(())
+}
+
+/// The text being built by `expand_tabs`: in the tests, one that counts the characters read back from it.
+#[cfg(not(test))]
+type Columns = String;
+#[cfg(test)]
+type Columns = tests::Counted;
+
+/// A line's columns as written, tabs every 8. The column is kept as the text grows, so a line is walked once.
+fn expand_tabs(line: &str) -> String {
+    let mut cols = Columns::with_capacity(line.len());
+    let mut col = 0;
+    for c in line.chars() {
+        if c == '\t' {
+            let n = 8 - col % 8;
+            cols.extend(std::iter::repeat_n(' ', n));
+            col += n;
+        } else {
+            cols.push(c);
+            col += 1;
+        }
+    }
+    #[allow(clippy::useless_conversion)] // A `String` already, except in the tests.
+    cols.into()
 }
 
 /// The dice of `52:`.
@@ -815,6 +831,56 @@ mod tests {
 
     fn outcome(g: &Game) -> Option<(Side, WinReason, u16)> {
         g.outcome.map(|o| (o.winner, o.reason, o.points))
+    }
+
+    thread_local! {
+        /// Characters read back from a `Counted` text: the work of finding each tab's column.
+        static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// `expand_tabs`'s text in the tests: a `String` that counts every character read back from it.
+    pub(super) struct Counted(String);
+
+    impl Counted {
+        pub(super) fn with_capacity(n: usize) -> Self {
+            Counted(String::with_capacity(n))
+        }
+        pub(super) fn push(&mut self, c: char) {
+            self.0.push(c);
+        }
+        #[allow(dead_code)] // Kept so the old, recounting line still builds when put back to prove the test.
+        pub(super) fn push_str(&mut self, s: &str) {
+            self.0.push_str(s);
+        }
+        #[allow(dead_code)]
+        pub(super) fn chars(&self) -> impl Iterator<Item = char> + '_ {
+            self.0.chars().inspect(|_| READ.with(|r| r.set(r.get() + 1)))
+        }
+    }
+
+    impl Extend<char> for Counted {
+        fn extend<I: IntoIterator<Item = char>>(&mut self, it: I) {
+            self.0.extend(it);
+        }
+    }
+
+    impl From<Counted> for String {
+        fn from(c: Counted) -> String {
+            c.0
+        }
+    }
+
+    #[test]
+    fn many_tabs_on_a_line_are_read_in_one_pass() {
+        let tabs = 20_000;
+        let text = format!(" Game 1\n A : 0   B : 0\n 1) {}x\n", "\t".repeat(tabs));
+        READ.with(|r| r.set(0));
+        let m = parse(&text);
+        let read = READ.with(|r| r.get());
+        assert!(matches!(m.games[0].error, Some(Error::Unreadable { ref word, .. }) if word == "x"));
+        // Rereading the text for each tab's column reads about 8 × tabs² / 2 characters.
+        assert!(read <= tabs + 5, "{read} characters read back for a line of {} characters", tabs + 5);
+        assert_eq!(expand_tabs("1)\tab\tc\t\td"), "1)      ab      c               d");
     }
 
     #[test]
