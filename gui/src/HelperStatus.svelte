@@ -2,6 +2,7 @@
   // The Helper in the sidebar's footer: idle, how many jobs, paused, or out of reach, with the
   // running job's progress. A click opens the Jobs page.
   import * as k from "./knowledge.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
 
   /** @type {{ collapsed: boolean, current: boolean, open: () => void }} */
@@ -9,20 +10,20 @@
   /** @type {any} */
   let s = $state(null);
 
-  $effect(() => {
-    let stop = false;
-    const tick = async () => {
-      try {
-        s = await k.helperStatus();
-      } catch (e) {
-        s = { on: false, line: k.why(e), active: 0 };
-      }
+  $effect(() =>
+    poll(
+      async () => {
+        try {
+          s = await k.helperStatus();
+        } catch (e) {
+          s = { on: false, line: k.why(e), active: 0 };
+        }
+      },
       // Quicker while work runs.
-      if (!stop) setTimeout(tick, s?.active ? 1500 : 5000);
-    };
-    tick();
-    return () => (stop = true);
-  });
+      () => (s?.active ? 1500 : 5000),
+      0,
+    ),
+  );
 </script>
 
 <button class="helper" class:current onclick={open} title={s ? `${t("helper.title")}: ${s.line}` : t("helper.title")} aria-label={t("helper.title")}>
