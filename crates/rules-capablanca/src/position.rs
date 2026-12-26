@@ -588,6 +588,9 @@ impl Position {
                 return Err(FenError::WrongKingCount);
             }
         }
+        if position.is_check_against(position.side_to_move.opponent()) {
+            return Err(FenError::Impossible);
+        }
 
         Ok(position)
     }
@@ -671,6 +674,8 @@ pub enum FenError {
     BadEnPassant,
     BadClock,
     WrongKingCount,
+    /// The side not to move is in check, so its king could be taken.
+    Impossible,
 }
 
 #[cfg(test)]
@@ -743,6 +748,16 @@ mod tests {
         }
     }
 
+    /// White to move could take Black's king, and the move after that would
+    /// find no king to generate moves for.
+    #[test]
+    fn a_fen_where_the_side_not_to_move_is_in_check_is_refused() {
+        assert_eq!(
+            Position::from_fen("4k5/4R5/10/10/10/10/10/4K5 w - - 0 1"),
+            Err(FenError::Impossible)
+        );
+    }
+
     /// Twenty pawn moves and eight knight moves, and nothing else can move:
     /// both bishops, both compounds, the queen and the king are behind the pawn
     /// wall, and neither compound can leap out — an archbishop's knight half
@@ -803,7 +818,7 @@ mod tests {
     #[test]
     fn a_king_may_not_castle_out_of_through_or_into_check() {
         // Black rook on h8, so h1 is attacked: a square the king crosses.
-        let through = Position::from_fen("k6r2/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let through = Position::from_fen("1k5r2/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         assert!(
             !uci(&through).contains(&"f1i1".to_string()),
             "through check"
@@ -814,12 +829,12 @@ mod tests {
         );
 
         // Black rook on f8: the king is in check and may not castle either way.
-        let out = Position::from_fen("k4r4/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let out = Position::from_fen("1k3r4/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         assert!(!uci(&out).contains(&"f1i1".to_string()));
         assert!(!uci(&out).contains(&"f1c1".to_string()));
 
         // Black rook on i8: the destination itself is attacked.
-        let into = Position::from_fen("k7r1/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let into = Position::from_fen("1k6r1/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         assert!(!uci(&into).contains(&"f1i1".to_string()), "into check");
     }
 
@@ -877,7 +892,7 @@ mod tests {
     #[test]
     fn a_compound_checks_with_either_half() {
         // The rook half: chancellor j1, black king j8, nothing between.
-        let as_rook = Position::from_fen("9k/10/10/10/10/10/10/5K3C w - - 0 1").expect("legal");
+        let as_rook = Position::from_fen("9k/10/10/10/10/10/10/5K3C b - - 0 1").expect("legal");
         assert!(
             as_rook.is_check_against(Color::Black),
             "down the open j-file"
@@ -885,7 +900,7 @@ mod tests {
 
         // The knight half: chancellor e6, black king f8. Not on the e-file and
         // not on rank 6 — only a knight's leap reaches it.
-        let as_knight = Position::from_fen("5k4/10/4C5/10/10/10/10/5K4 w - - 0 1").expect("legal");
+        let as_knight = Position::from_fen("5k4/10/4C5/10/10/10/10/5K4 b - - 0 1").expect("legal");
         assert!(as_knight.is_check_against(Color::Black), "as a knight");
 
         // And the control: a plain rook on the same square does not.
