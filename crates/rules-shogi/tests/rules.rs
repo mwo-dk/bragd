@@ -87,6 +87,15 @@ fn an_sfen_whose_numbers_overflow_is_refused() {
     assert_eq!(most.to_sfen(), "4k4/9/9/9/9/9/9/9/4K4 b 18P 1");
 }
 
+/// A move number as big as the counter holds stays there rather than
+/// overflowing on the next move.
+#[test]
+fn the_largest_move_number_survives_a_move() {
+    let last = sfen("4k4/9/9/9/9/9/9/9/4K4 b - 4294967295");
+    let mv = last.legal_moves()[0];
+    assert_eq!(last.after(mv).ply(), u32::MAX);
+}
+
 /// **The rule the whole crate exists for.** A captured piece changes sides,
 /// reverts to its unpromoted form, and can be played again.
 #[test]

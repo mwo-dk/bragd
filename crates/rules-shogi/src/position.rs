@@ -355,7 +355,8 @@ impl Position {
         }
 
         next.to_move = us.other();
-        next.ply += 1;
+        // Saturates: a move number as big as the counter holds is valid SFEN.
+        next.ply = next.ply.saturating_add(1);
         next
     }
 
