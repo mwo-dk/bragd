@@ -19,8 +19,9 @@ tools/fixtures/workflows/ first, so the check can fail.
 And no engine image fetches its evaluation network unchecked: a packaging/images Dockerfile that
 runs a Stockfish-style `make build`, `make net` or `make profile-build` (which download the network
 when it is missing, checked only by the start of its name) must first check a network file
-(.nnue, .nn, .net) against its full SHA-256 with `sha256sum -c`, or say `nnue=no`. Checked against
-tools/fixtures/images/ first.
+(.nnue, .nn, .net) against its full SHA-256 with `sha256sum -c`, or say `nnue=no`; and then run
+that make as `RUN --network=none`, so a network a later version names, and the Dockerfile does not
+fetch, fails the build instead of downloading. Checked against tools/fixtures/images/ first.
 
 Prints `file:line: …` for each fault, exits 1 on any.
 
@@ -254,14 +255,25 @@ NET_SUM = re.compile(r"\b[0-9a-f]{64}\s+\S+\.(?:nnue|nn|net)\"?\s*\|\s*sha256sum
 
 
 def net_faults(path: Path) -> list[str]:
-    """`file:line: …` for each make in a Dockerfile that may download a network with no full digest."""
+    """`file:line: …` for each make in a Dockerfile that may download a network: with no full
+    digest checked first, or, with one, in a RUN that has the network on (after a bump the source
+    may name a network the Dockerfile does not fetch, and make would fetch it unchecked)."""
     text = path.read_text(encoding="utf-8")
-    if NET_SUM.search(text):
-        return []
+    checked = NET_SUM.search(text)
     lines = text.split("\n")
-    return [f"{path}:{i + 1}: make may download an evaluation network: put it in src/ first, checked by sha256sum -c against its full digest (or pass nnue=no)"
-            for i, line in enumerate(lines)
-            if not line.lstrip().startswith("#") and (m := NET_MAKE.search(line)) and "nnue=no" not in line[m.start():]]
+    faults, run = [], ""
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("#"):
+            continue
+        if i == 0 or not lines[i - 1].rstrip().endswith("\\"):
+            run = line  # an instruction's first line; the lines after a trailing \ continue it
+        if not (m := NET_MAKE.search(line)) or "nnue=no" in line[m.start():]:
+            continue
+        if not checked:
+            faults.append(f"{path}:{i + 1}: make may download an evaluation network: put it in src/ first, checked by sha256sum -c against its full digest (or pass nnue=no)")
+        elif not re.match(r"\s*RUN\s+(?:--\S+\s+)*--network=none\b", run):
+            faults.append(f"{path}:{i + 1}: make may download an evaluation network the Dockerfile does not fetch: run it as RUN --network=none")
+    return faults
 
 
 def main() -> int:
@@ -279,6 +291,8 @@ def main() -> int:
     images = fixtures.parent / "images"
     assert len(net_faults(images / "net-bad.Dockerfile")) == 2, net_faults(images / "net-bad.Dockerfile")
     assert net_faults(images / "net-good.Dockerfile") == [], net_faults(images / "net-good.Dockerfile")
+    online = net_faults(images / "net-online.Dockerfile")
+    assert len(online) == 1 and ":7: " in online[0] and "--network=none" in online[0], online
     faults, count = [], 0
     if not sys.argv[1:]:
         for f in sorted(Path("packaging/images").glob("*/Dockerfile")):

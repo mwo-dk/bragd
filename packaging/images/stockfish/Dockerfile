@@ -17,6 +17,7 @@ RUN curl -fsSLo sf.tar.gz https://github.com/official-stockfish/Stockfish/archiv
  && tar xzf sf.tar.gz --strip-components=1 && rm sf.tar.gz
 # The two networks src/evaluate.h names, in src/ before the build, so scripts/net.sh fetches
 # nothing: it would check only the 12 hex digits of each name, and fetch over curl -k.
+# The build runs without network, so a network a newer evaluate.h names fails it, unfetched.
 RUN curl -fsSLo src/nn-1c0000000000.nnue https://github.com/official-stockfish/networks/raw/master/nn-1c0000000000.nnue \
  && curl -fsSLo src/nn-37f18f62d772.nnue https://github.com/official-stockfish/networks/raw/master/nn-37f18f62d772.nnue \
  && echo "1c0000000000a67d629999d932d0c373f7450ce43cd12d0562868f4eaf9ae2ad  src/nn-1c0000000000.nnue" | sha256sum -c - \
@@ -24,7 +25,7 @@ RUN curl -fsSLo src/nn-1c0000000000.nnue https://github.com/official-stockfish/n
 # A build that runs on any CPU of its kind: SSE4.1 and POPCNT on amd64, plain ARMv8 on arm64.
 # Alpine's fortified headers do not go with Stockfish's link-time optimisation, so they are
 # left out (-U_FORTIFY_SOURCE).
-RUN cd src \
+RUN --network=none cd src \
  && arch=$([ "$TARGETARCH" = arm64 ] && echo armv8 || echo x86-64-sse41-popcnt) \
  && make -j"$(nproc)" build ARCH="$arch" COMP=gcc EXTRALDFLAGS=-static EXTRACXXFLAGS=-U_FORTIFY_SOURCE \
  && strip stockfish \
