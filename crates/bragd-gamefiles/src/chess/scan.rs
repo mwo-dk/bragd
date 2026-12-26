@@ -35,7 +35,9 @@ pub struct Head {
     pub tags: [String; WANTED.len()],
     pub plies: u32,
     pub sans: Vec<String>,
-    /// The game's bytes, up to `MAX_GAME` of them, when `scan` is asked to keep them.
+    /// The game's bytes, up to `MAX_GAME` of them, when `scan` is asked to keep them. From
+    /// PGN, PDN and xiangqi files it is always a prefix of the game, and all of it exactly when
+    /// `text.len() == len`; shorter, it was cut at a line over `MAX_LINE` or at `MAX_GAME`.
     pub text: Vec<u8>,
     /// A chess game (`Pgn`), else draughts (`Pdn`) or xiangqi, which have no openings by name.
     pub format: super::Format,
@@ -109,6 +111,8 @@ pub fn scan(r: impl BufRead, stop: &AtomicBool, format: super::Format, full: boo
     let mut head = Head { offset: 0, len: 0, tags: Default::default(), plies: 0, sans: vec![], text: vec![], format };
     let mut line = Vec::new();
     let (mut has_tags, mut has_moves, mut in_brace, mut depth) = (false, false, false, 0u32);
+    // The kept text was cut: nothing more is added, so it stays a prefix of the game.
+    let mut cut = false;
     loop {
         let mut at = r.at;
         let n = r.line(&mut line)?;
@@ -146,9 +150,14 @@ pub fn scan(r: impl BufRead, stop: &AtomicBool, format: super::Format, full: boo
         }
         if new || (!has_tags && !has_moves) {
             starts(&mut head);
+            cut = false;
         }
-        if keep && head.text.len() + line.len() <= MAX_GAME as usize {
-            head.text.extend_from_slice(&line);
+        if keep && !cut {
+            if head.text.len() + line.len() <= MAX_GAME as usize {
+                head.text.extend_from_slice(&line);
+            }
+            // A line over `MAX_LINE` was read short, one past `MAX_GAME` left out.
+            cut = head.text.len() as u64 != r.at - head.offset;
         }
         if is_tag {
             if let Some((k, v)) = pgn::tag_pair(&text(&line))
@@ -442,5 +451,24 @@ mod tests {
         })
         .unwrap();
         assert_eq!(kept, [(0, text[3..second as usize].to_string())]);
+    }
+
+    /// A kept game with a line over `MAX_LINE`: its text is a prefix of it, shorter than its
+    /// length, and the lines after the long one are not added; the next game is whole.
+    #[test]
+    fn a_cut_game_is_a_prefix_shorter_than_its_length() {
+        let first = format!("[Event \"a\"]\n\n1. e4 {{{}}}\ne5 1-0\n\n", "x".repeat(MAX_LINE + 10));
+        let text = format!("{first}[Event \"b\"]\n\n1. d4 *\n");
+        let mut kept = vec![];
+        scan(text.as_bytes(), &AtomicBool::new(false), super::super::Format::Pgn, false, true, |h| {
+            kept.push((h.len, h.text.clone()));
+            true
+        })
+        .unwrap();
+        assert_eq!(kept.len(), 2);
+        let (len, t) = &kept[0];
+        assert_eq!(*len, first.len() as u64);
+        assert!((t.len() as u64) < *len && first.as_bytes().starts_with(t), "{} of {len}", t.len());
+        assert_eq!((kept[1].0, &kept[1].1[..]), (text.len() as u64 - *len, &text.as_bytes()[first.len()..]));
     }
 }

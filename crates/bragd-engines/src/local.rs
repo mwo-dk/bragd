@@ -161,11 +161,23 @@ fn install_hint(k: &Known) -> String {
 /// The engine a Variant is played and analysed with: the one chosen for it, else the first
 /// that is there to run, else the first known.
 pub fn default_for(cfg: &Config, variant: &str) -> Option<String> {
+    default_by(cfg, variant, |k| availability(cfg, k))
+}
+
+/// [`default_for`], with where each engine stands told by `state`.
+pub fn default_by(cfg: &Config, variant: &str, state: impl Fn(&str) -> Availability) -> Option<String> {
     let all = engines_for(cfg, variant);
     if let Some(d) = cfg.engines.default.get(variant).filter(|d| all.contains(d)) {
         return Some(d.clone());
     }
-    all.iter().find(|k| availability(cfg, k).ready()).or(all.first()).cloned()
+    all.iter().find(|k| state(k).ready()).or(all.first()).cloned()
+}
+
+/// [`availability`], each engine asked about once: for a page that shows one engine in many
+/// rows, so the runtime is not asked about the same image again for each row.
+pub fn availabilities(cfg: &Config) -> impl Fn(&str) -> Availability + '_ {
+    let seen = std::cell::RefCell::new(std::collections::HashMap::new());
+    move |k| seen.borrow_mut().entry(k.to_string()).or_insert_with(|| availability(cfg, k)).clone()
 }
 
 /// Starts `chosen` for `variant`, with the user's options and the tablebases: the engine,

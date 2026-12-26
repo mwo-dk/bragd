@@ -183,7 +183,7 @@ pub fn downloaded(path: &Path) -> bool {
     [helper, downloads].into_iter().flatten().any(|d| path.starts_with(d.canonicalize().unwrap_or(d)))
 }
 
-fn file_name(p: &Path) -> String {
+pub fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
@@ -513,6 +513,14 @@ fn stored_steps(s: &Stored, keys: &[u64]) -> Replay {
 
 // ---------------------------------------------------------------- Libraries
 
+/// The `*.bragd` files in the Library folder, sorted; none is opened.
+pub fn library_files(cfg: &Config) -> Vec<PathBuf> {
+    let Some(dir) = library_folder(cfg) else { return vec![] };
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "bragd")).collect();
+    files.sort();
+    files
+}
+
 /// The folder Libraries are kept in.
 pub fn library_folder(cfg: &Config) -> Option<PathBuf> {
     bragd_helper::default_library(cfg)?.parent().map(Path::to_path_buf)
@@ -577,10 +585,7 @@ const REVIEW: usize = 500;
 /// Every `*.bragd` file in the Library folder, by name, its Games, Duplicates and
 /// Near-duplicates counted for `family`'s page (every Family with None).
 pub fn libraries(cfg: &Config, family: Option<&str>) -> Vec<LibraryView> {
-    let Some(dir) = library_folder(cfg) else { return vec![] };
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "bragd")).collect();
-    files.sort();
-    files
+    library_files(cfg)
         .iter()
         .map(|p| {
             let mut v = LibraryView { path: p.display().to_string(), name: file_name(p), games: 0, size: bragd_core::i18n::bytes(disk::size(p)), duplicates: 0, near_duplicates: 0, slices: vec![], error: String::new() };

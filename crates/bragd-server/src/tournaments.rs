@@ -49,7 +49,7 @@ impl From<bragd_clubs::club::Error> for Error {
     }
 }
 
-/// A Tournament as the service acts on it, locked until the transaction ends.
+/// A Tournament as the service acts on it, locked until the transaction ends, or as read.
 struct Row {
     id: uuid::Uuid,
     /// None for an open arena, which anyone signed in may join.
@@ -77,6 +77,8 @@ struct Row {
     min_rating: Option<i32>,
     max_rating: Option<i32>,
     min_games: i32,
+    /// The state and status as stored, so that saving what did not change writes nothing.
+    stored: (Value, String),
 }
 
 fn parse(mut v: Value) -> Result<Tournament, Error> {
@@ -95,21 +97,30 @@ fn uuid_of(s: &str) -> Result<uuid::Uuid, Error> {
 }
 
 impl Row {
+    /// The Tournament, locked to be moved on and saved.
     fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Row, Error> {
-        let r = tx
-            .query_opt(
-                "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
+        Row::fetch(tx, id, true)
+    }
+
+    /// The Tournament as it is, to be seen: neither locked nor moved on, as the tick does that.
+    fn read(tx: &mut Transaction, id: uuid::Uuid) -> Result<Row, Error> {
+        Row::fetch(tx, id, false)
+    }
+
+    fn fetch(tx: &mut Transaction, id: uuid::Uuid, lock: bool) -> Result<Row, Error> {
+        const SELECT: &str = "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
                  extract(epoch from now() - round_started)::bigint, extract(epoch from now() - proposed_at)::bigint, invite, watch, \
                  arena_s, extract(epoch from now() - starts_at)::bigint, min_rating, max_rating, min_games \
-                 from public.tournaments where id = $1 for update",
-                &[&id],
-            )?
-            .ok_or(Error(404, "no_tournament"))?;
+                 from public.tournaments where id = $1";
+        let r = tx.query_opt(&if lock { format!("{SELECT} for update") } else { SELECT.to_string() }, &[&id])?.ok_or(Error(404, "no_tournament"))?;
+        let state = parse(r.get(2))?;
+        let status: String = r.get(10);
         Ok(Row {
             id,
             club: r.get(0),
             director: r.get(1),
-            state: parse(r.get(2))?,
+            stored: (stamped(&state), status.clone()),
+            state,
             roster: r.get(3),
             clock_ms: r.get(4),
             increment_ms: r.get(5),
@@ -117,7 +128,7 @@ impl Row {
             in_loop: r.get(7),
             loop_s: r.get(8),
             absent_s: r.get(9),
-            status: r.get(10),
+            status,
             since_round: r.get(11),
             since_proposed: r.get(12),
             invite: r.get(13),
@@ -130,11 +141,13 @@ impl Row {
         })
     }
 
-    fn save(&self, tx: &mut Transaction) -> Result<(), Error> {
-        tx.execute(
-            "update public.tournaments set state = $2, status = $3, updated_at = now() where id = $1",
-            &[&self.id, &stamped(&self.state), &self.status],
-        )?;
+    fn save(&mut self, tx: &mut Transaction) -> Result<(), Error> {
+        let now = (stamped(&self.state), self.status.clone());
+        if now == self.stored {
+            return Ok(());
+        }
+        tx.execute("update public.tournaments set state = $2, status = $3, updated_at = now() where id = $1", &[&self.id, &now.0, &now.1])?;
+        self.stored = now;
         Ok(())
     }
 
@@ -578,13 +591,12 @@ pub(crate) fn route(svc: &Service, caller: &Caller, method: &str, rest: &[&str],
             ("POST", []) => create(tx, me, body),
             ("GET", ["invite", code]) => {
                 let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where invite = $1", &[code])?.ok_or(Error(404, "no_tournament"))?.get(0);
-                let t = Row::load(tx, id)?;
+                let t = Row::read(tx, id)?;
                 Ok(json!({ "id": id.to_string(), "name": t.state.name, "rules": rules(&t) }))
             }
             ("GET", [id]) => {
-                let mut t = Row::load(tx, uuid_of(id)?)?;
+                let t = Row::read(tx, uuid_of(id)?)?;
                 let seen = Seen::of(tx, &t, me)?;
-                t.advance(tx, false)?;
                 view(tx, &t, seen, Some(me))
             }
             ("POST", [id, "join"]) => {
@@ -611,8 +623,7 @@ pub(crate) fn route(svc: &Service, caller: &Caller, method: &str, rest: &[&str],
 pub(crate) fn watch(svc: &Service, code: &str) -> Res {
     svc.pool.as_service(|tx| {
         let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where watch = $1", &[&code])?.ok_or(Error(404, "no_tournament"))?.get(0);
-        let mut t = Row::load(tx, id)?;
-        t.advance(tx, false)?;
+        let t = Row::read(tx, id)?;
         view(tx, &t, Seen { director: false, seat: None, member: false, public: true, moderator: false }, None)
     })
 }
@@ -624,7 +635,10 @@ impl Service {
         let ids: Vec<uuid::Uuid> =
             self.pool.as_service(|tx| Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= now())", &[])?.iter().map(|r| r.get(0)).collect()))?;
         for &id in &ids {
-            self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false))?;
+            // One Tournament that cannot move on holds up none of the others.
+            if let Err(e) = self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false)) {
+                eprintln!("tournament {id}: {e:?}");
+            }
         }
         Ok(ids.len())
     }

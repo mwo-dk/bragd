@@ -4,6 +4,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- Not breaking: the only API change is the new `chess::pgn::tag_value` below. A kept game's `scan::Head::text` is always a prefix of the game: past a line over `MAX_LINE` or one left out for `MAX_GAME`, no later line is added. It is the whole game exactly when `text.len() == len`, so a caller can tell a cut game.
 - `chess::pgn::tag_value`: a value as a tag pair holds it, with control characters made spaces. ChessBase, SCID, DhtmlXQ, Senet and Ur games written as text use it, so a line break in a name no longer ends the tag and forges moves (#721).
 
 ## 0.3.0 (2026-12-24)

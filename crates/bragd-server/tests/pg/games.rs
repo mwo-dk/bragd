@@ -24,10 +24,10 @@ pub const CASES: &[crate::Case] = &[
 
 fn config_needs_no_sign_in(pg: &Pg) {
     let db = pg.fresh();
-    let (s, v) = db.service.handle("GET", "/v1/config", None, "");
+    let (s, v) = db.service.handle(crate::support::LOCAL, "GET", "/v1/config", None, "");
     assert_eq!(s, 200);
     assert_eq!(v["oauth"], json!(["github"]));
-    assert_eq!(db.service.handle("GET", "/v1/state", None, "").0, 401);
+    assert_eq!(db.service.handle(crate::support::LOCAL, "GET", "/v1/state", None, "").0, 401);
 }
 
 fn a_token_from_elsewhere_is_refused(pg: &Pg) {

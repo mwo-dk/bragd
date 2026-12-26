@@ -4,6 +4,7 @@
 //! client that announces a body and never sends it, or never reads, is dropped. Reading a request
 //! takes no worker: at most `threads` requests reach the database at once.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::sync::Semaphore;
 
-use crate::api::{MAX_BODY, Service};
+use crate::api::{MAX_BODY, Net, Service};
 
 /// How long one connection may take, from its first byte to the end of the answer.
 pub const DEADLINE: Duration = Duration::from_secs(20);
@@ -65,20 +66,31 @@ async fn run(listener: std::net::TcpListener, service: Arc<Service>, threads: us
     });
     loop {
         // Out of file descriptors, say: wait a moment rather than spin.
-        let Ok((stream, _)) = listener.accept().await else {
+        let Ok((stream, peer)) = listener.accept().await else {
             tokio::time::sleep(Duration::from_millis(100)).await;
             continue;
         };
         let (service, gate) = (service.clone(), gate.clone());
         tokio::spawn(async move {
-            let answer = hyper::service::service_fn(move |req| answer(service.clone(), gate.clone(), req));
+            let answer = hyper::service::service_fn(move |req| answer(service.clone(), gate.clone(), peer.ip(), req));
             let conn = hyper::server::conn::http1::Builder::new().keep_alive(false).serve_connection(TokioIo::new(stream), answer);
             let _ = tokio::time::timeout(deadline, conn).await;
         });
     }
 }
 
-async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, req: Request<Incoming>) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+/// Who sent a request: the client a trusted proxy names in `X-Forwarded-For`, last, as the proxy
+/// adds it. From any other connection the header is the client's own claim and is ignored.
+fn client(proxies: &[Net], peer: IpAddr, forwarded: Option<&str>) -> IpAddr {
+    let peer = peer.to_canonical();
+    if !proxies.iter().any(|n| n.contains(peer)) {
+        return peer;
+    }
+    forwarded.and_then(|f| f.rsplit(',').next()).and_then(|a| a.trim().parse().ok()).unwrap_or(peer)
+}
+
+async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, peer: IpAddr, req: Request<Incoming>) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+    let from = client(&service.proxies, peer, req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()));
     let method = req.method().as_str().to_string();
     let path = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default();
     let auth = req.headers().get(hyper::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).map(str::to_string);
@@ -90,7 +102,7 @@ async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, req: Request<Incomi
             // The permit goes with the work, which finishes even when the client is gone.
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                service.handle(&method, &path, auth.as_deref(), &body)
+                service.handle(from, &method, &path, auth.as_deref(), &body)
             })
             .await
             .unwrap_or((500, serde_json::json!({ "error": "server" })))
@@ -100,4 +112,25 @@ async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, req: Request<Incomi
     *r.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::INTERNAL_SERVER_ERROR);
     r.headers_mut().insert(hyper::header::CONTENT_TYPE, hyper::header::HeaderValue::from_static("application/json"));
     Ok(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_client_is_the_proxys_last_forwarded_address_and_only_from_a_proxy() {
+        let loopback = Net::list("").unwrap();
+        let host: IpAddr = [127, 0, 0, 1].into();
+        let other: IpAddr = [198, 51, 100, 7].into();
+        assert_eq!(client(&loopback, host, Some("10.0.0.1, 203.0.113.5")), IpAddr::from([203, 0, 113, 5]), "what the proxy added, not what the client sent");
+        assert_eq!(client(&loopback, host, None), host);
+        assert_eq!(client(&loopback, host, Some("garbage")), host);
+        assert_eq!(client(&loopback, other, Some("203.0.113.5")), other, "a header from elsewhere is the client's own claim");
+        // In a container, the host's proxy arrives from the network's gateway, not loopback.
+        let podman = Net::list("10.89.0.0/24,192.168.0.0/16").unwrap();
+        let gateway: IpAddr = "::ffff:192.168.1.20".parse().unwrap();
+        assert_eq!(client(&podman, gateway, Some("203.0.113.5")), IpAddr::from([203, 0, 113, 5]));
+        assert_eq!(client(&loopback, gateway, Some("203.0.113.5")), IpAddr::from([192, 168, 1, 20]), "not a proxy named");
+    }
 }

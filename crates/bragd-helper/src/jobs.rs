@@ -309,6 +309,9 @@ pub struct Jobs {
     pub peers: OnceLock<Arc<dyn Peers>>,
     /// The windows whose rated online Game against a person is on.
     pub fairplay: crate::fairplay::Board,
+    /// How many times `state.json` was written.
+    #[cfg(test)]
+    saves: std::sync::atomic::AtomicUsize,
 }
 
 impl Jobs {
@@ -348,6 +351,8 @@ impl Jobs {
             declined: Mutex::default(),
             peers: OnceLock::new(),
             fairplay: Default::default(),
+            #[cfg(test)]
+            saves: Default::default(),
         });
         jobs.save(&jobs.lock());
         jobs
@@ -366,6 +371,8 @@ impl Jobs {
         if !self.keep {
             return;
         }
+        #[cfg(test)]
+        self.saves.fetch_add(1, Ordering::Relaxed);
         let text = st.to_json();
         if let Err(e) = bragd_core::fs::replace(&self.dir.join("state.json"), &text, true) {
             crate::note(format_args!("state.json could not be saved: {e}"));
@@ -377,9 +384,34 @@ impl Jobs {
         self.add_from(work, None)
     }
 
+    /// Queues every one of `works`, in order, under one lock and with one save: their ids.
+    pub fn add_all(&self, works: Vec<Work>) -> Vec<u64> {
+        self.add_all_from(works, None)
+    }
+
     /// Queues `work`, borrowed from a Peer when `from` says so: its id here.
     fn add_from(&self, work: Work, from: Option<Owner>) -> u64 {
+        self.add_all_from(vec![work], from)[0]
+    }
+
+    fn add_all_from(&self, works: Vec<Work>, from: Option<Owner>) -> Vec<u64> {
         let mut st = self.lock();
+        let ids = works.into_iter().map(|work| Self::push(&mut st, work, from.clone())).collect();
+        // The oldest finished ones go.
+        let finished = st.jobs.iter().filter(|j| !matches!(j.status, Status::Queued | Status::Running)).count();
+        let mut extra = finished.saturating_sub(KEEP);
+        st.jobs.retain(|j| {
+            let go = extra > 0 && !matches!(j.status, Status::Queued | Status::Running);
+            extra -= usize::from(go);
+            !go
+        });
+        self.save(&st);
+        self.wake.notify_all();
+        ids
+    }
+
+    /// Puts `work` in the queue of `st`, unsaved: its id.
+    fn push(st: &mut State, work: Work, from: Option<Owner>) -> u64 {
         if let Work::Analyse { job } = &work
             && job.low
         {
@@ -397,16 +429,6 @@ impl Jobs {
         st.next_id += 1;
         let id = st.next_id;
         st.jobs.push(Job { id, work, status: Status::Queued, done: 0, total: None, error: None, resumed: 0, report: None, lent: None, from });
-        // The oldest finished ones go.
-        let finished = st.jobs.iter().filter(|j| !matches!(j.status, Status::Queued | Status::Running)).count();
-        let mut extra = finished.saturating_sub(KEEP);
-        st.jobs.retain(|j| {
-            let go = extra > 0 && !matches!(j.status, Status::Queued | Status::Running);
-            extra -= usize::from(go);
-            !go
-        });
-        self.save(&st);
-        self.wake.notify_all();
         id
     }
 
@@ -687,10 +709,9 @@ impl Jobs {
                 if self.should_stop(id) {
                     return Ok(0);
                 }
-                for f in &todo {
-                    self.add(Work::Commentary { family: f.family.clone(), variant: f.variant.clone(), key: f.key, mv: f.mv.clone(), language: language.clone(), facts: f.text.clone() });
-                }
-                Ok(todo.len() as u64)
+                let queued = todo.len() as u64;
+                self.add_all(todo.into_iter().map(|f| Work::Commentary { family: f.family, variant: f.variant, key: f.key, mv: f.mv, language: language.clone(), facts: f.text }).collect());
+                Ok(queued)
             }
             Work::UrTable { variant } => {
                 let rules = bragd_games::ur_rules(variant).ok_or_else(|| format!("{variant} is not an Ur Variant"))?;
@@ -1384,6 +1405,19 @@ pub(crate) mod tests {
         assert!(!bragd_engines::ur_table::path_in(&data, bragd_games::ur_rules("ur-blitz").unwrap()).exists());
     }
 
+    /// A Slice's Commentary jobs are queued with one write of `state.json`, not one each.
+    #[test]
+    fn a_batch_of_jobs_is_saved_once() {
+        let d = crate::tests::Dir::new("add-all");
+        let jobs = jobs_with(&d.0, &d.0.join("data"), Recorded::default(), Arc::default());
+        let before = jobs.saves.load(Ordering::Relaxed);
+        let works: Vec<Work> = (0..1000).map(|key| Work::Commentary { family: "chess".into(), variant: "chess".into(), key, mv: "e2e4".into(), language: "en-GB".into(), facts: "facts".into() }).collect();
+        let ids = jobs.add_all(works);
+        assert_eq!(jobs.saves.load(Ordering::Relaxed) - before, 1);
+        assert_eq!(ids.len(), 1000);
+        assert_eq!(jobs.list().iter().filter(|j| j.status == Status::Queued).map(|j| j.id).collect::<Vec<_>>(), ids);
+    }
+
     #[test]
     fn a_peer_is_lent_the_jobs_of_its_container_engines_first() {
         let d = crate::tests::Dir::new("lend");
@@ -1864,7 +1898,7 @@ pub(crate) mod tests {
     }
 
     fn games_in(path: &Path) -> u64 {
-        bragd_library::stream::file_games(path, 50, &|| false, &mut |_, _, _| true).unwrap().games
+        bragd_library::stream::file_games(path, 50, &|| false, &mut |_, _, _, _| true).unwrap().games
     }
 
     /// A custom URL Source of RATED, set up with its options changed by `set`.
