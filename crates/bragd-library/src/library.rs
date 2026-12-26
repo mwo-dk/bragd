@@ -120,8 +120,42 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
         KEYS_IN_GAMES,
         // 4: a Family's Games found by `games_family`, not by reading every Game (#705).
         "CREATE INDEX IF NOT EXISTS games_family ON games (family);",
+        // 5: each Family's Duplicates and Near-duplicates counted as they come and go, so the
+        // Libraries page reads a row per Family, not every Source and pair (#756).
+        DUPLICATE_COUNTS,
     ],
 };
+
+/// Migration 5 (#756): `duplicate_counts`, filled once, then kept by triggers. A Duplicate is a
+/// Game with more than one Source; a Near-duplicate pair counts for its shorter Game's Family.
+/// A Game deleted takes its own counts away before its rows go (`ON DELETE CASCADE`), so the
+/// triggers on its rows count only rows deleted while their Game stays.
+const DUPLICATE_COUNTS: &str = "
+CREATE TABLE duplicate_counts (family TEXT PRIMARY KEY, duplicates INTEGER NOT NULL DEFAULT 0, near_duplicates INTEGER NOT NULL DEFAULT 0);
+INSERT INTO duplicate_counts (family, duplicates)
+    SELECT g.family, count(*) FROM (SELECT game_id FROM game_sources GROUP BY game_id HAVING count(*) > 1) s JOIN games g ON g.id = s.game_id GROUP BY g.family;
+INSERT INTO duplicate_counts (family, near_duplicates)
+    SELECT g.family, count(*) FROM near_duplicates n JOIN games g ON g.id = n.short_id GROUP BY g.family
+    ON CONFLICT (family) DO UPDATE SET near_duplicates = excluded.near_duplicates;
+CREATE TRIGGER duplicates_added AFTER INSERT ON game_sources WHEN (SELECT count(*) FROM game_sources WHERE game_id = new.game_id) = 2 BEGIN
+    INSERT INTO duplicate_counts (family, duplicates) SELECT family, 1 FROM games WHERE id = new.game_id ON CONFLICT (family) DO UPDATE SET duplicates = duplicates + 1;
+END;
+CREATE TRIGGER duplicates_gone AFTER DELETE ON game_sources
+    WHEN EXISTS (SELECT 1 FROM games WHERE id = old.game_id) AND (SELECT count(*) FROM game_sources WHERE game_id = old.game_id) = 1 BEGIN
+    UPDATE duplicate_counts SET duplicates = duplicates - 1 WHERE family = (SELECT family FROM games WHERE id = old.game_id);
+END;
+CREATE TRIGGER near_duplicates_added AFTER INSERT ON near_duplicates BEGIN
+    INSERT INTO duplicate_counts (family, near_duplicates) SELECT family, 1 FROM games WHERE id = new.short_id ON CONFLICT (family) DO UPDATE SET near_duplicates = near_duplicates + 1;
+END;
+CREATE TRIGGER near_duplicates_gone AFTER DELETE ON near_duplicates WHEN EXISTS (SELECT 1 FROM games WHERE id = old.short_id) BEGIN
+    UPDATE duplicate_counts SET near_duplicates = near_duplicates - 1 WHERE family = (SELECT family FROM games WHERE id = old.short_id);
+END;
+CREATE TRIGGER duplicate_counts_game_gone BEFORE DELETE ON games BEGIN
+    UPDATE duplicate_counts SET duplicates = duplicates - ((SELECT count(*) FROM game_sources WHERE game_id = old.id) > 1),
+        near_duplicates = near_duplicates - (SELECT count(*) FROM near_duplicates WHERE short_id = old.id)
+    WHERE family = old.family;
+END;
+";
 
 /// Migration 3 (#671).
 const KEYS_IN_GAMES: &str = "
@@ -237,6 +271,9 @@ CREATE INDEX IF NOT EXISTS games_family ON games (family);
 /// `count_of`, apart so a Family's count is found in `games_family`, not by a whole scan.
 const COUNT_OF_FAMILY: &str = "SELECT count(*) FROM games WHERE family = ?1";
 const COUNT_ALL: &str = "SELECT count(*) FROM games";
+/// `merged_count` and `near_duplicate_count`: one row per Family read, kept by triggers.
+const DUPLICATES: &str = "SELECT coalesce(sum(duplicates), 0) FROM duplicate_counts WHERE ?1 IS NULL OR family = ?1";
+const NEAR_DUPLICATES: &str = "SELECT coalesce(sum(near_duplicates), 0) FROM duplicate_counts WHERE ?1 IS NULL OR family = ?1";
 
 /// `LATER_INDEXES` by name, to set them aside.
 const LATER_NAMES: [&str; 7] = ["games_white", "games_black", "games_eco", "games_date", "games_white_elo", "games_black_elo", "games_family"];
@@ -1105,7 +1142,7 @@ impl Library {
 
     /// How many Near-duplicate pairs of `family` there are.
     pub fn near_duplicate_count(&self, family: Option<&str>) -> Result<u64> {
-        Ok(self.conn.query_row("SELECT count(*) FROM near_duplicates n JOIN games g ON g.id = n.short_id WHERE ?1 IS NULL OR g.family = ?1", [family], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self.conn.prepare_cached(NEAR_DUPLICATES)?.query_row([family], |r| r.get::<_, i64>(0))? as u64)
     }
 
     /// The Games of `family` merged from more than one Source, by id, at most `limit` of them:
@@ -1127,7 +1164,7 @@ impl Library {
     /// How many Games of `family` were merged from more than one Source: every Duplicate, not
     /// only the ones `merged` lists.
     pub fn merged_count(&self, family: Option<&str>) -> Result<u64> {
-        Ok(self.conn.query_row("SELECT count(*) FROM (SELECT 1 FROM game_sources s JOIN games g ON g.id = s.game_id WHERE ?1 IS NULL OR g.family = ?1 GROUP BY s.game_id HAVING count(*) > 1)", [family], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self.conn.prepare_cached(DUPLICATES)?.query_row([family], |r| r.get::<_, i64>(0))? as u64)
     }
 
     /// A Game as kept, to show it: its Family, Variant, start position, main line and result.
@@ -1733,6 +1770,65 @@ pub(crate) mod tests {
         assert_eq!((lib.count_of(Some("go")).unwrap(), lib.count_of(Some("chess")).unwrap(), lib.count_of(None).unwrap()), (1, 20, 21));
         let st = lib.conn().prepare_cached(COUNT_OF_FAMILY).unwrap();
         assert_eq!(st.get_status(rusqlite::StatementStatus::FullscanStep), 0, "rows stepped through by a whole scan");
+    }
+
+    /// A Library of `n` Games, each from two Sources and each the start of a longer Game: `n`
+    /// Duplicates and `n` Near-duplicate pairs, all chess.
+    fn duplicated(name: &str, n: usize) -> (Dir, Library) {
+        let d = Dir::new(name);
+        let mut lib = Library::open(&d.0.join("d.bragd")).unwrap();
+        let firsts = ["a3", "a4", "b3", "b4", "d3", "d4", "e3", "e4", "f3", "f4", "g3", "g4", "h3", "h4"];
+        for (i, m) in firsts[..n].iter().enumerate() {
+            let short = format!("1. {m} Nf6 2. Nc3 Nc6 3. Nb1 Nb8 4. Nc3 Nc6 5. Nb1 Nb8 6. Nc3 Nc6");
+            let game = |moves: &str| NewGame::from_chess(&pgn::parse(&pgn(&[], moves, "*")));
+            lib.add(&game(&short), "mine", &format!("a.pgn#{i}")).unwrap();
+            lib.add(&game(&short), "twic", &format!("b.pgn#{i}")).unwrap();
+            lib.add(&game(&format!("{short} 7. Nb1 Nb8")), "mine", &format!("c.pgn#{i}")).unwrap();
+        }
+        (d, lib)
+    }
+
+    /// The Libraries page counts Duplicates and Near-duplicates with the same work whatever the
+    /// Library holds: no row of `game_sources` or `near_duplicates` is stepped through (#756).
+    #[test]
+    fn duplicates_are_counted_without_reading_them() {
+        let steps = |n: usize| {
+            let (_d, lib) = duplicated(&format!("dup-count-{n}"), n);
+            let got = (lib.merged_count(None).unwrap(), lib.merged_count(Some("chess")).unwrap(), lib.near_duplicate_count(None).unwrap(), lib.near_duplicate_count(Some("chess")).unwrap(), lib.merged_count(Some("go")).unwrap(), lib.near_duplicate_count(Some("go")).unwrap());
+            assert_eq!(got, (n as u64, n as u64, n as u64, n as u64, 0, 0));
+            [DUPLICATES, NEAR_DUPLICATES].map(|q| lib.conn().prepare_cached(q).unwrap().get_status(rusqlite::StatementStatus::VmStep))
+        };
+        assert_eq!(steps(2), steps(14), "the work grew with the Library");
+    }
+
+    /// The kept counts follow every way a Duplicate or a Near-duplicate comes and goes: as
+    /// counted from the rows themselves (#756).
+    #[test]
+    fn duplicate_counts_follow_deletes() {
+        let (_d, lib) = duplicated("dup-follow", 6);
+        let c = lib.conn();
+        let kept = || (lib.merged_count(Some("chess")).unwrap(), lib.near_duplicate_count(Some("chess")).unwrap(), lib.merged_count(None).unwrap(), lib.near_duplicate_count(None).unwrap());
+        let counted = || -> (u64, u64) {
+            let m: i64 = c.query_row("SELECT count(*) FROM (SELECT 1 FROM game_sources GROUP BY game_id HAVING count(*) > 1)", [], |r| r.get(0)).unwrap();
+            let n: i64 = c.query_row("SELECT count(*) FROM near_duplicates", [], |r| r.get(0)).unwrap();
+            (m as u64, n as u64)
+        };
+        let check = |want: (u64, u64)| {
+            assert_eq!(counted(), want);
+            assert_eq!(kept(), (want.0, want.1, want.0, want.1));
+        };
+        check((6, 6));
+        // A shorter Game deleted: its Duplicate and its pair go.
+        c.execute("DELETE FROM games WHERE id = (SELECT min(short_id) FROM near_duplicates)", []).unwrap();
+        check((5, 5));
+        // A longer Game deleted: the pair goes, the shorter Game's Duplicate stays.
+        c.execute("DELETE FROM games WHERE id = (SELECT min(long_id) FROM near_duplicates)", []).unwrap();
+        check((5, 4));
+        // One of a Duplicate's two Sources deleted: it is a Duplicate no more.
+        c.execute("DELETE FROM game_sources WHERE source = 'twic' AND game_id = (SELECT max(short_id) FROM near_duplicates)", []).unwrap();
+        check((4, 4));
+        c.execute("DELETE FROM near_duplicates WHERE short_id = (SELECT max(short_id) FROM near_duplicates)", []).unwrap();
+        check((4, 3));
     }
 
     /// An imported Game's Comments and NAGs come back with it, keyed by ply, from PGN and SGF.
