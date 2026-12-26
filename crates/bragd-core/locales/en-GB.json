@@ -441,6 +441,7 @@
  "db.more_unknown": "How many more Games it holds is not known.",
  "db.no_board": "This Game's moves are listed without a board for now.",
  "db.no_game": "No such Game",
+ "db.too_long": "This Game is too long to show whole: Bragd reads at most 16 MiB of one Game.",
  "db.none_hint": "Bragd opens {formats} files where they are and changes nothing in them.",
  "db.none_open": "No file is open",
  "db.open": "Open a file…",

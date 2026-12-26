@@ -447,6 +447,7 @@
  "db.more_unknown": "Nie wiadomo, ile partii jeszcze zawiera.",
  "db.no_board": "Ruchy tej partii na razie wyświetlono bez planszy.",
  "db.no_game": "Nie ma takiej partii",
+ "db.too_long": "Ta partia jest za długa, by pokazać ją w całości: Bragd czyta najwyżej 16 MiB jednej partii.",
  "db.none_hint": "Otwórz plik {formats}. Bragd czyta go na miejscu i niczego w nim nie zmienia.",
  "db.none_open": "Nie otwarto żadnego pliku",
  "db.open": "Otwórz plik…",

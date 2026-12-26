@@ -17,13 +17,19 @@
 //! `Game::start`. A beaver or a raccoon is two actions by the player who makes it: a take, then a
 //! double.
 
+use std::io::{self, BufRead};
+
 use rules_backgammon::{Concession, Cube, Destination, Layout, Origin, Outcome, Play, PlayError, Position, Roll, Side, Turn};
 
 use crate::chess::lex::{Lexer, Sgf};
 use crate::chess::pgn;
 
-/// The most games read of one match.
+/// The most games `parse` keeps of one match. `read` hands every game over, one at a time.
 pub const MAX_GAMES: usize = 10_000;
+/// The most header tags kept of one match, the rest read past.
+pub const MAX_TAGS: usize = 64;
+/// The most characters kept of the word an `Error` names.
+pub const MAX_WORD: usize = 64;
 /// The most actions read of one game: a long game has about 150.
 pub const MAX_ACTIONS: usize = 10_000;
 /// A `.mat` entry that starts at this column or later is the right-hand player's (`Black`).
@@ -43,6 +49,14 @@ pub struct Match {
 }
 
 impl Match {
+    /// A header tag, kept while there are fewer than `MAX_TAGS`, its value up to `pgn::MAX_TAG`
+    /// characters.
+    fn add_tag(&mut self, k: String, v: &str) {
+        if self.tags.len() < MAX_TAGS {
+            self.tags.push((k, v.chars().take(pgn::MAX_TAG).collect()));
+        }
+    }
+
     pub fn tag(&self, name: &str) -> Option<&str> {
         self.tags.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
@@ -70,7 +84,8 @@ pub struct Game {
     pub outcome: Option<Outcome>,
     /// Why the game was not read to its end.
     pub error: Option<Error>,
-    /// Where the game is in the text, in bytes: its `Game` line or its `(`, and its length.
+    /// Where the game is in the text (`read`: in what was read), in bytes: its `Game` line or
+    /// its `(`, and its length.
     pub offset: usize,
     pub len: usize,
 }
@@ -133,10 +148,30 @@ pub enum Error {
     TooLong,
 }
 
-/// A match's text (a `.mat` file, or an SGF file of backgammon games), read and played out.
-/// Any text is read without a panic; what cannot be read stops its game with `Game::error`.
+/// A match's text (a `.mat` file, or an SGF file of backgammon games), read and played out:
+/// `read`, its first `MAX_GAMES` games kept. Any text is read without a panic; what cannot be
+/// read stops its game with `Game::error`.
 pub fn parse(text: &str) -> Match {
-    if text.trim_start_matches('\u{feff}').trim_start().starts_with('(') { sgf(text) } else { mat(text) }
+    let mut games = vec![];
+    let mut m = read(text.as_bytes(), |_, g| {
+        games.push(g);
+        games.len() < MAX_GAMES
+    })
+    .expect("a text in memory reads without an error");
+    m.games = games;
+    m
+}
+
+/// A match read from `r` as it streams by, a game at a time, so a file of any length is read
+/// to its end with one game in memory: each game is handed to `each`, with the match's header
+/// as far as it is read (`games` empty), until `each` says to stop. Gives the header. A `.mat`
+/// file is decoded line by line (`chess::scan::text`).
+pub fn read(mut r: impl BufRead, mut each: impl FnMut(&Match, Game) -> bool) -> io::Result<Match> {
+    let head = r.fill_buf()?;
+    let head = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    // shortcut: told by the first buffer's bytes; a file opening with more whitespace than a
+    // buffer holds is taken for `.mat`.
+    if head.trim_ascii_start().starts_with(b"(") { sgf(r, &mut each) } else { mat(r, &mut each) }
 }
 
 /// Whether an SGF file's first game is backgammon (`GM[6]`), from its first bytes: what tells
@@ -312,35 +347,56 @@ impl Reading {
         self.act(winner.other(), Kind::Resign(grade), word)
     }
 
+    /// The game read to `end`, its players' names cut at `pgn::MAX_TAG` characters and its
+    /// error's word at `MAX_WORD`, so a match kept whole grows with its games, not its lines.
     fn finish(mut self, end: usize) -> Game {
         self.game.outcome = self.rules.outcome();
         self.game.len = end - self.game.offset;
+        for p in &mut self.game.players {
+            cut(p, pgn::MAX_TAG);
+        }
+        if let Some(Error::Unreadable { word, .. } | Error::Refused { word, .. } | Error::Unsupported(word)) = &mut self.game.error {
+            cut(word, MAX_WORD);
+        }
         self.game
+    }
+}
+
+/// `s` cut after `n` characters.
+fn cut(s: &mut String, n: usize) {
+    if let Some((i, _)) = s.char_indices().nth(n) {
+        s.truncate(i);
     }
 }
 
 /// The `.mat` text: header lines (`; [Event "…"]`, `N point match`), then each game: a `Game N`
 /// line, the players' names and scores, and numbered lines of White's (left) and Black's
 /// (right) actions.
-fn mat(text: &str) -> Match {
+fn mat(input: impl BufRead, each: &mut impl FnMut(&Match, Game) -> bool) -> io::Result<Match> {
     let mut m = Match { tags: vec![], length: 0, games: vec![], error: None };
     let mut crawford_rule = true;
     let mut crawford_played = false;
     let mut array = Array::Backgammon;
     let mut game: Option<(Reading, bool)> = None;
-    let mut at = 0;
-    for raw in text.split_inclusive('\n') {
-        let start = at;
-        at += raw.len();
-        let line = raw.trim_end().trim_start_matches('\u{feff}');
+    let mut lex = Lexer::new(input);
+    let mut raw = vec![];
+    loop {
+        let start = lex.at as usize;
+        if lex.line(&mut raw)? == 0 {
+            break;
+        }
+        let decoded = crate::chess::scan::text(&raw);
+        let line = decoded.trim_end().trim_start_matches('\u{feff}');
         let t = line.trim_start();
         // A game's first line.
         if let Some(n) = t.strip_prefix("Game ").and_then(|n| n.trim().parse::<u32>().ok()) {
-            if let Some((r, _)) = game.take() {
-                m.games.push(r.finish(start));
+            if let Some((r, _)) = game.take()
+                && !each(&m, r.finish(start))
+            {
+                return Ok(m);
             }
-            if m.games.len() >= MAX_GAMES || m.error.is_some() {
-                return m;
+            if m.error.is_some() {
+                return Ok(m);
             }
             let placeholder = Reading::new(n, start, Default::default(), [0, 0], false, array);
             game = Some((placeholder, false));
@@ -359,7 +415,7 @@ fn mat(text: &str) -> Match {
                     if k.eq_ignore_ascii_case("Crawford") {
                         crawford_rule = !v.trim().eq_ignore_ascii_case("Off");
                     }
-                    m.tags.push((k, v));
+                    m.add_tag(k, &v);
                 }
             } else if let [n, p, w, ..] = t.split_whitespace().collect::<Vec<_>>()[..]
                 && p.eq_ignore_ascii_case("point")
@@ -389,9 +445,9 @@ fn mat(text: &str) -> Match {
         }
     }
     if let Some((r, _)) = game {
-        m.games.push(r.finish(text.len()));
+        each(&m, r.finish(lex.at as usize));
     }
-    m
+    Ok(m)
 }
 
 /// A game's players and scores: `Anna : 0      Bram : 2`.
@@ -514,21 +570,18 @@ fn mat_entry(r: &mut Reading, side: Side, e: &[&str]) -> Result<(), Error> {
 }
 
 /// An SGF file of backgammon games, one game a tree. Only each tree's main line is read.
-fn sgf(text: &str) -> Match {
+fn sgf(input: impl BufRead, each: &mut impl FnMut(&Match, Game) -> bool) -> io::Result<Match> {
     let mut m = Match { tags: vec![], length: 0, games: vec![], error: None };
-    let mut lex = Lexer::new(text.as_bytes());
-    let (mut depth, mut main) = (0usize, false);
+    let mut lex = Lexer::new(input);
+    let (mut depth, mut main, mut number) = (0usize, false, 0u32);
     let mut game: Option<SgfGame> = None;
-    while let Ok(Some((at, tok))) = lex.sgf(true) {
+    while let Some((at, tok)) = lex.sgf(true)? {
         let at = at as usize;
         match tok {
             Sgf::Open if depth == 0 => {
-                if m.games.len() >= MAX_GAMES {
-                    return m;
-                }
                 depth = 1;
                 main = true;
-                let number = m.games.len() as u32 + 1;
+                number += 1;
                 game = Some(SgfGame { r: Reading::new(number, at, Default::default(), [0, 0], false, Array::Backgammon), result: None, setup: None, dice: None, charset: String::new() });
             }
             Sgf::Open => depth += 1,
@@ -539,8 +592,9 @@ fn sgf(text: &str) -> Match {
                 main = false;
                 if depth == 0
                     && let Some(g) = game.take()
+                    && !each(&m, g.finish(at + 1))
                 {
-                    m.games.push(g.finish(at + 1));
+                    return Ok(m);
                 }
             }
             Sgf::Node if main => {
@@ -565,9 +619,9 @@ fn sgf(text: &str) -> Match {
         }
     }
     if let Some(g) = game {
-        m.games.push(g.finish(text.len()));
+        each(&m, g.finish(lex.at as usize));
     }
-    m
+    Ok(m)
 }
 
 /// A set-up position and cube, as an SGF node writes it, before it is played from.
@@ -645,7 +699,7 @@ impl SgfGame {
                     "PC" => "Site",
                     _ => "Date",
                 };
-                m.tags.push((k.into(), v(0)));
+                m.add_tag(k.into(), &v(0));
             }
             "MI" => {
                 for i in 0..values.len() {
@@ -1124,5 +1178,65 @@ mod tests {
         .unwrap();
         assert_eq!(offsets[2].0 + offsets[2].1, bytes.len() as u64);
         assert_eq!(offsets[1].2, "Bj\u{f6}rn");
+    }
+
+    /// A game keeps its players' names and its error's word cut short, however long the line.
+    #[test]
+    fn a_game_keeps_its_names_and_error_short() {
+        let long = "n".repeat(1_000_000);
+        let bad = "x".repeat(1 << 20);
+        for text in [format!(" 0 point match\n\n Game 1\n {long} : 0   B : 0\n  1) 31: 8/5 6/5 {bad}\n"), format!("(;FF[4]GM[6]PW[{long}]PB[B];W[{bad}])")] {
+            let g = &parse(&text).games[0];
+            assert_eq!(g.players[0].len(), pgn::MAX_TAG, "{}", &text[..20]);
+            let word = match &g.error {
+                Some(Error::Unreadable { word, .. } | Error::Refused { word, .. }) => word.len(),
+                e => panic!("{e:?}"),
+            };
+            assert!(word <= MAX_WORD, "{word}");
+        }
+    }
+
+    /// A header of endless tags keeps `MAX_TAGS` of them, and its games are still read.
+    #[test]
+    fn a_match_keeps_at_most_max_tags() {
+        let header = "; [Xx \"y\"]\n".repeat(2_000_000);
+        let m = parse(&format!("{header} 0 point match\n\n Game 1\n A : 0   B : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n"));
+        assert_eq!((m.tags.len(), m.games.len(), m.games[0].actions.len()), (MAX_TAGS, 1, 2));
+        let sgf = format!("(;FF[4]GM[6]{}PW[A]PB[B])", "EV[x]".repeat(2_000_000));
+        assert_eq!(parse(&sgf).tags.len(), MAX_TAGS);
+    }
+
+    /// A match is listed to its end, past `MAX_GAME` bytes and past `MAX_GAMES` games, each game
+    /// from its own bytes (#775).
+    #[test]
+    fn the_games_pass_lists_a_long_match_to_its_end() {
+        use crate::chess::{Format, scan};
+        use std::sync::atomic::AtomicBool;
+        let turn = "  1) 31: 8/5 6/5                    42: 8/4 6/4\n";
+        let game = |n: usize, turns: usize| format!(" Game {n}\n Anna : 0                       Bram : 0\n{}      Wins 1 point\n\n", turn.repeat(turns));
+        // Game 4 is longer than the most kept of a game's bytes and what follows it.
+        let text = format!(" 0 point match\n\n{}{}{}{}{}", game(1, 1), game(2, 360_000), game(3, 1), game(4, 740_000), game(5, 1));
+        let mut heads = vec![];
+        scan::scan(text.as_bytes(), &AtomicBool::new(false), Format::Backgammon, true, true, |h| {
+            heads.push((h.offset, h.len, h.plies, h.tag(scan::RESULT).to_string(), h.text.len()));
+            true
+        })
+        .unwrap();
+        assert_eq!(heads.len(), 5);
+        let (offset, len, plies, result, kept) = heads[2].clone();
+        assert!(offset > scan::MAX_GAME as u64 && text[offset as usize..].starts_with(" Game 3\n"), "{offset}");
+        assert_eq!((len, plies, result, kept), (game(3, 1).len() as u64, heads[0].2, heads[0].3.clone(), game(3, 1).len()));
+        assert!(heads[1].1 > scan::MAX_GAME as u64 && heads[1].4 == scan::MAX_GAME as usize, "{:?}", heads[1]);
+        assert!(heads[3].1 > 2 * scan::MAX_GAME as u64 && heads[3].4 == scan::MAX_GAME as usize, "{:?}", heads[3]);
+        assert_eq!((heads[4].1, heads[4].4), (game(5, 1).len() as u64, game(5, 1).len()));
+        // Every game, past the most `parse` keeps.
+        let many: String = (1..=MAX_GAMES + 1).map(|n| game(n, 1)).collect();
+        let mut n = 0;
+        scan::scan(many.as_bytes(), &AtomicBool::new(false), Format::Backgammon, true, false, |_| {
+            n += 1;
+            true
+        })
+        .unwrap();
+        assert_eq!(n, MAX_GAMES + 1);
     }
 }
