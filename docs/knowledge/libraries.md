@@ -85,6 +85,8 @@ Bragd now keeps a Library's positions in a smaller layout: each Game holds the k
 
 A later update adds one more index, of each Game's Family, so a Family's page counts its Games without reading every Game. It is built the first time that Bragd opens the Library: one read through the Games, once.
 
+The same update keeps a count of each Family's Duplicates and Near-duplicates, so the Libraries page shows them without reading every Source and pair. The first time it opens a Library it counts them once; from then on each import, merge and deletion keeps the counts up.
+
 #### Does the Games list show only the Family I came from?
 
 Yes. On the chess page the Games tab lists the Library's chess Games, on the go page its go Games, and so on, filtered further by the player you type. The Libraries table counts every Game, whatever its Family. A Slice can be limited to one Variant of the Family as well.
