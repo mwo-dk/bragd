@@ -151,6 +151,7 @@ pub struct Page {
 }
 
 pub fn page(cfg: &Config, held: &Held, family: Family) -> Page {
+    let availability = availabilities(cfg);
     let variants: Vec<VariantRow> = family
         .variants()
         .filter(|v| cfg.variant_on(v.key))
@@ -158,8 +159,8 @@ pub fn page(cfg: &Config, held: &Held, family: Family) -> Page {
             let chosen = cfg.engines.default.get(v.key).cloned().unwrap_or_default();
             // Only engines there to run are offered, and the one chosen before, whatever it is now.
             let all = engines_for(cfg, v.key);
-            let engines: Vec<String> = all.iter().filter(|k| **k == chosen || availability(cfg, k).ready()).cloned().collect();
-            VariantRow { key: v.key, name: i18n::tr(&format!("variant.{}", v.key), &[]), waiting: engines.is_empty() && !all.is_empty(), engines, chosen, current: default_for(cfg, v.key) }
+            let engines: Vec<String> = all.iter().filter(|k| **k == chosen || availability(k).ready()).cloned().collect();
+            VariantRow { key: v.key, name: i18n::tr(&format!("variant.{}", v.key), &[]), waiting: engines.is_empty() && !all.is_empty(), engines, chosen, current: default_by(cfg, v.key, &availability) }
         })
         .collect();
     let mut keys: Vec<String> = vec![];
@@ -178,7 +179,7 @@ pub fn page(cfg: &Config, held: &Held, family: Family) -> Page {
         .into_iter()
         .map(|key| {
             let k = known::known(&key);
-            let state = availability(cfg, &key);
+            let state = availability(&key);
             let hint = match (&state, k) {
                 // Running from a checkout with images allowed: the image can be built here.
                 (Availability::NoImage, Some(k)) if k.dev_image(known::dev_images()).is_some() => i18n::tr("engines.build_here", &[("command", &format!("tools/dev/images.sh {}", k.key))]),
@@ -393,6 +394,27 @@ pub fn stop_move(held: &Held) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue 717: the page shows one engine in many rows, and asks the runtime about each image
+    /// once per call, not once per row.
+    #[cfg(unix)]
+    #[test]
+    fn the_page_asks_the_runtime_once_per_image() {
+        let d = std::env::temp_dir().join(format!("bragd-gui-engine-page-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let rt = bragd_engines::fake_program(&d, "podman", &format!("echo \"$*\" >> {}/log\nexit 1", d.display()));
+        let mut cfg = Config::default();
+        cfg.engines.containers = true;
+        cfg.engines.runtime = rt.display().to_string();
+        page(&cfg, &Held::default(), Family::Chess);
+        let log = std::fs::read_to_string(d.join("log")).unwrap_or_default();
+        let mut lines: Vec<&str> = log.lines().collect();
+        let all = lines.len();
+        lines.sort();
+        lines.dedup();
+        assert_eq!(all, lines.len(), "an image asked about more than once:\n{log}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn engines_for_a_variant_and_where_they_stand() {
