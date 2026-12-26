@@ -390,6 +390,8 @@ pub(crate) mod tests {
                 let answer = match first.split(' ').nth(1).unwrap_or("") {
                     "/twic1600g.zip" => "200 OK\r\nContent-Type: application/zip",
                     "/twic1601g.zip" => "302 Found\r\nLocation: /missing",
+                    // Not a web page, so only the redirect check can call it missing.
+                    "/missing" => "200 OK\r\nContent-Type: application/octet-stream",
                     _ => "200 OK\r\nContent-Type: text/html; charset=utf-8",
                 };
                 let _ = write!(r.get_mut(), "HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
