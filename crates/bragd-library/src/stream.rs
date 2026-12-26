@@ -184,10 +184,11 @@ pub(crate) fn capped<'s>(r: impl Read + 's, ratio: u64, packed: &'s AtomicU64, s
 }
 
 /// The games of `r`, the bytes of a file named `name`, each handed to `each` (whose games they
-/// are, and the game's text) until it says false. `stop` is asked as the bytes come, and a stop
+/// are, the game's text, and whether that text was cut short: `scan::Head::text`) until it says
+/// false. `stop` is asked as the bytes come, and a stop
 /// ends the read with an error, as do more than `max_ratio` times the bytes of `r` unpacked
 /// (past the first 64 MB).
-pub fn games(name: &str, r: impl Read + Send, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8]) -> bool) -> io::Result<Stats> {
+pub fn games(name: &str, r: impl Read + Send, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let packed = Arc::new(AtomicU64::new(0));
     let cap = Cap { ratio: max_ratio, floor: FLOOR, packed: &packed };
     games_in(name, Tally { r, n: packed.clone() }, cap, 0, stop, each)
@@ -195,12 +196,12 @@ pub fn games(name: &str, r: impl Read + Send, max_ratio: u64, stop: &dyn Fn() ->
 
 /// `games` for a zip member, already unpacked as it is read, that takes `packed` bytes in its
 /// zip.
-pub(crate) fn member_games(name: &str, r: impl Read + Send, packed: u64, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8]) -> bool) -> io::Result<Stats> {
+pub(crate) fn member_games(name: &str, r: impl Read + Send, packed: u64, max_ratio: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let packed = AtomicU64::new(packed);
     games_in(name, r, Cap { ratio: max_ratio, floor: FLOOR, packed: &packed }, 0, stop, each)
 }
 
-fn games_in(name: &str, r: impl Read + Send, cap: Cap, before: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8]) -> bool) -> io::Result<Stats> {
+fn games_in(name: &str, r: impl Read + Send, cap: Cap, before: u64, stop: &dyn Fn() -> bool, each: &mut dyn FnMut(Format, &[u8], bool) -> bool) -> io::Result<Stats> {
     let mut buf = BufReader::with_capacity(1 << 16, Count { r: unpack(name, r)?, n: 0, before, cap, stop });
     let format = if unpacked_name(name).to_ascii_lowercase().ends_with(".pdn") {
         Format::Pdn
@@ -213,7 +214,7 @@ fn games_in(name: &str, r: impl Read + Send, cap: Cap, before: u64, stop: &dyn F
     scan::scan(&mut buf, &AtomicBool::new(false), format, false, true, |h| {
         stats.games += 1;
         stats.peak = stats.peak.max(h.text.len());
-        each(format, &h.text)
+        each(format, &h.text, h.text.len() as u64 != h.len)
     })?;
     stats.unpacked = buf.get_ref().n;
     Ok(stats)
@@ -231,7 +232,7 @@ fn file_games_from(path: &Path, max_ratio: u64, floor: u64, stop: &dyn Fn() -> b
     let cap = Cap { ratio: max_ratio, floor, packed: &packed };
     let file = Tally { r: File::open(path)?, n: packed.clone() };
     if !is_zip(path) {
-        return games_in(&path.to_string_lossy(), file, cap, 0, stop, &mut |f, t| each("", f, t));
+        return games_in(&path.to_string_lossy(), file, cap, 0, stop, &mut |f, t, _| each("", f, t));
     }
     let mut zip = zip::ZipArchive::new(file).map_err(io::Error::other)?;
     let mut stats = Stats::default();
@@ -242,7 +243,7 @@ fn file_games_from(path: &Path, max_ratio: u64, floor: u64, stop: &dyn Fn() -> b
             continue;
         }
         let mut go = true;
-        stats.add(games_in(&name, member, cap, stats.unpacked, stop, &mut |f, t| {
+        stats.add(games_in(&name, member, cap, stats.unpacked, stop, &mut |f, t, _| {
             go = each(&name, f, t);
             go
         })?);

@@ -246,11 +246,19 @@ pub fn rewrite(path: &Path, rules: &[&StripRule], dry_run: bool, max_ratio: u64,
 /// The games of `r` (a file named `name`) that `keep` keeps, written to `w`. `member`: `r` is
 /// a zip member of that many packed bytes, unpacked as it is read.
 fn filter(name: &str, r: impl io::Read + Send, member: Option<u64>, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8]) -> Option<bool>, w: &mut dyn Write) -> io::Result<()> {
-    let mut failed = None;
-    let mut each = |f, t: &[u8]| match keep(f, t) {
-        Some(true) => w.write_all(t).map_err(|e| failed = Some(e)).is_ok(),
-        Some(false) => true,
-        None => false,
+    let (mut failed, mut n) = (None, 0u64);
+    let mut each = |f, t: &[u8], cut: bool| {
+        n += 1;
+        match keep(f, t) {
+            // Never written cut: the download would lose the rest of the Game for good.
+            Some(true) if cut => {
+                failed = Some(io::Error::new(io::ErrorKind::InvalidData, format!("Game {n} of {name} is too long to read whole (a line over 1 MiB, or over 16 MiB in all), so the file is left as it is")));
+                false
+            }
+            Some(true) => w.write_all(t).map_err(|e| failed = Some(e)).is_ok(),
+            Some(false) => true,
+            None => false,
+        }
     };
     match member {
         Some(packed) => stream::member_games(name, r, packed, max_ratio, stop, &mut each)?,
@@ -455,5 +463,25 @@ mod tests {
         assert_eq!(std::fs::read(&p).unwrap(), gz(&text));
         let names: Vec<_> = std::fs::read_dir(&d.0).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 2, "{names:?}");
+    }
+
+    /// A kept Game too long to read whole (a comment line of 2 MiB) is never written cut: the
+    /// rewrite fails and the download stays byte for byte. A stripped one is no trouble.
+    #[test]
+    fn a_kept_game_too_long_to_read_whole_leaves_the_download_as_it_was() {
+        let d = crate::library::tests::Dir::new("rewrite-long");
+        let long = format!("[Event \"Rated game\"]\n[WhiteElo \"2500\"]\n[BlackElo \"2500\"]\n[Result \"1-0\"]\n\n1. e4 {{{}}} e5 1-0\n\n", "x".repeat(2 << 20));
+        let text = format!("{long}{}", many(20));
+        let p = d.0.join("long.pgn");
+        std::fs::write(&p, &text).unwrap();
+        let err = rewrite(&p, &[&strong()], false, 50, &|| false).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData, "{err}");
+        assert_eq!(std::fs::read(&p).unwrap(), text.as_bytes());
+        assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 1, "nothing left beside it");
+        // Stripped, the long Game goes and the rest is written.
+        let weak = format!("{}{}", long.replace("2500", "1000"), many(20));
+        std::fs::write(&p, &weak).unwrap();
+        let done = rewrite(&p, &[&strong()], false, 50, &|| false).unwrap();
+        assert!(done.stripped > 0 && done.bytes_after < (1 << 20), "{done:?}");
     }
 }
