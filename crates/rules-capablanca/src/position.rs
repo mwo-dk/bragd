@@ -605,6 +605,14 @@ impl Position {
                 return Err(FenError::Impossible);
             }
         }
+        // A pawn on the first or last rank would have promoted, or never stood there.
+        if position
+            .by_role(Role::Pawn)
+            .into_iter()
+            .any(|square| square.rank() == 0 || square.rank() == RANKS - 1)
+        {
+            return Err(FenError::Impossible);
+        }
         if position.is_check_against(position.side_to_move.opponent()) {
             return Err(FenError::Impossible);
         }
@@ -743,8 +751,8 @@ pub enum FenError {
     BadEnPassant,
     BadClock,
     WrongKingCount,
-    /// The side not to move is in check, or a side has more than twenty men
-    /// or ten pawns.
+    /// The side not to move is in check, a side has more than twenty men or
+    /// ten pawns, or a pawn stands on the first or last rank.
     Impossible,
 }
 
@@ -857,17 +865,31 @@ mod tests {
     #[test]
     fn more_men_than_a_game_can_give_are_refused_and_the_most_fit_the_move_list() {
         let widest =
-            Position::from_fen("8pk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/1Q1Q1K3Q w - - 0 1")
+            Position::from_fen("8nk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/1Q1Q1K3Q w - - 0 1")
                 .expect("twenty white men");
         assert!(widest.legal_moves().len() > 256);
         assert_eq!(
-            Position::from_fen("8pk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/QQ1Q1K3Q w - - 0 1"),
+            Position::from_fen("8nk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/QQ1Q1K3Q w - - 0 1"),
             Err(FenError::Impossible)
         );
         assert_eq!(
             Position::from_fen("9k/10/PPPPPPPPPP/10/10/P9/10/5K4 w - - 0 1"),
             Err(FenError::Impossible)
         );
+    }
+
+    /// A pawn on the first or last rank is a position no game reaches: it
+    /// would have promoted, or could never have stood there.
+    #[test]
+    fn a_pawn_on_the_first_or_last_rank_is_refused() {
+        for fen in [
+            "P3k5/10/10/10/10/10/10/4K5 w - - 0 1",
+            "4k5/10/10/10/10/10/10/P3K5 w - - 0 1",
+            "p3k5/10/10/10/10/10/10/4K5 w - - 0 1",
+            "4k5/10/10/10/10/10/10/p3K5 w - - 0 1",
+        ] {
+            assert_eq!(Position::from_fen(fen), Err(FenError::Impossible), "{fen}");
+        }
     }
 
     /// No black pawn went past e6, and taking "en passant" there would take the

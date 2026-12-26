@@ -123,6 +123,9 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
         // 5: each Family's Duplicates and Near-duplicates counted as they come and go, so the
         // Libraries page reads a row per Family, not every Source and pair (#756).
         DUPLICATE_COUNTS,
+        // 6: the chains a big import's new Games wait in for its end, to find the shorter Games
+        // they extend there (#757). Nothing is indexed again.
+        CHAINS_WAITING,
     ],
 };
 
@@ -157,6 +160,17 @@ CREATE TRIGGER duplicate_counts_game_gone BEFORE DELETE ON games BEGIN
         near_duplicates = near_duplicates - (SELECT count(*) FROM near_duplicates WHERE short_id = old.id)
     WHERE family = old.family;
 END;
+";
+
+/// Migration 6 (#757).
+const CHAINS_WAITING: &str = "
+CREATE TABLE chains_waiting (
+    -- A new Game's chain hashes after NEAR_MIN_PLIES to its last ply but one, 8 bytes each as
+    -- `games.keys`, while a big import waits to look for the shorter Games it extends (`Bulk`).
+    -- Empty once the import ends.
+    game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
+    chain BLOB NOT NULL
+);
 ";
 
 /// Migration 3 (#671).
@@ -823,6 +837,7 @@ impl Library {
                 index_positions(&self.conn, from)?;
                 self.conn.execute_batch(LATER_INDEXES)?;
                 near_from(&self.conn, from, full, NEAR_CANDIDATES)?;
+                shorter_waiting(&self.conn)?;
                 let _ = std::fs::remove_file(lock_path(&self.path));
                 return Ok(());
             }
@@ -840,6 +855,8 @@ impl Library {
             // shortcut: no cap on the candidates, costly for a common position, but only for a record
             // that cannot be read, where Games already linked could fill a cap before the new ones.
             near_from(&self.conn, from, true, -1)?;
+            // Found by `near_from` already: only emptied.
+            self.conn.execute("DELETE FROM chains_waiting", [])?;
             let _ = std::fs::remove_file(lock_path(&self.path));
             drop(lock);
         }
@@ -1401,9 +1418,10 @@ fn parse_all(texts: &[(Format, Vec<u8>, String)]) -> Vec<NewGame> {
 }
 
 /// `Library::add` inside the transaction `tx`; with the Near-duplicate pairs it found. `now`:
-/// not in a big import (`Bulk`), so put its positions in `positions` and look for the longer
-/// Games it is the start of now; a big import does both at its end. `shorter`: look for the
-/// shorter Games that are its start now; a big import as big as the Library looks at its end.
+/// not in a big import (`Bulk`), so put its positions in `positions` and look for its
+/// Near-duplicates now; a big import does all of it at its end. `shorter`: a big import keeps
+/// its chain in `chains_waiting`, to look for the shorter Games it extends at its end; one as big
+/// as the Library looks for them from the Library's Games instead (`near_from`).
 fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, source_ref: &str, now: bool, shorter: bool) -> Result<(Added, usize)> {
     let chain = g.chain();
     let hash = *chain.last().expect("the chain has its start") as i64;
@@ -1444,7 +1462,17 @@ fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, sourc
         // One statement for all its positions: some eighty a Game.
         tx.prepare_cached("INSERT OR IGNORE INTO positions (hash, ply, game_id) SELECT value, key + 1, ?1 FROM json_each(?2)")?.execute(params![id, json_keys(&g.keys)])?;
     }
-    let near = if n < NEAR_MIN_PLIES || !(now || shorter) { 0 } else { near_duplicates(tx, g, id, &moves, &chain, now)? };
+    let near = if n < NEAR_MIN_PLIES {
+        0
+    } else if now {
+        near_duplicates(tx, g, id, &moves, &chain)?
+    } else {
+        if shorter && n > NEAR_MIN_PLIES {
+            // Appended in the order of the Games: one row a Game, not a search a ply.
+            tx.prepare_cached("INSERT INTO chains_waiting (game_id, chain) VALUES (?, ?)")?.execute(params![id, key_blob(&chain[NEAR_MIN_PLIES..n])])?;
+        }
+        0
+    };
     Ok((Added::New(id), near))
 }
 
@@ -1458,20 +1486,25 @@ const NEAR_CANDIDATES: i64 = 50;
 /// The shorter Games a Game may be a prefix of, by the chains of its plies from
 /// [`NEAR_MIN_PLIES`] on: one search of `games_chain` a ply.
 const SHORTER: &str = "SELECT id, moves FROM games WHERE zobrist_chain_hash IN (SELECT value FROM json_each(?1)) AND family = ?2 AND variant = ?3 AND start IS ?4 AND id != ?5 LIMIT ?6";
+/// The shorter Games the Games in `chains_waiting` may extend: every chain hash of theirs, sorted
+/// first, so that `games_chain` is read in its order, once, not all over the file a ply. The
+/// sorted hashes stream from the sort, with no copy of them kept: `LIMIT -1` keeps SQLite from
+/// folding the sort away into the join (`estimate::SORT_BYTES_PER_GAME`).
+const WAITING: &str = "SELECT w.game_id, g.id, g.family, g.variant, g.start, g.moves
+     FROM (SELECT key_at(c.chain, s.value) AS hash, c.game_id FROM chains_waiting c, generate_series(1, length(c.chain) / 8) s ORDER BY 1 LIMIT -1) w
+     CROSS JOIN games g ON g.zobrist_chain_hash = w.hash AND g.id != w.game_id";
 /// The longer Games a Game may be the start of, by its last position: one search of `positions`.
 const LONGER: &str = "SELECT g.id, g.moves FROM positions p JOIN games g ON g.id = p.game_id
      WHERE p.hash = ?1 AND p.ply = ?2 AND p.game_id >= ?8 AND p.game_id != ?7 AND g.ply_count > ?2 AND g.family = ?3 AND g.variant = ?4 AND g.start IS ?5 LIMIT ?6";
 
-/// Records the Near-duplicates of the new Game `id`: longer Games it is a prefix of (unless
-/// `longer` is false: a big import looks for those at its end, `near_from`), and shorter Games
-/// that are a prefix of it, of at least [`NEAR_MIN_PLIES`]. Candidates come from the indexes, at
-/// most [`NEAR_CANDIDATES`] a search; the moves decide.
-fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[u64], longer: bool) -> Result<usize> {
+/// Records the Near-duplicates of the new Game `id`: longer Games it is a prefix of, and shorter
+/// Games that are a prefix of it, of at least [`NEAR_MIN_PLIES`]. Candidates come from the
+/// indexes, at most [`NEAR_CANDIDATES`] a search; the moves decide. A big import looks for both
+/// at its end (`Bulk`).
+fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[u64]) -> Result<usize> {
     let n = g.moves.len();
     let mut pairs: HashSet<(i64, i64)> = HashSet::new();
-    if longer {
-        pairs.extend(longer_of(tx, id, &g.family, &g.variant, g.start.as_deref(), n, g.keys[n - 1], 0, NEAR_CANDIDATES)?.into_iter().filter(|(_, theirs)| prefix_of(moves, theirs)).map(|(other, _)| (id, other)));
-    }
+    pairs.extend(longer_of(tx, id, &g.family, &g.variant, g.start.as_deref(), n, g.keys[n - 1], 0, NEAR_CANDIDATES)?.into_iter().filter(|(_, theirs)| prefix_of(moves, theirs)).map(|(other, _)| (id, other)));
     // The chain after NEAR_MIN_PLIES … n-1 plies: a Game whose whole chain is one of them is a
     // shorter prefix.
     let mut st = tx.prepare_cached(SHORTER)?;
@@ -1523,10 +1556,12 @@ pub const BULK_AFTER: usize = 20_000;
 /// each position, which slows an import as the Library outgrows memory. Once an import has added
 /// `Library::bulk_after` Games, its Games' rows in `positions` wait in their `games.keys` and go
 /// in sorted at its end, and the longer Games each is the start of are looked for there, one
-/// search a new Game. Duplicates, and the shorter Games a new Game extends, are still found as
-/// the Games come, by `games_chain`. Once it has also added as many Games as the Library had, it
-/// drops `LATER_INDEXES` and makes them again at its end in one sorted pass, and finds the shorter
-/// Games there too, one search a Game of the Library: both cost the whole table, so not sooner.
+/// search a new Game. Their chains wait in `chains_waiting`, and the shorter Games they extend
+/// are looked for at the end too, in one sorted pass over `games_chain`. Duplicates are still
+/// found as the Games come, by `games_chain`. Once it has also added as many Games as the Library
+/// had, it drops `LATER_INDEXES` and makes them again at its end in one sorted pass, and finds the
+/// shorter Games from the Library's side instead, one search a Game of the Library: both cost the
+/// whole table, so not sooner.
 /// While it waits, the import holds a lock on the file `<library>-import`, which names the first
 /// Game it left work for, so that another process opening the Library leaves that work to it, and
 /// the next open does it should the import be cut off (`Library::indexes_again`).
@@ -1611,7 +1646,7 @@ impl Bulk {
         if tests::CUT_IN_FINISH.get() {
             return Err(Error::Io(io::Error::other("cut off")));
         }
-        let found = near_from(conn, from, full, NEAR_CANDIDATES)?;
+        let found = near_from(conn, from, full, NEAR_CANDIDATES)? + shorter_waiting(conn)?;
         let _ = std::fs::remove_file(lock_path(path));
         drop(lock);
         Ok(found)
@@ -1645,6 +1680,30 @@ fn near_from(conn: &Connection, from: i64, full: bool, cap: i64) -> Result<usize
             found += put_near(&tx, candidates.into_iter().filter(|(_, theirs)| prefix_of(&moves, theirs)).map(|(other, _)| (id, other)))?;
         }
     }
+    tx.commit()?;
+    Ok(found)
+}
+
+/// The shorter Games the Games in `chains_waiting` extend, in one sorted pass (`WAITING`), and
+/// the table emptied: how many pairs are new.
+fn shorter_waiting(conn: &Connection) -> Result<usize> {
+    let tx = conn.unchecked_transaction()?;
+    let mut pairs = vec![];
+    {
+        let mut st = tx.prepare_cached(WAITING)?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, String>(5)?)))?;
+        // A chain hash found is nearly always a shorter Game: the new Game is read only then.
+        let mut new = tx.prepare_cached("SELECT family, variant, start, moves FROM games WHERE id = ?")?;
+        for row in rows {
+            let (id, other, family, variant, start, theirs) = row?;
+            let (f, v, s, moves): (String, String, Option<String>, String) = new.query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+            if (f, v, s) == (family, variant, start) && prefix_of(&theirs, &moves) {
+                pairs.push((other, id));
+            }
+        }
+    }
+    let found = put_near(&tx, pairs)?;
+    tx.execute("DELETE FROM chains_waiting", [])?;
     tx.commit()?;
     Ok(found)
 }
@@ -2593,6 +2652,59 @@ pub(crate) mod tests {
         assert!(!lock_path(&path).exists(), "the lock is gone with the import");
     }
 
+    /// A big import into a bigger Library looks for the shorter Games its new Games extend at its
+    /// end, in one search for the whole import: not one search of `games_chain` a ply per Game as
+    /// each comes.
+    #[test]
+    fn a_big_import_into_a_bigger_library_looks_for_shorter_games_at_its_end() {
+        let d = Dir::new("shorter-at-end");
+        let games = random_games(400);
+        // The Library: 300 Games, and the first 12 plies of Game 350.
+        let mut text: String = games[..300].iter().map(|g| g.0.clone()).collect();
+        text.push_str(&cut(&games[350].1, 12, "Old short"));
+        let file = d.0.join("old.pgn");
+        std::fs::write(&file, text).unwrap();
+        let path = d.0.join("lib.bragd");
+        let mut lib = Library::open(&path).unwrap();
+        lib.bulk_after = usize::MAX;
+        import(&mut lib, &file, "mine");
+        // The import: Games 300 to 389, the first 15 plies of Game 380 (a new Game earlier in
+        // the import extends it), and Games 390 to 399.
+        let mut text: String = games[300..390].iter().map(|g| g.0.clone()).collect();
+        text.push_str(&cut(&games[380].1, 15, "New short"));
+        text.extend(games[390..400].iter().map(|g| g.0.clone()));
+        let file = d.0.join("new.pgn");
+        std::fs::write(&file, text).unwrap();
+        (lib.batch, lib.bulk_after) = (10, 20);
+        lib.conn.set_prepared_statement_cache_capacity(64);
+        lib.conn.prepare_cached(SHORTER).unwrap().reset_status(rusqlite::StatementStatus::Run);
+        let p = import(&mut lib, &file, "mine");
+        assert_eq!(p.added, 101);
+        let searches = lib.conn.prepare_cached(SHORTER).unwrap().get_status(rusqlite::StatementStatus::Run);
+        assert!(searches <= 20, "{searches} searches for shorter Games as the Games came: only before the import went big");
+        let want: HashSet<(String, String)> = [("Old short".to_string(), plain(&games[350].1)), ("New short".to_string(), plain(&games[380].1))].into();
+        assert_eq!(pairs(&lib), want);
+        assert_eq!(p.near_duplicates, 2);
+        assert_eq!(lib.near_duplicate_count(Some("chess")).unwrap(), 2, "the pairs found at the end are counted");
+        let passes = lib.conn.prepare_cached(WAITING).unwrap().get_status(rusqlite::StatementStatus::Run);
+        assert_eq!(passes, 1, "one search at the end for the whole import");
+        let waiting: i64 = lib.conn.query_row("SELECT count(*) FROM chains_waiting", [], |r| r.get(0)).unwrap();
+        assert_eq!(waiting, 0, "nothing is left waiting");
+    }
+
+    /// The end of a big import reads its sorted chain hashes as they come out of the sort, with no
+    /// copy of them on disk, and `games_chain` in their order.
+    #[test]
+    fn the_shorter_games_are_looked_for_without_a_copy_of_the_sorted_chains() {
+        let d = Dir::new("waiting-plan");
+        let lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        let plan: Vec<String> = lib.conn.prepare(&format!("EXPLAIN QUERY PLAN {WAITING}")).unwrap().query_map([], |r| r.get(3)).unwrap().map(|r| r.unwrap()).collect();
+        assert!(plan.iter().any(|l| l.starts_with("CO-ROUTINE")), "{plan:?}");
+        assert!(plan.iter().any(|l| l == "USE TEMP B-TREE FOR ORDER BY"), "sorted first: {plan:?}");
+        assert!(!plan.iter().any(|l| l.starts_with("MATERIALIZE")), "{plan:?}");
+        assert!(plan.iter().any(|l| l.starts_with("SEARCH g USING INDEX games_chain")), "{plan:?}");
+    }
+
     /// The Near-duplicate pairs of a Library as (the shorter Game's White, the longer Game's moves).
     fn pairs(lib: &Library) -> HashSet<(String, String)> {
         let mut st = lib.conn.prepare("SELECT s.white, l.moves FROM near_duplicates n JOIN games s ON s.id = n.short_id JOIN games l ON l.id = n.long_id").unwrap();
@@ -2655,6 +2767,8 @@ pub(crate) mod tests {
             let left: i64 = lib.conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0)).unwrap();
             assert_eq!(left as usize, LATER_NAMES.len(), "{library} {inside}: every index is back");
             assert!(!lock_path(&path).exists(), "{library} {inside}: the work is done");
+            let waiting: i64 = lib.conn.query_row("SELECT count(*) FROM chains_waiting", [], |r| r.get(0)).unwrap();
+            assert_eq!(waiting, 0, "{library} {inside}: nothing is left waiting");
         }
         // A record that cannot be read after a cut inside the end: a Game of the Library already
         // linked to 60 others, which would fill a search's candidates, gets its 100 new ones too.
