@@ -4,6 +4,7 @@
 
 The Royal Game of Ur, in four rule sets: Irving Finkel's reconstruction, James Masters', RoyalUr.net's Blitz, and Aseb on its own board of twenty squares. Each Side races its pieces along a path and off the board. Squares both Sides walk are shared, and landing on an enemy piece there sends it back to the start. Bragd throws the pyramid dice for you and shows how each one landed.
 
+<!-- screenshot: play-ur-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 ![Ur (Finkel) in Play, 1100 px wide: the twenty-square board across the whole width with its five rosettes and both dashed paths, a piece on the way, and the panel under it with the turn line, the four pyramid dice and the move list](../screenshots/play-ur-1100.png)
 
 *The Royal Game of Ur: Light at the bottom, Dark at the top.*
@@ -17,12 +18,14 @@ The Royal Game of Ur, in four rule sets: Irving Finkel's reconstruction, James M
 
 Each rule set, its path and its sources: [Ur rule sets](../rules/ur.md). The board draws both Sides' paths as dashed lines, each ending in an arrow.
 
+<!-- screenshot: play-ur-masters-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 ![Ur (Masters) in Play: both dashed paths cross the far end of the board, and the pyramid dice under it show the last throw](../screenshots/play-ur-masters-1100.png)
 
 *Masters' rules: three dice, and a path of sixteen squares through the far end.*
 
 ![Aseb in Play at phone width: four squares to each Side and a middle row of twelve, with four pyramid dice](../screenshots/play-ur-aseb-390.png)
 
+<!-- screenshot: play-ur-blitz-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 *Aseb on its own board of twenty squares. Blitz: [1100 px](../screenshots/play-ur-blitz-1100.png), [390 px](../screenshots/play-ur-blitz-390.png).*
 
 ## How to reach it
@@ -37,6 +40,7 @@ Nothing. Ur has no outside Engine. Bragd's own Bot plays every Ur rule set: set 
 
 Every Ur rule set Bragd plays is solved (F1 → Features: `ur_solved`): Bragd works out the exact chance to win of every position, for the side about to throw, if both sides play perfectly from there. The table is made on your computer by the Helper, so nothing is downloaded. How it is worked out, and how it was checked against the published values: [Ur rule sets](../rules/ur.md#solved).
 
+<!-- screenshot: ur-tables-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 ![Ur's Engines page: a solved table for each rule set, with its size on disk and the memory it takes to make, Blitz ready with Delete and the others with Make](../screenshots/ur-tables-1100.png)
 
 *Ur's solved tables, Blitz made. At phone width: [390 px](../screenshots/ur-tables-390.png).*
@@ -58,10 +62,12 @@ With a table, the rule set gets *Perfect play (solved table)* as an Engine:
 | Analyse | Before a throw: the chance to win of the side to throw. After a throw: each move with the chance it keeps, best first. The last move's mark shows under them |
 | Review | **Review** in Analyse marks each move by the chance to win it gave away against the best move for the same throw: 2 percentage points or more is `?!`, 5 is `?`, 10 is `??`. The best move is `!` when the next best gave 5 points away, and `!!` at 10. The better move is named |
 
+<!-- screenshot: analyse-ur-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 ![Analyse of a Blitz Game with Perfect play: after a throw, each legal move with the chance to win it keeps, best first](../screenshots/analyse-ur-1100.png)
 
 *Analyse after a throw: each move and the chance it keeps. At phone width: [390 px](../screenshots/analyse-ur-390.png).*
 
+<!-- screenshot: review-ur-1100.png: retake as it stands, with Play with Friends in the sidebar (pages.py could not reach this screen on 23 Dec) -->
 ![The same Game reviewed: the moves that gave chances away marked in the move list, and each named with the better move](../screenshots/review-ur-1100.png)
 
 *Review the game, from the table. At phone width: [390 px](../screenshots/review-ur-390.png).*

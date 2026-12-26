@@ -1,0 +1,14 @@
+# The Storage Box's bragd folder at /mnt/bragd, over SFTP with root's `storagebox` ssh host.
+[Unit]
+Description=Bragd's folder on the Storage Box
+Wants=network-online.target
+After=network-online.target
+
+[Mount]
+What=storagebox:bragd
+Where=/mnt/bragd
+Type=fuse.sshfs
+Options=_netdev,reconnect,ServerAliveInterval=15,ServerAliveCountMax=3,BatchMode=yes,IdentitiesOnly=yes
+
+[Install]
+WantedBy=multi-user.target

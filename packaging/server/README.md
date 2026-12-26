@@ -3,7 +3,41 @@
 The Bragd server is a Supabase project and this game service beside it
 ([ADR 0005](../../docs/adr/0005-bragd-server-on-hosted-supabase.md)). The game service is
 `crates/bragd-server`. It referees Games between Bragd players with Bragd's own rules and keeps
-them in the project's Postgres. Nothing here is deployed by a workflow: the owner sets it up by hand.
+them in the project's Postgres. It runs at `https://bragd.mwo.dk`, Bragd's default *Bragd server
+address*. Nothing here is deployed by a workflow: `deploy.sh` ships it from a dev machine, and
+`owner-steps.sh` walks the owner through what needs their accounts.
+
+## Deploying
+
+| File | What |
+|---|---|
+| `deploy.sh` | Builds the image here, ships it over ssh (`podman save` into `podman load`), installs everything below on the host, and starts what has its keys. Safe to run again |
+| `owner-steps.sh` | A wizard for the owner's part: the Supabase keys, the migrations, GitHub sign-in, the Hetzner Cloud Firewall. It checks each step: DNS with `dig`, a STUN probe, TLS on 5349, the service's answer |
+| `bragd.network` | Quadlet: Bragd's own podman network, shared with no other service on the host |
+| `bragd-server.container` | Quadlet: the game service on `127.0.0.1:8090`. Skipped, not restarted forever, while its env file still holds `FILL_ME` placeholders |
+| `bragd-coturn.container` | Quadlet: coturn, on the host network, as root with no capabilities and a read-only file system |
+| `Caddyfile.bragd` | The site in the host's shared `/etc/caddy/Caddyfile` |
+| `mnt-bragd.mount` | The Storage Box's `bragd` folder at `/mnt/bragd`, over SFTP (`sshfs`) |
+| `bragd-turn-cert.sh` and its `.service` and `.timer` | Copy Caddy's certificate for `bragd.mwo.dk` to coturn daily, and restart coturn when it changed |
+| `set-env.sh` | Sets `BRAGD_*` keys read from standard input in `/etc/bragd/server.env`, so no remote shell sees them |
+
+```sh
+packaging/server/deploy.sh          # from the repository's root; BRAGD_HOST=root@… for another host
+packaging/server/owner-steps.sh     # then, once, the owner's steps
+```
+
+On the host, everything of Bragd's is its own: the units named `bragd-*`, the `bragd` network,
+`/etc/bragd/` (root only, `700`), `/opt/bragd/` and `/mnt/bragd`. Only coturn's ports face the
+internet; the game service is reached through Caddy. The Caddy site is added by hand, once: copy
+`/etc/caddy/Caddyfile` to a dated backup beside it, append `Caddyfile.bragd`, then
+
+```sh
+podman exec -w /etc/caddy systemd-caddy caddy validate --config /etc/caddy/Caddyfile
+podman exec -w /etc/caddy systemd-caddy caddy reload   --config /etc/caddy/Caddyfile
+```
+
+and check that the host's other sites still answer. If one does not, put the backup back and
+reload at once.
 
 ## The database
 
@@ -66,13 +100,17 @@ moderator with it.
 
 ## Running it
 
+`deploy.sh` does this. By hand, the same image runs as
+
 ```sh
 podman build -f packaging/server/Dockerfile --ignorefile packaging/server/Dockerfile.dockerignore -t localhost/bragd-server:dev .
-podman run -d --init --name bragd-server -p 127.0.0.1:8080:8080 --env-file /etc/bragd-server.env localhost/bragd-server:dev
+podman run -d --init --name bragd-server -p 127.0.0.1:8090:8080 --env-file /etc/bragd/server.env localhost/bragd-server:dev
 ```
 
-`--init` lets the container stop at once: the service itself does not wait for a signal. Put a TLS proxy in front of port 8080, set to buffer each request's body before passing it on (Caddy and nginx do by default) and to limit connections from one address. The service drops a connection that takes over 20 seconds, but only the proxy sees who opens them. Bragd's Settings → Online → *Bragd server address* is that
+`--init` lets the container stop at once: the service itself does not wait for a signal. Put a TLS proxy in front of it, set to buffer each request's body before passing it on (Caddy and nginx do by default) and to limit connections from one address. The service drops a connection that takes over 20 seconds, but only the proxy sees who opens them. Bragd's Settings → Online → *Bragd server address* is that
 proxy's `https://` address.
+
+`/etc/bragd/server.env` is root's alone (`chmod 600`). `podman --env-file` takes each value as it stands, so write `KEY=value` with no quotes.
 
 | Variable | What |
 |---|---|
@@ -100,25 +138,18 @@ critical message and runs `BRAGD_BACKUP_ALERT` when it is set.
 
 `bragd-backup.service` runs `backup.sh` once, and `bragd-backup.timer` starts it every day at about
 03:30. `Persistent=true` makes a run missed while the host was off happen at the next boot, and
-`RequiresMountsFor=` stops the run, rather than filling the host's own disk, when the Storage Box
-is not mounted. To set it up on the host (as root):
+`RequiresMountsFor=/mnt/bragd` stops the run, rather than filling the host's own disk, when the
+Storage Box is not mounted. It takes the database's address from `/etc/bragd/server.env`, and
+`BRAGD_BACKUP_DIR=/mnt/bragd` and `BRAGD_BACKUP_ALERT` from `/etc/bragd/backup.env`; while the
+address is still a placeholder, the run is skipped. `deploy.sh` installs and enables all of it, with
+`pg_dump` from the host's `postgresql-client`, in the project's major version or newer.
 
-1. Copy `backup.sh` to `/opt/bragd/backup.sh` and keep it executable. Install `pg_dump` from the
-   `postgresql-client` package, in the same major version as the project's Postgres or newer.
-2. Create `/etc/bragd-backup.env`, readable by root only (`chmod 600`), with two lines:
-   `BRAGD_SERVER_DATABASE_URL=postgres://…` (with `sslmode=require`) and
-   `BRAGD_BACKUP_DIR=/mnt/storagebox/bragd`. The password stays in this file, never in the repository.
-   Add a third line, `BRAGD_BACKUP_ALERT=…`, with a command that reaches you, such as
-   `mail -s 'Bragd backup failed' you@example.org </dev/null`. Without it, a failure is only logged.
-3. Copy `bragd-backup.service`, `bragd-backup-failed.service` and `bragd-backup.timer` to
-   `/etc/systemd/system/`. If the Storage
-   Box is mounted elsewhere, run `systemctl edit bragd-backup.service` and set
-   `RequiresMountsFor=` to its path under `[Unit]`.
-4. Run `systemctl daemon-reload`, then `systemctl enable --now bragd-backup.timer`.
-5. Test it once with `systemctl start bragd-backup.service`. Read the result with
-   `journalctl -u bragd-backup.service` and look for a new `bragd-*.dump` in the folder.
-   `systemctl list-timers bragd-backup.timer` shows the next run. Test the alarm with
-   `systemctl start bragd-backup-failed.service`.
+Set `BRAGD_BACKUP_ALERT=…` in `/etc/bragd/backup.env` to a command that reaches you, such as
+`mail -s 'Bragd backup failed' you@example.org </dev/null`. Without it, a failure is only logged.
+Test a run with `systemctl start bragd-backup.service`, read `journalctl -u bragd-backup.service`,
+and look for a new `bragd-*.dump` in `/mnt/bragd`. Test the alarm with
+`systemctl start bragd-backup-failed.service`. To restore, into a throwaway database first:
+`pg_restore --no-owner --dbname=<url> /mnt/bragd/bragd-<time>.dump`.
 
 ## Calls: signalling and TURN
 
@@ -130,13 +161,14 @@ In the project's Realtime settings, turn off *Allow public access*, so every cha
 The media goes directly between the two machines when it can. When it cannot, it goes through
 coturn on this host, still encrypted end to end. `turnserver.conf` is its configuration:
 
-1. Install coturn on the host (`apt install coturn`), copy `turnserver.conf` to
-   `/etc/turnserver.conf`, and set `static-auth-secret` to a long random value.
-2. Give it the TURN name's certificate at the `cert` and `pkey` paths.
-3. Open 3478 (UDP and TCP), 5349 (TCP) and 49160–49260 (UDP) in the firewall.
-4. Set `BRAGD_SERVER_TURN_SECRET` to the same secret and `BRAGD_SERVER_TURN_URLS` to its
-   addresses. `GET /v1/turn` then hands each signed-in player credentials of their own for 12 hours
-   (coturn's TURN REST API).
+`deploy.sh` sets it up: it writes the configuration to `/etc/bragd/coturn/turnserver.conf` with a
+random `static-auth-secret` (kept in `/etc/bragd/turn.secret`) and the host's public address,
+copies Caddy's certificate for `bragd.mwo.dk` beside it, and sets `BRAGD_SERVER_TURN_SECRET` and
+`BRAGD_SERVER_TURN_URLS`. `GET /v1/turn` then hands each signed-in player credentials of their own
+for 12 hours (coturn's TURN REST API).
+
+The host's own firewall is open. The Hetzner Cloud Firewall must let in 3478 (UDP and TCP), 5349
+(TCP) and 49160–49260 (UDP); `owner-steps.sh` says how and probes them.
 
 ## Tests
 

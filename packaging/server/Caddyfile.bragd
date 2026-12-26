@@ -1,0 +1,9 @@
+# The Bragd server's site in the host's /etc/caddy/Caddyfile.
+bragd.mwo.dk {
+	encode zstd gzip
+	# Requests are small JSON; the service also limits each one itself.
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:8090
+}

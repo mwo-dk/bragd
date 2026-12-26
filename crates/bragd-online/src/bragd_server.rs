@@ -1,7 +1,7 @@
 //! Playing on the Bragd server, between Bragd players: the account (Supabase Auth, by email or
 //! a sign-in provider), Friends, Clubs, and Games refereed by the game service with Bragd's own
 //! rules (`crates/bragd-server`). The server's address is Settings → Online → *Bragd server
-//! address*; until one is set, nothing here talks to anyone. The refresh token is kept in the OS
+//! address* (`https://bragd.mwo.dk` by default); while it is empty, nothing here talks to anyone. The refresh token is kept in the OS
 //! keychain only. While the account is open, a thread listens on the user's own Realtime topic
 //! and asks the game service how things stand as soon as the referee says a Game changed; it
 //! also asks every few seconds, and every two while the topic cannot be joined. The page reads

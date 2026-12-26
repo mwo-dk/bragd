@@ -1,0 +1,6 @@
+[Unit]
+Description=Copy the Bragd server's certificate to coturn
+
+[Service]
+Type=oneshot
+ExecStart=/opt/bragd/bragd-turn-cert.sh

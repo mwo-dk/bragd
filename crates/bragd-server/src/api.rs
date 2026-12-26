@@ -92,7 +92,11 @@ impl From<postgres::Error> for Error {
             // `bragd.quota()`: the player wrote as much as they may for now.
             Some(c) if c.code() == "PT429" => Error(429, "too_often"),
             _ => {
-                eprintln!("database: {e}");
+                // `{e}` alone says only "db error"; the server's own code and message say which.
+                match e.as_db_error() {
+                    Some(d) => eprintln!("database: {} {}", d.code().code(), d.message()),
+                    None => eprintln!("database: {e}"),
+                }
                 Error(500, "server")
             }
         }
