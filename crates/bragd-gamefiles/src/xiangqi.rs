@@ -435,7 +435,7 @@ pub fn dhtml_to_pgn(text: &str) -> String {
     out.push_str("[Game \"Chinese Chess\"]\n");
     for (k, v) in [("Event", event), ("Site", tag("place")), ("Date", &date), ("Round", tag("round")), ("Red", tag("red")), ("Black", tag("black")), ("Opening", tag("open")), ("Result", result)] {
         if !v.is_empty() {
-            let _ = writeln!(out, "[{k} \"{}\"]", v.replace(['"', '\\', '\n', '\r'], " "));
+            let _ = writeln!(out, "[{k} \"{}\"]", crate::chess::pgn::tag_value(v));
         }
     }
     let fen = start.fen();

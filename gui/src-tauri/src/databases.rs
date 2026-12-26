@@ -478,7 +478,7 @@ fn match_line(headers: &[(String, String)]) -> Option<String> {
 fn stored_steps(s: &Stored, keys: &[u64]) -> Replay {
     let headers: Vec<(String, String)> = s.headers.iter().map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), String::from))).collect();
     if s.family == "chess" {
-        let mut text: String = headers.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("FEN")).map(|(k, v)| format!("[{k} \"{}\"]\n", v.replace('"', "'"))).collect();
+        let mut text: String = headers.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("FEN")).map(|(k, v)| format!("[{k} \"{}\"]\n", pgn::tag_value(v))).collect();
         if let Some(fen) = &s.start {
             text.push_str(&format!("[FEN \"{fen}\"]\n[SetUp \"1\"]\n"));
         }

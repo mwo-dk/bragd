@@ -1480,6 +1480,23 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
+    #[test]
+    fn a_line_break_in_a_player_name_forges_no_moves() {
+        let d = dir("break");
+        let p = d.join("break.cbh");
+        assert_eq!(write_base("[White \"SmithAAAAAAA\"]\n[Black \"Jones\"]\n[Result \"*\"]\n\n1. d4 d5 *\n", &p), 1);
+        // The player's name in the .cbp file made to hold a line break and moves of its own.
+        let cbp = std::fs::read(p.with_extension("cbp")).unwrap();
+        let at = cbp.windows(12).position(|w| w == b"SmithAAAAAAA").unwrap();
+        let mut cbp2 = cbp.clone();
+        cbp2[at..at + 12].copy_from_slice(b"Smith\n\n1. a4");
+        std::fs::write(p.with_extension("cbp"), cbp2).unwrap();
+        let g = pgn::parse(&pgn(&*crate::tests::beside(&p), 1).unwrap());
+        let sans: Vec<&str> = g.main_line().iter().map(|&n| g.nodes[n as usize].san.as_str()).collect();
+        assert_eq!((sans, g.tag("White"), g.tag("Black")), (vec!["d4", "d5"], Some("Smith  1. a4"), Some("Jones")));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     /// The games of PGN `text` written as a ChessBase database at `out`; how many.
     fn write_base(text: &str, out: &Path) -> usize {
         let (mut players, mut events): (Vec<String>, Vec<(String, String)>) = (vec![], vec![]);

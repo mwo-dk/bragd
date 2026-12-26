@@ -4,7 +4,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
-- `chess::pgn::tag_value`: a value as a tag pair holds it, with control characters made spaces. ChessBase games and Senet and Ur games written as text use it, so a line break in a name no longer ends the tag and forges moves (#721).
+- `chess::pgn::tag_value`: a value as a tag pair holds it, with control characters made spaces. ChessBase, SCID, DhtmlXQ, Senet and Ur games written as text use it, so a line break in a name no longer ends the tag and forges moves (#721).
 
 ## 0.3.0 (2026-12-24)
 
