@@ -421,7 +421,7 @@ impl Position {
             .role;
 
         next.en_passant = None;
-        next.halfmove_clock += 1;
+        next.halfmove_clock = next.halfmove_clock.saturating_add(1);
 
         // Take the captured piece off first, since en passant takes one from a
         // square the move does not land on.
@@ -483,7 +483,7 @@ impl Position {
 
         next.side_to_move = them;
         if us == Color::Black {
-            next.fullmove_number += 1;
+            next.fullmove_number = next.fullmove_number.saturating_add(1);
         }
         next
     }
@@ -517,6 +517,16 @@ impl Position {
             fullmove_number: 1,
         };
 
+        // A run of empty squares, refused once it would pass the last file,
+        // before a long run can overflow the counter.
+        let skip = |file: usize, digits: &str| {
+            digits
+                .parse::<usize>()
+                .ok()
+                .and_then(|run| file.checked_add(run))
+                .filter(|&file| file <= FILES as usize)
+                .ok_or(FenError::BadRank)
+        };
         let ranks: Vec<&str> = placement.split('/').collect();
         if ranks.len() != RANKS as usize {
             return Err(FenError::WrongRankCount(ranks.len()));
@@ -531,7 +541,7 @@ impl Position {
                     continue;
                 }
                 if !digits.is_empty() {
-                    file += digits.parse::<usize>().map_err(|_| FenError::BadRank)?;
+                    file = skip(file, &digits)?;
                     digits.clear();
                 }
                 let piece =
@@ -542,7 +552,7 @@ impl Position {
                 file += 1;
             }
             if !digits.is_empty() {
-                file += digits.parse::<usize>().map_err(|_| FenError::BadRank)?;
+                file = skip(file, &digits)?;
             }
             if file != FILES as usize {
                 return Err(FenError::RankDoesNotAddUp(file));
@@ -586,6 +596,68 @@ impl Position {
         for color in Color::ALL {
             if position.pieces(color, Role::King).count() != 1 {
                 return Err(FenError::WrongKingCount);
+            }
+        }
+        // Twenty men and ten pawns a side, the most a game can give: the
+        // move list is sized for that.
+        for color in Color::ALL {
+            if position.by_color(color).count() > 20 || position.pieces(color, Role::Pawn).count() > 10 {
+                return Err(FenError::Impossible);
+            }
+        }
+        if position.is_check_against(position.side_to_move.opponent()) {
+            return Err(FenError::Impossible);
+        }
+
+        // A right needs its king and rook on their home squares, as rules-chess
+        // asks: move generation castles from there without looking.
+        for (character, color, king_side) in [
+            ('K', Color::White, true),
+            ('Q', Color::White, false),
+            ('k', Color::Black, true),
+            ('q', Color::Black, false),
+        ] {
+            if !position.castling.has(color, king_side) {
+                continue;
+            }
+            let rank = color.back_rank() as i16;
+            let rook_file = if king_side { KING_ROOK_FILE } else { QUEEN_ROOK_FILE };
+            let at_home = |role: Role, file: u8| {
+                Square::from_file_rank(file as i16, rank)
+                    .is_some_and(|square| position.pieces(color, role).contains(square))
+            };
+            if !at_home(Role::King, KING_FILE) || !at_home(Role::Rook, rook_file) {
+                return Err(FenError::BadCastling(character));
+            }
+        }
+
+        // An en passant square needs the pawn that just went past it, with the
+        // square it crossed and the one it left empty, as rules-chess asks.
+        // Any check must come from that pawn or through the square it left.
+        if let Some(target) = position.en_passant {
+            let us = position.side_to_move;
+            let them = us.opponent();
+            let step = us.forward().signum();
+            let near = |by: i16| Square::from_file_rank(target.file() as i16, target.rank() as i16 + by);
+            let (Some(pawn), Some(source)) = (near(-step), near(step)) else {
+                return Err(FenError::BadEnPassant);
+            };
+            let king = position.king_square(us);
+            let checkers = position.attackers_to(king, position.occupied()) & position.by_color(them);
+            // The square a double push crosses: the third rank, or the sixth.
+            let crossed = match them {
+                Color::White => 2,
+                Color::Black => 5,
+            };
+            let possible = target.rank() == crossed
+                && position.pieces(them, Role::Pawn).contains(pawn)
+                && position.piece_at(target).is_none()
+                && position.piece_at(source).is_none()
+                && checkers
+                    .into_iter()
+                    .all(|checker| checker == pawn || attacks::between(checker, king).contains(source));
+            if !possible {
+                return Err(FenError::BadEnPassant);
             }
         }
 
@@ -671,6 +743,9 @@ pub enum FenError {
     BadEnPassant,
     BadClock,
     WrongKingCount,
+    /// The side not to move is in check, or a side has more than twenty men
+    /// or ten pawns.
+    Impossible,
 }
 
 #[cfg(test)]
@@ -723,7 +798,7 @@ mod tests {
         for fen in [
             STARTING_POSITION,
             "10/10/10/10/10/10/10/K8k w - - 0 1",
-            "rnabqkbcnr/pppppppppp/10/10/10/10/PPPPPPPPPP/RNABQKBCNR b Kq j6 3 17",
+            "rnabqkbcnr/pppppppppp/10/10/9P/10/PPPPPPPPP1/RNABQKBCNR b Kq j3 3 17",
         ] {
             let position = Position::from_fen(fen).expect(fen);
             assert_eq!(position.to_fen(), fen);
@@ -741,6 +816,85 @@ mod tests {
         ] {
             assert!(Position::from_fen(fen).is_err(), "{fen}");
         }
+    }
+
+    /// White to move could take Black's king, and the move after that would
+    /// find no king to generate moves for.
+    #[test]
+    fn a_fen_where_the_side_not_to_move_is_in_check_is_refused() {
+        assert_eq!(
+            Position::from_fen("4k5/4R5/10/10/10/10/10/4K5 w - - 0 1"),
+            Err(FenError::Impossible)
+        );
+    }
+
+    /// Counters as big as a FEN can write stay there rather than overflowing
+    /// on the next move.
+    #[test]
+    fn the_largest_move_counters_survive_a_move() {
+        let last = Position::from_fen("4k5/10/10/10/10/10/10/R4K4 b - - 65535 65535").expect("legal");
+        let mv = last.legal_moves().into_iter().next().expect("a king move");
+        let next = last.make_move(mv);
+        assert_eq!((next.halfmove_clock(), next.fullmove_number()), (u16::MAX, u16::MAX));
+    }
+
+    /// A run of empty squares past ten files is refused before it can
+    /// overflow the file counter and wrap round onto the board.
+    #[test]
+    fn a_run_of_empty_squares_past_the_board_is_refused() {
+        for fen in [
+            "k18446744073709551615/10/10/10/10/10/10/5K4 w - - 0 1",
+            "k18446744073709551615K9/10/10/10/10/10/10/10 w - - 0 1",
+            "k11/10/10/10/10/10/10/5K4 w - - 0 1",
+        ] {
+            assert_eq!(Position::from_fen(fen), Err(FenError::BadRank), "{fen}");
+        }
+    }
+
+    /// Twenty men a side is the most a game can give, and its widest position
+    /// still fits the move list. A twenty-first man, or an eleventh pawn, is
+    /// refused.
+    #[test]
+    fn more_men_than_a_game_can_give_are_refused_and_the_most_fit_the_move_list() {
+        let widest =
+            Position::from_fen("8pk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/1Q1Q1K3Q w - - 0 1")
+                .expect("twenty white men");
+        assert!(widest.legal_moves().len() > 256);
+        assert_eq!(
+            Position::from_fen("8pk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/QQ1Q1K3Q w - - 0 1"),
+            Err(FenError::Impossible)
+        );
+        assert_eq!(
+            Position::from_fen("9k/10/PPPPPPPPPP/10/10/P9/10/5K4 w - - 0 1"),
+            Err(FenError::Impossible)
+        );
+    }
+
+    /// No black pawn went past e6, and taking "en passant" there would take the
+    /// king on e5 instead.
+    #[test]
+    fn an_en_passant_square_no_pawn_went_past_is_refused() {
+        assert_eq!(
+            Position::from_fen("10/10/10/3Pk5/10/10/10/4K5 w - e6 0 1"),
+            Err(FenError::BadEnPassant)
+        );
+        let real = Position::from_fen("5k4/10/10/3Pp5/10/10/10/5K4 w - e6 0 1").expect("legal");
+        assert!(uci(&real).contains(&"d5e6".to_string()));
+    }
+
+    /// A right whose king or rook is not on its home square would make move
+    /// generation castle a piece that is not there.
+    #[test]
+    fn a_castling_right_without_its_king_and_rook_at_home_is_refused() {
+        assert_eq!(
+            Position::from_fen("4k5/10/10/10/10/10/10/R8K w Q - 0 1"),
+            Err(FenError::BadCastling('Q'))
+        );
+        assert_eq!(
+            Position::from_fen("5k4/10/10/10/10/10/10/1R3K4 w Q - 0 1"),
+            Err(FenError::BadCastling('Q'))
+        );
+        assert!(Position::from_fen("5k4/10/10/10/10/10/10/R4K4 w Q - 0 1").is_ok());
     }
 
     /// Twenty pawn moves and eight knight moves, and nothing else can move:
@@ -803,7 +957,7 @@ mod tests {
     #[test]
     fn a_king_may_not_castle_out_of_through_or_into_check() {
         // Black rook on h8, so h1 is attacked: a square the king crosses.
-        let through = Position::from_fen("k6r2/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let through = Position::from_fen("1k5r2/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         assert!(
             !uci(&through).contains(&"f1i1".to_string()),
             "through check"
@@ -814,12 +968,12 @@ mod tests {
         );
 
         // Black rook on f8: the king is in check and may not castle either way.
-        let out = Position::from_fen("k4r4/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let out = Position::from_fen("1k3r4/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         assert!(!uci(&out).contains(&"f1i1".to_string()));
         assert!(!uci(&out).contains(&"f1c1".to_string()));
 
         // Black rook on i8: the destination itself is attacked.
-        let into = Position::from_fen("k7r1/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let into = Position::from_fen("1k6r1/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         assert!(!uci(&into).contains(&"f1i1".to_string()), "into check");
     }
 
@@ -877,7 +1031,7 @@ mod tests {
     #[test]
     fn a_compound_checks_with_either_half() {
         // The rook half: chancellor j1, black king j8, nothing between.
-        let as_rook = Position::from_fen("9k/10/10/10/10/10/10/5K3C w - - 0 1").expect("legal");
+        let as_rook = Position::from_fen("9k/10/10/10/10/10/10/5K3C b - - 0 1").expect("legal");
         assert!(
             as_rook.is_check_against(Color::Black),
             "down the open j-file"
@@ -885,7 +1039,7 @@ mod tests {
 
         // The knight half: chancellor e6, black king f8. Not on the e-file and
         // not on rank 6 — only a knight's leap reaches it.
-        let as_knight = Position::from_fen("5k4/10/4C5/10/10/10/10/5K4 w - - 0 1").expect("legal");
+        let as_knight = Position::from_fen("5k4/10/4C5/10/10/10/10/5K4 b - - 0 1").expect("legal");
         assert!(as_knight.is_check_against(Color::Black), "as a knight");
 
         // And the control: a plain rook on the same square does not.
