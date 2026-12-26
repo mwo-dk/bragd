@@ -26,6 +26,8 @@ use crate::chess::pgn;
 
 /// The most games `parse` keeps of one match. `read` hands every game over, one at a time.
 pub const MAX_GAMES: usize = 10_000;
+/// The most header tags kept of one match, the rest read past.
+pub const MAX_TAGS: usize = 64;
 /// The most actions read of one game: a long game has about 150.
 pub const MAX_ACTIONS: usize = 10_000;
 /// A `.mat` entry that starts at this column or later is the right-hand player's (`Black`).
@@ -45,6 +47,14 @@ pub struct Match {
 }
 
 impl Match {
+    /// A header tag, kept while there are fewer than `MAX_TAGS`, its value up to `pgn::MAX_TAG`
+    /// characters.
+    fn add_tag(&mut self, k: String, v: &str) {
+        if self.tags.len() < MAX_TAGS {
+            self.tags.push((k, v.chars().take(pgn::MAX_TAG).collect()));
+        }
+    }
+
     pub fn tag(&self, name: &str) -> Option<&str> {
         self.tags.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
@@ -388,7 +398,7 @@ fn mat(input: impl BufRead, each: &mut impl FnMut(&Match, Game) -> bool) -> io::
                     if k.eq_ignore_ascii_case("Crawford") {
                         crawford_rule = !v.trim().eq_ignore_ascii_case("Off");
                     }
-                    m.tags.push((k, v));
+                    m.add_tag(k, &v);
                 }
             } else if let [n, p, w, ..] = t.split_whitespace().collect::<Vec<_>>()[..]
                 && p.eq_ignore_ascii_case("point")
@@ -656,7 +666,7 @@ impl SgfGame {
                     "PC" => "Site",
                     _ => "Date",
                 };
-                m.tags.push((k.into(), v(0)));
+                m.add_tag(k.into(), &v(0));
             }
             "MI" => {
                 for i in 0..values.len() {
@@ -1087,6 +1097,16 @@ mod tests {
         assert_eq!(offsets[1].2, "Bj\u{f6}rn");
     }
 
+    /// A header of endless tags keeps `MAX_TAGS` of them, and its games are still read.
+    #[test]
+    fn a_match_keeps_at_most_max_tags() {
+        let header = "; [Xx \"y\"]\n".repeat(2_000_000);
+        let m = parse(&format!("{header} 0 point match\n\n Game 1\n A : 0   B : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n"));
+        assert_eq!((m.tags.len(), m.games.len(), m.games[0].actions.len()), (MAX_TAGS, 1, 2));
+        let sgf = format!("(;FF[4]GM[6]{}PW[A]PB[B])", "EV[x]".repeat(2_000_000));
+        assert_eq!(parse(&sgf).tags.len(), MAX_TAGS);
+    }
+
     /// A match is listed to its end, past `MAX_GAME` bytes and past `MAX_GAMES` games, each game
     /// from its own bytes (#775).
     #[test]
@@ -1095,18 +1115,21 @@ mod tests {
         use std::sync::atomic::AtomicBool;
         let turn = "  1) 31: 8/5 6/5                    42: 8/4 6/4\n";
         let game = |n: usize, turns: usize| format!(" Game {n}\n Anna : 0                       Bram : 0\n{}      Wins 1 point\n\n", turn.repeat(turns));
-        let text = format!(" 0 point match\n\n{}{}{}", game(1, 1), game(2, 360_000), game(3, 1));
+        // Game 4 is longer than the most kept of a game's bytes and what follows it.
+        let text = format!(" 0 point match\n\n{}{}{}{}{}", game(1, 1), game(2, 360_000), game(3, 1), game(4, 740_000), game(5, 1));
         let mut heads = vec![];
         scan::scan(text.as_bytes(), &AtomicBool::new(false), Format::Backgammon, true, true, |h| {
             heads.push((h.offset, h.len, h.plies, h.tag(scan::RESULT).to_string(), h.text.len()));
             true
         })
         .unwrap();
-        assert_eq!(heads.len(), 3);
+        assert_eq!(heads.len(), 5);
         let (offset, len, plies, result, kept) = heads[2].clone();
         assert!(offset > scan::MAX_GAME as u64 && text[offset as usize..].starts_with(" Game 3\n"), "{offset}");
         assert_eq!((len, plies, result, kept), (game(3, 1).len() as u64, heads[0].2, heads[0].3.clone(), game(3, 1).len()));
         assert!(heads[1].1 > scan::MAX_GAME as u64 && heads[1].4 == scan::MAX_GAME as usize, "{:?}", heads[1]);
+        assert!(heads[3].1 > 2 * scan::MAX_GAME as u64 && heads[3].4 == scan::MAX_GAME as usize, "{:?}", heads[3]);
+        assert_eq!((heads[4].1, heads[4].4), (game(5, 1).len() as u64, game(5, 1).len()));
         // Every game, past the most `parse` keeps.
         let many: String = (1..=MAX_GAMES + 1).map(|n| game(n, 1)).collect();
         let mut n = 0;

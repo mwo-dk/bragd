@@ -292,19 +292,38 @@ struct Tee<R> {
     kept: Option<std::rc::Rc<std::cell::RefCell<Kept>>>,
 }
 
-/// The bytes read from `start` on, up to `2 * MAX_GAME` of them; `at`: the bytes read in all.
+/// The bytes read from `start` on, up to `2 * MAX_GAME` of them; past those, the last few MiB
+/// read (`tail`, from `tail_start`), so the game after a longer one keeps its start. `at`: the
+/// bytes read in all.
 #[derive(Default)]
 struct Kept {
     start: u64,
     at: u64,
     bytes: Vec<u8>,
+    tail_start: u64,
+    tail: Vec<u8>,
 }
 
+/// What `Kept::tail` holds at least: more than a game's first line, which is read before the game
+/// before it ends.
+const TAIL: usize = 2 * MAX_LINE;
+
 impl Kept {
-    /// `b`, the next bytes read: kept while what is kept runs on unbroken and is not too much.
+    /// `b`, the next bytes read: kept while what is kept runs on unbroken and is not too much,
+    /// else in the tail.
     fn push(&mut self, b: &[u8]) {
-        if self.start + self.bytes.len() as u64 == self.at && self.bytes.len() + b.len() <= 2 * MAX_GAME as usize {
+        if self.tail.is_empty() && self.start + self.bytes.len() as u64 == self.at && self.bytes.len() + b.len() <= 2 * MAX_GAME as usize {
             self.bytes.extend_from_slice(b);
+        } else {
+            if self.tail.is_empty() {
+                self.tail_start = self.at;
+            }
+            self.tail.extend_from_slice(b);
+            if self.tail.len() > 2 * TAIL {
+                let gone = self.tail.len() - TAIL;
+                self.tail.drain(..gone);
+                self.tail_start += gone as u64;
+            }
         }
         self.at += b.len() as u64;
     }
@@ -312,16 +331,18 @@ impl Kept {
     /// The bytes `offset..offset + len`, up to `MAX_GAME` of them, a prefix of what is there
     /// (none when its start was not kept); then what comes before its end goes.
     fn take(&mut self, offset: u64, len: u64) -> Vec<u8> {
-        let from = offset.checked_sub(self.start).map(|n| n as usize).filter(|&n| n <= self.bytes.len());
-        let text = from.map_or(vec![], |n| self.bytes[n..].iter().take(len.min(MAX_GAME as u64) as usize).copied().collect());
+        let slice = |start: u64, bytes: &[u8]| offset.checked_sub(start).map(|n| n as usize).filter(|&n| n < bytes.len() || (n == bytes.len() && len == 0)).map(|n| bytes[n..].iter().take(len.min(MAX_GAME as u64) as usize).copied().collect());
+        let text = slice(self.start, &self.bytes).or_else(|| slice(self.tail_start, &self.tail)).unwrap_or_default();
         let end = offset + len;
-        if end <= self.start + self.bytes.len() as u64 {
-            self.bytes.drain(..end.saturating_sub(self.start) as usize);
+        if self.tail.is_empty() {
+            self.bytes.drain(..end.saturating_sub(self.start).min(self.bytes.len() as u64) as usize);
             self.start = self.start.max(end);
         } else {
-            // Past what was kept: kept again from here on.
-            self.bytes.clear();
-            self.start = self.at;
+            // Past the most kept: kept again from the game's end, or what the tail has of it on.
+            self.start = end.max(self.tail_start);
+            self.bytes = self.tail.split_off((self.start - self.tail_start).min(self.tail.len() as u64) as usize);
+            self.tail.clear();
+            self.start = self.start.min(self.at - self.bytes.len() as u64);
         }
         text
     }
