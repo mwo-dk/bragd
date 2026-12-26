@@ -10,7 +10,7 @@ A folder holds:
 
 | File | What |
 |---|---|
-| `Dockerfile` | The engine built from its released source, checked by its digest, alone in an otherwise empty image: no shell, no package manager. Every `FROM` is pinned as `name:tag@sha256:…` (`tools/images-pin.py` moves the pins on). Its `org.opencontainers.image.version` label is the engine's `tag` in `known.rs` (a test checks), and the image is pushed under it. |
+| `Dockerfile` | The engine built from its released source, checked by its digest, with any evaluation network it needs downloaded and checked by its full digest before the build (`tools/workflow-shell-check.py` fails a Stockfish-style `make build` without one), alone in an otherwise empty image: no shell, no package manager. Every `FROM` is pinned as `name:tag@sha256:…` (`tools/images-pin.py` moves the pins on). Its `org.opencontainers.image.version` label is the engine's `tag` in `known.rs` (a test checks), and the image is pushed under it. |
 | `check.sh` (optional, executable) | Given the image's name, talks the engine's protocol to it (UCI, UCCI, USI, GTP or Hub) the way Bragd runs it: `--network=none --read-only --tmpfs /tmp --cap-drop=ALL --security-opt no-new-privileges`. Fails when the engine does not answer. |
 
 The image's licence, and the source it was built from, go into `org.opencontainers.image.*` labels
