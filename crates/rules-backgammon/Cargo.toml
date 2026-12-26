@@ -2,7 +2,7 @@
 name = "rules-backgammon"
 description = "Backgammon. A roll is an input to the rules, never an event inside them."
 # Its own version, apart from the workspace's: bragd-gamefiles uses it from crates.io (docs/adr/0008).
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true

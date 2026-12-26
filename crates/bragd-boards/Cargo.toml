@@ -1,7 +1,7 @@
 [package]
 name = "bragd-boards"
 # Its own version, apart from the workspace's: other programs pin it (docs/adr/0008).
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true
@@ -13,14 +13,14 @@ categories = ["games"]
 publish = true
 
 [dependencies]
-bragd-gamefiles = { path = "../bragd-gamefiles", version = "0.3.0" }
+bragd-gamefiles = { path = "../bragd-gamefiles", version = "0.3.1" }
 # Legal moves when a piece is picked, and the move made.
-rules-chess = { path = "../rules-chess", version = "0.1.1" }
+rules-chess = { path = "../rules-chess", version = "0.1.2" }
 # A Go stone placed, with its captures.
-rules-go = { path = "../rules-go", version = "0.1.0" }
+rules-go = { path = "../rules-go", version = "0.1.1" }
 # Shogi positions from SFEN, for the cells and the hands.
-rules-shogi = { path = "../rules-shogi", version = "0.1.0" }
+rules-shogi = { path = "../rules-shogi", version = "0.1.1" }
 # Xiangqi's legal moves when a piece is picked.
-rules-xiangqi = { path = "../rules-xiangqi", version = "0.1.0" }
+rules-xiangqi = { path = "../rules-xiangqi", version = "0.1.1" }
 # Draughts' legal moves when a piece is picked.
 rules-draughts = { path = "../rules-draughts", version = "0.1.1" }

@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-boards"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bragd-gamefiles",
  "rules-chess",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "bragd-gamefiles"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "encoding_rs",
@@ -3925,7 +3925,7 @@ dependencies = [
 
 [[package]]
 name = "rules-backgammon"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "rules-capablanca"
@@ -3933,7 +3933,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rules-chess"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "rules-draughts"
@@ -3941,7 +3941,7 @@ version = "0.1.2"
 
 [[package]]
 name = "rules-go"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rules-senet"
@@ -3949,7 +3949,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rules-shogi"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rules-tafl"
@@ -3961,7 +3961,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rules-xiangqi"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rusqlite"
