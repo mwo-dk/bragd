@@ -306,12 +306,15 @@ fn scan_backgammon(r: impl BufRead, keep: bool, mut each: impl FnMut(&Head) -> b
 /// file. White is the attackers, who move first in Bragd's rulesets; Black the defenders.
 fn scan_tafl(r: impl BufRead, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
     let mut b = Vec::new();
-    r.take(MAX_GAME as u64).read_to_end(&mut b)?;
+    // One byte more than is read, so a record longer than that has a `len` past `MAX_GAME`.
+    r.take(MAX_GAME as u64 + 1).read_to_end(&mut b)?;
+    let len = b.len() as u64;
+    b.truncate(MAX_GAME as usize);
     if b.iter().all(u8::is_ascii_whitespace) {
         return Ok(());
     }
     let g = crate::tafl::parse(&text(&b));
-    let mut head = Head { offset: 0, len: b.len() as u64, tags: Default::default(), plies: g.plies.len() as u32, sans: vec![], text: vec![], format: super::Format::Tafl };
+    let mut head = Head { offset: 0, len, tags: Default::default(), plies: g.plies.len() as u32, sans: vec![], text: vec![], format: super::Format::Tafl };
     for (i, name) in [(WHITE, "attackers"), (BLACK, "defenders"), (EVENT, "event"), (SITE, "site"), (DATE, "date")] {
         head.tags[i] = g.tag(name).unwrap_or_default().to_string();
     }

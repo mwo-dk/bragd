@@ -64,7 +64,8 @@ pub fn opened_job(cfg: &Config, o: &Opened) -> Option<Job> {
     if !cfg.analysis.open_games || o.variant.is_empty() || o.spots.is_empty() {
         return None;
     }
-    let engine = local::default_for(cfg, &o.variant).filter(|e| local::availability(cfg, e).ready())?;
+    let availability = local::availabilities(cfg);
+    let engine = local::default_by(cfg, &o.variant, &availability).filter(|e| availability(e).ready())?;
     Some(Job::new(&o.family, &o.variant, &engine, None, Per::Depth(cfg.analysis.depth.clamp(1, 99) as u32), o.spots.clone(), true, &o.title))
 }
 
@@ -104,16 +105,17 @@ pub struct Offer {
 
 pub fn offer(cfg: &Config, variants: &[String]) -> Offer {
     let mut o = Offer { engines: vec![], defaults: vec![], more: false };
+    let availability = local::availabilities(cfg);
     for v in variants {
         for key in local::engines_for(cfg, v) {
-            if !local::availability(cfg, &key).ready() {
+            if !availability(&key).ready() {
                 o.more = true;
             } else if !o.engines.iter().any(|e| e.key == key) {
                 let name = bragd_engines::known::known(&key).map_or_else(|| key.clone(), |k| k.name.to_string());
                 o.engines.push(Offered { key, name });
             }
         }
-        if let Some(d) = local::default_for(cfg, v).filter(|d| local::availability(cfg, d).ready() && !o.defaults.contains(d)) {
+        if let Some(d) = local::default_by(cfg, v, &availability).filter(|d| availability(d).ready() && !o.defaults.contains(d)) {
             o.defaults.push(d);
         }
     }
@@ -191,9 +193,10 @@ pub struct StoreView {
 }
 
 /// Whether the Engine `key` is no longer set up here: neither installed, nor its image there,
-/// nor added by a path that is still there.
-fn removed(cfg: &Config, key: &str) -> bool {
-    !local::availability(cfg, key).ready()
+/// nor added by a path that is still there. Each Engine asked about once.
+fn removed(cfg: &Config) -> impl Fn(&str) -> bool + '_ {
+    let availability = local::availabilities(cfg);
+    move |key| !availability(key).ready()
 }
 
 fn store() -> Res<Store> {
@@ -203,15 +206,7 @@ fn store() -> Res<Store> {
 fn view(cfg: &Config, sizes: Vec<bragd_positions::Size>) -> StoreView {
     let editions: Vec<Edition> = sizes.iter().map(|s| s.edition.clone()).collect();
     let older = |e: &Edition| editions.iter().any(|o| o.newer(e) == Some(std::cmp::Ordering::Greater));
-    let mut engines: Vec<(String, bool)> = vec![];
-    let mut gone = |key: &str| match engines.iter().find(|(k, _)| k == key) {
-        Some((_, r)) => *r,
-        None => {
-            let r = removed(cfg, key);
-            engines.push((key.to_string(), r));
-            r
-        }
-    };
+    let gone = removed(cfg);
     let (mut old_rows, mut gone_rows) = (0, 0);
     let list = sizes
         .iter()
@@ -245,7 +240,7 @@ pub fn store_prune(what: String, ctx: State<'_, Ctx>) -> Res<String> {
     let mut s = store()?;
     let rows = match what.as_str() {
         "older" => s.prune_older(),
-        "removed" => s.prune_engines(|e| removed(&cfg, e)),
+        "removed" => s.prune_engines(removed(&cfg)),
         other => return Err(format!("no pruning called {other}")),
     }
     .map_err(|e| e.to_string())?;
@@ -322,6 +317,25 @@ mod tests {
         let o = offer(&cfg, &["draughts".into()]);
         assert!(o.engines.iter().any(|e| e.key == "checkers") && !o.engines.iter().any(|e| e.key == "mine"));
         assert_eq!(o.defaults, ["checkers"]);
+    }
+
+    /// Issue 747: *Analyse in background* and a Game opened ask the runtime about each image
+    /// once, however many Variants share an engine and whether it is also the default.
+    #[cfg(unix)]
+    #[test]
+    fn the_offer_asks_the_runtime_once_per_image() {
+        crate::engines::asks_once_per_image("offer", |cfg| drop(offer(cfg, &["chess".into(), "chess960".into()])));
+        crate::engines::asks_once_per_image("opened", |cfg| drop(opened_job(cfg, &Opened::of_file(&replay(&[pgn::START])))));
+    }
+
+    /// Issue 768: Disk watch asks the runtime about each Engine's image once, however many
+    /// Editions of it the store holds.
+    #[cfg(unix)]
+    #[test]
+    fn the_store_view_asks_the_runtime_once_per_image() {
+        use bragd_positions::Size;
+        let size = |engine: &str, version: &str| Size { edition: Edition { engine: engine.into(), version: version.into(), network: None, image: None }, rows: 1, bytes: 1 };
+        crate::engines::asks_once_per_image("view", |cfg| drop(view(cfg, vec![size("stockfish", "Stockfish 16"), size("stockfish", "Stockfish 17"), size("ethereal", "Ethereal 14")])));
     }
 
     #[test]

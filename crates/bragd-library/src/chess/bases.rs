@@ -6,7 +6,8 @@
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bragd_gamefiles::chess::{cbh, cbv, scid};
@@ -62,7 +63,14 @@ fn sibling(cbh: &Path, ext: &str) -> PathBuf {
 /// The ChessBase database whose `.cbh` file is `cbh`, as the reader takes it.
 fn cbh_files(cbh: &Path) -> Box<Files> {
     let p = cbh.to_path_buf();
-    Box::new(move |ext| Ok(Box::new(File::open(sibling(&p, ext))?) as Box<dyn Source>))
+    Box::new(move |ext| Ok(Box::new(open(&sibling(&p, ext))?) as Box<dyn Source>))
+}
+
+/// The file at `path`, opened to read; a test counts the opens.
+fn open(path: &Path) -> io::Result<File> {
+    #[cfg(test)]
+    tests::OPENED.lock().unwrap_or_else(|e| e.into_inner()).push(path.to_path_buf());
+    File::open(path)
 }
 
 /// The games of the database at `path` (an archive's databases one after the other), in order,
@@ -93,16 +101,86 @@ pub(crate) fn cbh_missing(path: &Path) -> io::Result<u64> {
     headers(path)?.iter().map(|p| cbh::missing(&*cbh_files(p))).sum()
 }
 
-/// Whether game `record` (as `cbh_scan` lists it) of the database at `path` has its moves in
-/// the file: false where the moves file was cut before them (`cbh::has_moves`).
-pub(crate) fn cbh_has_moves(path: &Path, record: u64) -> bool {
-    headers(path).ok().and_then(|h| h.into_iter().nth((record >> 32) as usize)).is_some_and(|cbh| cbh::has_moves(&*cbh_files(&cbh), record as u32))
+/// A ChessBase database or archive whose games are read one by one: its `.cbh` files are
+/// found once, and each of its files is opened once and shared by every thread, each reading at
+/// its own place.
+pub(crate) struct Cbh {
+    path: PathBuf,
+    /// The `.cbh` files (`headers`), and the files opened so far by database and ending.
+    state: Arc<Mutex<Opened>>,
 }
 
-/// Game `record` (as `cbh_scan` lists it) of the database at `path` as PGN.
-pub fn cbh_pgn(path: &Path, record: u64) -> io::Result<String> {
-    let cbh = headers(path)?.into_iter().nth((record >> 32) as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
-    cbh::pgn(&*cbh_files(&cbh), record as u32)
+type Opened = (Option<Vec<PathBuf>>, HashMap<(usize, String), (Arc<File>, u64)>);
+
+impl Cbh {
+    pub(crate) fn new(path: &Path) -> Cbh {
+        Cbh { path: path.to_path_buf(), state: Arc::default() }
+    }
+
+    /// The database `db` of the archive (0 for a lone `.cbh`) as the reader takes it.
+    fn files(&self, db: usize) -> io::Result<impl Fn(&str) -> io::Result<Box<dyn Source>> + Send + Sync + 'static> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.0.is_none() {
+            state.0 = Some(headers(&self.path)?);
+        }
+        let cbh = state.0.as_ref().and_then(|h| h.get(db)).cloned().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
+        let opened = self.state.clone();
+        Ok(move |ext: &str| {
+            let mut state = opened.lock().unwrap_or_else(|e| e.into_inner());
+            let (file, len) = match state.1.get(&(db, ext.to_string())) {
+                Some(f) => f.clone(),
+                None => {
+                    let f = open(&sibling(&cbh, ext))?;
+                    let len = f.metadata()?.len();
+                    let opened = (Arc::new(f), len);
+                    state.1.insert((db, ext.to_string()), opened.clone());
+                    opened
+                }
+            };
+            Ok(Box::new(At { file, len, at: 0 }) as Box<dyn Source>)
+        })
+    }
+
+    /// Game `record` (as `cbh_scan` lists it) as PGN.
+    pub(crate) fn pgn(&self, record: u64) -> io::Result<String> {
+        cbh::pgn(&self.files((record >> 32) as usize)?, record as u32)
+    }
+
+    /// Whether game `record` (as `cbh_scan` lists it) has its moves in the file: false where the
+    /// moves file was cut before them (`cbh::has_moves`).
+    pub(crate) fn has_moves(&self, record: u64) -> bool {
+        self.files((record >> 32) as usize).is_ok_and(|f| cbh::has_moves(&f, record as u32))
+    }
+}
+
+/// A shared file read from a place of its own, so threads reading it do not move each other.
+struct At {
+    file: Arc<File>,
+    len: u64,
+    at: u64,
+}
+
+impl io::Read for At {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        #[cfg(unix)]
+        let n = std::os::unix::fs::FileExt::read_at(&*self.file, buf, self.at)?;
+        #[cfg(windows)]
+        let n = std::os::windows::fs::FileExt::seek_read(&*self.file, buf, self.at)?;
+        self.at += n as u64;
+        Ok(n)
+    }
+}
+
+impl io::Seek for At {
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        let at = match to {
+            io::SeekFrom::Start(n) => Some(n),
+            io::SeekFrom::Current(d) => self.at.checked_add_signed(d),
+            io::SeekFrom::End(d) => self.len.checked_add_signed(d),
+        };
+        self.at = at.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "seek before the start"))?;
+        Ok(self.at)
+    }
 }
 
 /// The archives a `Table` reads now, once per reader: their unpacking is never evicted.
@@ -225,6 +303,8 @@ pub fn unpacked(cbv: &Path) -> io::Result<Vec<PathBuf>> {
 
 /// `unpacked`, asking `stop` between blocks and telling `progress` the packed bytes read of all.
 pub(crate) fn unpacked_with(cbv: &Path, stop: &dyn Fn() -> bool, progress: &dyn Fn(u64, u64)) -> io::Result<Vec<PathBuf>> {
+    #[cfg(test)]
+    tests::LOOKED.lock().unwrap_or_else(|e| e.into_inner()).push(cbv.to_path_buf());
     let meta = std::fs::metadata(cbv)?;
     let (size, time) = (meta.len(), meta.modified().ok());
     let current = |done: &[Unpacked]| done.iter().find(|d| d.0 == cbv && d.1 == size && d.2 == time && d.3.iter().all(|p| p.is_file())).map(|d| d.3.clone());
@@ -302,6 +382,34 @@ mod tests {
     /// The readers' test databases.
     fn fixtures(dir: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../bragd-gamefiles/src/chess").join(dir)
+    }
+
+    /// Every file `open` opened, by path.
+    pub(super) static OPENED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    /// Every archive `unpacked_with` looked up, by path.
+    pub(super) static LOOKED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    /// A ChessBase game read again opens no file again: the database's files are opened once
+    /// per table, not once per game.
+    #[test]
+    fn a_table_opens_each_chessbase_file_once() {
+        let d = std::env::temp_dir().join(format!("bragd-cbh-opens-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for ext in ["cbh", "cbg", "cba", "cbp", "cbt"] {
+            std::fs::copy(fixtures("cbh-test").join(format!("Games.{ext}")), d.join(format!("Games.{ext}"))).unwrap();
+        }
+        let lib = Table::open(&d.join("Games.cbh")).unwrap();
+        done(&lib);
+        let opens = || OPENED.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|p| p.starts_with(&d)).count();
+        let read = || assert!(!lib.whole_game(0).unwrap().main_line().is_empty());
+        read();
+        let first = opens();
+        for _ in 0..3 {
+            read();
+        }
+        assert_eq!(opens(), first, "a game read again opens its files again");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     fn done(lib: &Table) {
@@ -517,6 +625,30 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
+    /// A table on an archive looks its unpacked files up once: a game read again looks them
+    /// up no more.
+    #[test]
+    fn a_table_looks_up_an_archive_once() {
+        let _one = UNPACKING.lock().unwrap_or_else(|e| e.into_inner());
+        let d = std::env::temp_dir().join(format!("bragd-cbv-looks-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pgn = "[White \"Morphy, Paul\"]\n[Result \"1-0\"]\n\n1. e4 e5 1-0\n";
+        let cbv = d.join("Games.cbv");
+        std::fs::write(&cbv, archive(&[("Games.pgn".into(), pgn.into())])).unwrap();
+        let lib = Table::open(&cbv).unwrap();
+        done(&lib);
+        let looks = || LOOKED.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|p| **p == cbv).count();
+        let read = || assert_eq!(lib.whole_game(0).unwrap().main_line().len(), 2);
+        read();
+        let first = looks();
+        for _ in 0..3 {
+            read();
+        }
+        assert_eq!(looks(), first, "a game read again looks the archive up again");
+        drop(lib);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     /// A database packed into an archive (stored blocks, a picture in a folder of its own beside
     /// it) opens as the database; the archive is left as it was, and the unpacked archives kept
     /// are the four last, never one still read.
@@ -568,9 +700,9 @@ mod tests {
     #[ignore]
     fn a_real_archive_reads_whole() {
         let p = PathBuf::from(std::env::var("BRAGD_CBV").unwrap());
-        let (mut games, mut cut) = (0, vec![]);
+        let (mut games, mut cut, base) = (0, vec![], Cbh::new(&p));
         cbh_scan(&p, &|| false, &|_| {}, |record, _| {
-            let text = cbh_pgn(&p, record).unwrap();
+            let text = base.pgn(record).unwrap();
             games += 1;
             if text.contains(cbh::CUT_NOTE) {
                 cut.push(record);

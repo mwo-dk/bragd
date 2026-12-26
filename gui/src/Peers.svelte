@@ -10,6 +10,7 @@
   import Picker from "./Picker.svelte";
   import { onMount } from "svelte";
   import { pollEvery } from "./peers.js";
+  import { poll } from "./poll.js";
 
   /** @type {{ snap: any, save: (name: string, value: any) => Promise<any> }} */
   let { snap, save } = $props();
@@ -41,8 +42,7 @@
   const every = $derived(pollEvery(v));
   $effect(() => {
     if (!every) return;
-    const tick = setInterval(() => api.peersView(false).then(got, fail), every);
-    return () => clearInterval(tick);
+    return poll(() => api.peersView(false).then(got, fail), every);
   });
 
   const setting = (/** @type {string} */ name, /** @type {any} */ value) => (

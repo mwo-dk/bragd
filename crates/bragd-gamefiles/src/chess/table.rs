@@ -16,7 +16,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::Format;
-use super::scan::{BLACK, BLACK_ELO, DATE, EVENT, Head, MAX_GAME, RESULT, SITE, WHITE, WHITE_ELO};
+use super::scan::{BLACK, BLACK_ELO, DATE, EVENT, Head, RESULT, SITE, WHITE, WHITE_ELO};
 
 /// A row's bytes on the disk.
 pub const ROW: usize = 52;
@@ -211,7 +211,8 @@ impl Indexer {
         let (eco, opening) = h.opening();
         Rec {
             offset: h.offset,
-            len: h.len.min(MAX_GAME as u64) as u32,
+            // Kept past `MAX_GAME`, so a reader can tell a game it can only read cut short.
+            len: h.len.min(u32::MAX as u64) as u32,
             white: self.intern(h.tag(WHITE)),
             black: self.intern(h.tag(BLACK)),
             event: self.intern(h.tag(EVENT)),

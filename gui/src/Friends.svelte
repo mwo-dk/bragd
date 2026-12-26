@@ -4,6 +4,7 @@
   // the server; this page only draws what it is handed.
   import { onDestroy } from "svelte";
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
   import PlayOnline from "./PlayOnline.svelte";
   import OnlineTournaments from "./OnlineTournaments.svelte";
@@ -37,9 +38,7 @@
       (v) => ((view = v), (pollError = "")),
       (e) => (pollError = String(e)),
     );
-  refresh();
-  const timer = setInterval(refresh, 1000);
-  onDestroy(() => clearInterval(timer));
+  onDestroy(poll(refresh, 1000, 0));
 
   /** Runs a command, showing its refusal. */
   async function run(/** @type {() => Promise<any>} */ f) {
