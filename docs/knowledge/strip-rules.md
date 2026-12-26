@@ -50,7 +50,7 @@ No. A Game goes from a Library only when each of its Sources has a Route to that
 
 #### What happens to a download when a rule is applied?
 
-It is written again with only the Games some Route keeps, into a file beside it. While one Route keeps everything, the download is left as it is. The new file goes beside the old one, and renamed over the old one when complete. A stop or a crash leaves the old file whole. The rewrite keeps its packing; in a zip only plain PGN and PDN members are rewritten. If a Game it keeps is too long for Bragd to read whole (a line over 1 MiB, or over 16 MiB in all), the rewrite stops with an error naming it, and the download is left as it is.
+It is written again with only the Games some Route keeps, into a file beside it. While one Route keeps everything, the download is left as it is. The new file goes beside the old one, and renamed over the old one when complete. A stop or a crash leaves the old file whole. The rewrite keeps its packing; in a zip only plain PGN and PDN members are rewritten. If the download holds a Game too long for Bragd to read whole (a line over 1 MiB, or over 16 MiB in all), kept or not, the rewrite and Preview stop with an error naming it, and the download is left as it is.
 
 #### Why is a rewritten `.zst` download larger per Game than the original?
 
