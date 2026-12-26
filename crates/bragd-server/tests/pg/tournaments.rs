@@ -3,6 +3,7 @@
 
 use bragd_clubs::tournament::{System, Tournament};
 use serde_json::{Value, json};
+use std::time::{Duration, SystemTime};
 
 use crate::support::{Db, LOCAL, Pg, User};
 
@@ -73,7 +74,12 @@ pub fn act(db: &Db, u: &User, id: &str, what: &str, body: Value) -> (u16, Value)
 
 /// The Tournament as `u` sees it after the service's next tick: reading it moves nothing on.
 pub fn view(db: &Db, u: &User, id: &str) -> Value {
-    db.service.tick().unwrap();
+    view_at(db, u, id, None)
+}
+
+/// The Tournament as `u` sees it after a tick at `at`, or by the database's clock.
+fn view_at(db: &Db, u: &User, id: &str, at: Option<SystemTime>) -> Value {
+    db.service.tick_at(at).unwrap();
     let (s, v) = db.call(u, "GET", &format!("/v1/tournaments/{id}"), json!({}));
     assert_eq!(s, 200, "{v}");
     v
@@ -103,6 +109,11 @@ fn wait(db: &Db, id: &str, secs: i32) {
             &[],
         )
         .unwrap();
+}
+
+/// The moment `secs` after the time `sql` reads: an exact moment to tick at.
+fn after(db: &Db, sql: &str, secs: u64) -> Option<SystemTime> {
+    Some(db.owner().query_one(sql, &[]).unwrap().get::<_, SystemTime>(0) + Duration::from_secs(secs))
 }
 
 /// The player of each seat, by name.
@@ -228,11 +239,10 @@ fn an_absent_player_forfeits_after_the_wait_and_sits_out_until_back(pg: &Pg) {
         }
     }
     let dan = seat_of(&v, "Dan Eng");
-    wait(&db, &id, 299);
-    let v = view(&db, &c.anna, &id);
+    let started = format!("select round_started from public.tournaments where id = '{id}'");
+    let v = view_at(&db, &c.anna, &id, after(&db, &started, 299));
     assert!(round(&v).iter().all(|(_, _, r)| r.is_null()), "the wait is not over: {v}");
-    wait(&db, &id, 2);
-    let v = view(&db, &c.anna, &id);
+    let v = view_at(&db, &c.anna, &id, after(&db, &started, 300));
     let (w, _, r) = round(&v).into_iter().find(|(w, b, _)| w == "Dan Eng" || b == "Dan Eng").unwrap();
     assert_eq!(r, if w == "Dan Eng" { json!("black_forfeit") } else { json!("white_forfeit") });
     assert_eq!(v["tournament"]["players"][dan]["status"], "away");
@@ -259,10 +269,9 @@ fn a_player_who_left_loses_on_time(pg: &Pg) {
     all_ready(&db, &c, &id);
     // White's clock runs on the server whether or not they are connected.
     let game = view(&db, &c.anna, &id)["boards"][0]["game"].as_str().unwrap().to_string();
-    db.owner().execute(&format!("update public.games set turn_started = turn_started - interval '299 seconds' where id = '{game}'"), &[]).unwrap();
-    assert!(view(&db, &c.anna, &id)["tournament"]["played"][0]["games"][0]["result"].is_null());
-    db.owner().execute(&format!("update public.games set turn_started = turn_started - interval '2 seconds' where id = '{game}'"), &[]).unwrap();
-    let v = view(&db, &c.anna, &id);
+    let started = format!("select turn_started from public.games where id = '{game}'");
+    assert!(view_at(&db, &c.anna, &id, after(&db, &started, 299))["tournament"]["played"][0]["games"][0]["result"].is_null());
+    let v = view_at(&db, &c.anna, &id, after(&db, &started, 300));
     assert_eq!(v["tournament"]["played"][0]["games"][0]["result"], "black");
     assert_eq!((v["boards"][0]["reason"].as_str(), v["boards"][0]["result"].as_str()), (Some("time"), Some("0-1")));
 }
@@ -301,10 +310,9 @@ fn in_the_loop_the_server_waits_for_the_director_then_goes_ahead(pg: &Pg) {
     black_wins_all(&db, &c, &id);
     let v = view(&db, &c.anna, &id);
     assert_eq!((rounds(&v), v["pairing_due"].as_i64()), (1, Some(120)), "proposed, waiting for the director: {v}");
-    wait(&db, &id, 119);
-    assert_eq!(rounds(&view(&db, &c.bo, &id)), 1);
-    wait(&db, &id, 2);
-    let v = view(&db, &c.bo, &id);
+    let proposed = format!("select proposed_at from public.tournaments where id = '{id}'");
+    assert_eq!(rounds(&view_at(&db, &c.bo, &id, after(&db, &proposed, 119))), 1);
+    let v = view_at(&db, &c.bo, &id, after(&db, &proposed, 120));
     assert_eq!(rounds(&v), 2, "the server went ahead on its own");
     assert_eq!(v["pairing_due"], Value::Null);
     // A forfeit waits the absence time and then the director's time too, unless approved.
