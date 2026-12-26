@@ -68,7 +68,7 @@ This is for contributors. A change to a stored format bumps its version, adds a 
 2. Run the crate's `formats` test with `BRAGD_WRITE_FIXTURES` set to 1. It writes the new version's fixture under `tests/fixtures/formats/<format>/v<N>/`. Commit it, and keep every older one.
 3. Run the test again without the variable. It opens every older fixture with today's code and checks its data. That proves the migration.
 
-Each version's folder holds the format's snapshot: `schema.sql` (the tables, as SQLite keeps them) for SQLite, `shape.txt` (every key and its type) for JSON and TOML, and `schema.txt` for Parquet. An SQLite fixture's rows are in `data.sql`. A test fails when today's code writes a schema or shape that differs from the snapshot of the current version. So a format cannot change without a new version. A snapshot already committed is never written over.
+Each version's folder holds the format's snapshot: `schema.sql` (the tables, as SQLite keeps them) for SQLite, `shape.txt` (every key and its type) for JSON and TOML, and `schema.txt` for Parquet. An SQLite fixture's rows are in `data.sql`. The Helper's `state.json` also has `work.txt`: one job of every kind with every field, so a new kind of job, which an older Bragd cannot read, is a new version too. A test fails when today's code writes a schema or shape that differs from the snapshot of the current version. So a format cannot change without a new version. A snapshot already committed is never written over.
 
 Until 1.0.0 is released, the 1.0 baselines can still change, since no user has a file in them. Such a change deletes the baseline's snapshot and writes it again with `BRAGD_WRITE_FIXTURES` set, instead of adding a version.
 

@@ -76,3 +76,66 @@ fn a_state_from_a_newer_bragd_is_left_as_it_is() {
     assert!(!keep);
     assert_eq!(st.next_id, 0);
 }
+
+/// One job of every kind, each field set, so the snapshot holds every kind and its fields. A
+/// new kind does not compile until it is here and in `work.txt`'s next version.
+fn every_kind() -> Vec<Work> {
+    use bragd_engines::matches::{Kind, Setup};
+    use bragd_helper::analysis::Chosen;
+    use bragd_positions::queue::{Job, Per, Spot};
+    let p = |s: &str| PathBuf::from(s);
+    let s = |s: &str| s.to_string();
+    let setup = Setup { variant: s("chess"), engines: vec![s("a"), s("b")], kind: Kind::Gauntlet, rounds: 1, limit: bragd_engines::Limit::Time(100), clock: None, parallel: 2, book: Some(p("/b.bin")), book_depth: 8, adjudication: Default::default(), library: p("/m.bragd"), seed: 7 };
+    let job = Job { family: s("chess"), variant: s("chess"), engine: s("stockfish"), min_version: Some(s("Stockfish 17")), per: Per::Depth(20), spots: vec![Spot { key: 1, setup: s("8/8/8/8/8/8/8/8 w - - 0 1"), moves: vec![s("e4")], count: 3 }], low: true, about: s("Slice") };
+    let all = vec![
+        Work::Import { path: p("/g.pgn"), library: p("/l.bragd"), source: s("mine") },
+        Work::Dedupe { library: p("/l.bragd") },
+        Work::Export { library: p("/l.bragd"), to: p("/o.pgn") },
+        Work::Fetch { source: s("twic") },
+        Work::FetchGame { source: s("lichess"), game: s("abcd1234") },
+        Work::Strip { source: s("twic"), dry_run: true },
+        Work::Prune { library: p("/l.bragd"), dry_run: false },
+        Work::Match { setup },
+        Work::Analyse { job },
+        Work::Translate { text: s("Good move"), language: s("da-DK") },
+        Work::Commentary { family: s("chess"), variant: s("chess"), key: 1, mv: s("e4"), language: s("da-DK"), facts: s("{}") },
+        Work::SliceCommentary { library: p("/l.bragd"), slice: s("Mine"), family: s("chess"), language: s("da-DK") },
+        Work::SliceAnalyse { library: p("/l.bragd"), slice: s("Mine"), family: s("chess"), engines: vec![Chosen { engine: s("stockfish"), min_version: s("Stockfish 17") }], per: Per::Millis(500), top: 1000 },
+        Work::UrTable { variant: s("ur") },
+    ];
+    // No wildcard: a new kind stops this compiling, and one left out of `all` fails below.
+    let index = |w: &Work| match w {
+        Work::Import { .. } => 0,
+        Work::Dedupe { .. } => 1,
+        Work::Export { .. } => 2,
+        Work::Fetch { .. } => 3,
+        Work::FetchGame { .. } => 4,
+        Work::Strip { .. } => 5,
+        Work::Prune { .. } => 6,
+        Work::Match { .. } => 7,
+        Work::Analyse { .. } => 8,
+        Work::Translate { .. } => 9,
+        Work::Commentary { .. } => 10,
+        Work::SliceCommentary { .. } => 11,
+        Work::SliceAnalyse { .. } => 12,
+        Work::UrTable { .. } => 13,
+    };
+    assert_eq!(all.iter().map(index).collect::<Vec<_>>(), (0..all.len()).collect::<Vec<_>>(), "every kind once, in order");
+    all
+}
+
+/// An older Bragd sets aside a `state.json` holding a kind it does not know, so a new kind (or a
+/// field) is a new version, which that Bragd refuses and leaves as it is.
+#[test]
+fn every_kind_of_job_is_in_the_committed_format() {
+    let text: String = every_kind()
+        .iter()
+        .map(|w| {
+            let v = serde_json::to_value(w).unwrap();
+            assert_eq!(&serde_json::from_value::<Work>(v.clone()).unwrap(), w, "reads back");
+            let kind = v["kind"].as_str().unwrap().to_string();
+            format::shape(&v).lines().map(|l| format!("{kind} {l}\n")).collect::<String>()
+        })
+        .collect();
+    format::snapshot("helper-state", FORMAT.version(), "work.txt", &text);
+}
