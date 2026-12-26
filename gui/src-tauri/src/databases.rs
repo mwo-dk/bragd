@@ -32,7 +32,7 @@ pub struct OpenFile {
 }
 
 enum Reader {
-    Table(Table),
+    Table(Box<Table>),
     Go(Collection),
 }
 
@@ -193,7 +193,7 @@ impl OpenFile {
         let reader = if chess::format(path) == Some(Format::Sgf) && !chess::is_backgammon_sgf(path) {
             Reader::Go(chess::go_games(path).map_err(|e| e.to_string())?)
         } else {
-            Reader::Table(Table::open_with(path, Limits { ratio: cfg.knowledge.max_unpack_ratio, ..Limits::default() }).map_err(|e| e.to_string())?)
+            Reader::Table(Box::new(Table::open_with(path, Limits { ratio: cfg.knowledge.max_unpack_ratio, ..Limits::default() }).map_err(|e| e.to_string())?))
         };
         Ok(OpenFile { path: path.to_path_buf(), reader, last: Mutex::default() })
     }
