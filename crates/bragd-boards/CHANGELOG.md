@@ -4,6 +4,10 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.2.2 (2026-12-26)
+
+- Needs bragd-gamefiles 0.3.2, so a program listing a backgammon match over 16 MiB gets every game, and a line break in a player's name no longer forges PGN moves.
+
 ## 0.2.1 (2026-12-26)
 
 Needs bragd-gamefiles 0.3.1 and rules-go 0.1.1.
