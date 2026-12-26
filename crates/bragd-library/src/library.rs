@@ -773,24 +773,28 @@ impl Library {
         }
         let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(lock_path(&self.path))?;
         if lock.try_lock().is_ok() {
-            if let Some((from, full)) = std::fs::read_to_string(lock_path(&self.path)).ok().as_deref().and_then(Bulk::read_mark) {
+            let next: i64 = self.conn.query_row("SELECT coalesce(max(id), 0) + 1 FROM games", [], |r| r.get(0))?;
+            if let Some((from, full)) = std::fs::read_to_string(lock_path(&self.path)).ok().as_deref().and_then(|t| Bulk::read_mark(t, next)) {
                 index_positions(&self.conn, from)?;
                 self.conn.execute_batch(LATER_INDEXES)?;
                 near_from(&self.conn, from, full)?;
                 let _ = std::fs::remove_file(lock_path(&self.path));
                 return Ok(());
             }
-            // No mark: the Games it added have no rows in `positions` yet, found by their last position.
-            self.conn.execute_batch(&format!(
+            // No mark that can be read: the Games it added have no rows in `positions` yet, found
+            // by their last position, and its Near-duplicates are looked for from the first of
+            // them, or among every Game should it have written its positions already.
+            self.conn.execute_batch(
                 "CREATE TEMP TABLE IF NOT EXISTS unplaced (id INTEGER PRIMARY KEY); DELETE FROM temp.unplaced;
                  INSERT INTO temp.unplaced SELECT g.id FROM games g WHERE length(g.keys) > 0
-                     AND NOT EXISTS (SELECT 1 FROM positions p WHERE p.hash = key_at(g.keys, length(g.keys) / 8) AND p.ply = length(g.keys) / 8 AND p.game_id = g.id);
-                 INSERT OR IGNORE INTO positions (hash, ply, game_id) {PLY_ROWS} WHERE g.id IN (SELECT id FROM temp.unplaced) ORDER BY 1, 2, 3;
-                 DROP TABLE temp.unplaced;"
-            ))?;
+                     AND NOT EXISTS (SELECT 1 FROM positions p WHERE p.hash = key_at(g.keys, length(g.keys) / 8) AND p.ply = length(g.keys) / 8 AND p.game_id = g.id);",
+            )?;
+            let from: i64 = self.conn.query_row("SELECT coalesce(min(id), 1) FROM temp.unplaced", [], |r| r.get(0))?;
+            self.conn.execute_batch(&format!("INSERT OR IGNORE INTO positions (hash, ply, game_id) {PLY_ROWS} WHERE g.id IN (SELECT id FROM temp.unplaced) ORDER BY 1, 2, 3; DROP TABLE temp.unplaced;"))?;
             self.conn.execute_batch(LATER_INDEXES)?;
-            drop(lock);
+            near_from(&self.conn, from, true)?;
             let _ = std::fs::remove_file(lock_path(&self.path));
+            drop(lock);
         }
         Ok(())
     }
@@ -1517,17 +1521,24 @@ impl Bulk {
         use std::io::{Seek as _, Write as _};
         let Some((from, lock)) = &self.big else { return Ok(()) };
         let mut f = lock;
-        f.set_len(0)?;
+        // The new text over the old first, then its length: never an empty file with work owed.
+        let text = format!("{from} {}", u8::from(self.aside));
         f.rewind()?;
-        write!(f, "{from} {}", u8::from(self.aside))?;
+        f.write_all(text.as_bytes())?;
+        f.set_len(text.len() as u64)?;
         f.sync_data()?;
         Ok(())
     }
 
-    /// What `mark` wrote.
-    fn read_mark(text: &str) -> Option<(i64, bool)> {
-        let (from, full) = text.trim().split_once(' ')?;
-        Some((from.parse().ok()?, full == "1"))
+    /// What `mark` wrote, in a Library whose next Game would be `next`; `None` for anything else.
+    fn read_mark(text: &str, next: i64) -> Option<(i64, bool)> {
+        let (from, full) = text.split_once(' ')?;
+        let from: i64 = from.parse().ok().filter(|f| (1..=next).contains(f))?;
+        Some((from, match full {
+            "0" => false,
+            "1" => true,
+            _ => return None,
+        }))
     }
 
     /// Writes the positions, makes the indexes again and finds the Near-duplicates left for the
@@ -2424,14 +2435,17 @@ pub(crate) mod tests {
     fn a_big_import_cut_off_finds_its_near_duplicates_on_the_next_open() {
         let d = Dir::new("cut-off");
         let games = random_games(400);
-        for (library, inside) in [(300, false), (300, true), (0, false), (0, true)] {
+        // What the lock file holds when the Library is opened again: as the import left it, or a
+        // record that cannot be read.
+        let cases = [(300, false, None), (300, true, None), (0, false, None), (0, true, None), (0, true, Some(&b""[..])), (0, false, Some(&b""[..])), (300, true, Some(&b"x 1"[..])), (0, true, Some(&b"999999 1"[..])), (0, true, Some(&b"1 2"[..])), (0, true, Some(&b"\xff\xfe"[..]))];
+        for (i, (library, inside, record)) in cases.into_iter().enumerate() {
             // The Library: some Games, the first 12 plies of Game 350, and all of Game 360.
             let mut text: String = games[..library].iter().map(|g| g.0.clone()).collect();
             text.push_str(&cut(&games[350].1, 12, "Old short"));
             text.push_str(&games[360].0);
             let file = d.0.join("old.pgn");
             std::fs::write(&file, text).unwrap();
-            let path = d.0.join(format!("{library}-{inside}.bragd"));
+            let path = d.0.join(format!("{i}.bragd"));
             let mut lib = Library::open(&path).unwrap();
             lib.bulk_after = usize::MAX;
             import(&mut lib, &file, "mine");
@@ -2454,6 +2468,9 @@ pub(crate) mod tests {
             }
             drop(lib);
             assert!(lock_path(&path).exists(), "{library} {inside}: the import left its work");
+            if let Some(record) = record {
+                std::fs::write(lock_path(&path), record).unwrap();
+            }
             let lib = Library::open(&path).unwrap();
             let want: HashSet<(String, String)> = [("Old short".to_string(), plain(&games[350].1)), ("New short".to_string(), plain(&games[360].1))].into();
             assert_eq!(pairs(&lib), want, "{library} {inside}");
