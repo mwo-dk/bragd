@@ -777,7 +777,7 @@ impl Library {
             if let Some((from, full)) = std::fs::read_to_string(lock_path(&self.path)).ok().as_deref().and_then(|t| Bulk::read_mark(t, next)) {
                 index_positions(&self.conn, from)?;
                 self.conn.execute_batch(LATER_INDEXES)?;
-                near_from(&self.conn, from, full)?;
+                near_from(&self.conn, from, full, NEAR_CANDIDATES)?;
                 let _ = std::fs::remove_file(lock_path(&self.path));
                 return Ok(());
             }
@@ -792,7 +792,9 @@ impl Library {
             let from: i64 = self.conn.query_row("SELECT coalesce(min(id), 1) FROM temp.unplaced", [], |r| r.get(0))?;
             self.conn.execute_batch(&format!("INSERT OR IGNORE INTO positions (hash, ply, game_id) {PLY_ROWS} WHERE g.id IN (SELECT id FROM temp.unplaced) ORDER BY 1, 2, 3; DROP TABLE temp.unplaced;"))?;
             self.conn.execute_batch(LATER_INDEXES)?;
-            near_from(&self.conn, from, true)?;
+            // shortcut: no cap on the candidates, costly for a common position, but only for a record
+            // that cannot be read, where Games already linked could fill a cap before the new ones.
+            near_from(&self.conn, from, true, -1)?;
             let _ = std::fs::remove_file(lock_path(&self.path));
             drop(lock);
         }
@@ -1552,7 +1554,7 @@ impl Bulk {
         if tests::CUT_IN_FINISH.get() {
             return Err(Error::Io(io::Error::other("cut off")));
         }
-        let found = near_from(conn, from, full)?;
+        let found = near_from(conn, from, full, NEAR_CANDIDATES)?;
         let _ = std::fs::remove_file(lock_path(path));
         drop(lock);
         Ok(found)
@@ -1561,8 +1563,9 @@ impl Bulk {
 
 /// The Near-duplicates a big import from Game `from` on left for its end (`Bulk`): how many new.
 /// Each new Game as the shorter one, its longer Games by its last position, one search of
-/// `positions` a Game. `full`: each older Game too, as the start of new Games, all of them.
-fn near_from(conn: &Connection, from: i64, full: bool) -> Result<usize> {
+/// `positions` a Game, at most `cap` candidates (-1: all). `full`: each older Game too, as the
+/// start of new Games, all of them.
+fn near_from(conn: &Connection, from: i64, full: bool, cap: i64) -> Result<usize> {
     let mut found = 0;
     let tx = conn.unchecked_transaction()?;
     {
@@ -1576,7 +1579,7 @@ fn near_from(conn: &Connection, from: i64, full: bool) -> Result<usize> {
         for row in rows {
             let (id, family, variant, start, n, last) = row?;
             // An older Game's longer ones are only new Games, as many as the import brought.
-            let (min, limit) = if id >= from { (0, NEAR_CANDIDATES) } else { (from, -1) };
+            let (min, limit) = if id >= from { (0, cap) } else { (from, -1) };
             let candidates = longer_of(&tx, id, &family, &variant, start.as_deref(), n as usize, last as u64, min, limit)?;
             if candidates.is_empty() {
                 continue;
@@ -2480,6 +2483,25 @@ pub(crate) mod tests {
             assert_eq!(left as usize, LATER_NAMES.len(), "{library} {inside}: every index is back");
             assert!(!lock_path(&path).exists(), "{library} {inside}: the work is done");
         }
+        // A record that cannot be read after a cut inside the end: a Game of the Library already
+        // linked to 60 others, which would fill a search's candidates, gets its 100 new ones too.
+        let (short, long) = extensions(160);
+        let path = d.0.join("extended.bragd");
+        let file = d.0.join("old.pgn");
+        std::fs::write(&file, random_games(10).into_iter().map(|g| g.0).collect::<String>() + &short + &long[..60].concat()).unwrap();
+        let mut lib = Library::open(&path).unwrap();
+        lib.bulk_after = usize::MAX;
+        import(&mut lib, &file, "mine");
+        let file = d.0.join("new.pgn");
+        std::fs::write(&file, long[60..].concat()).unwrap();
+        (lib.batch, lib.bulk_after) = (10, 20);
+        CUT_IN_FINISH.set(true);
+        assert!(lib.import(&file, "mine", &|| false, &mut |_| {}).is_err());
+        CUT_IN_FINISH.set(false);
+        drop(lib);
+        std::fs::write(lock_path(&path), b"").unwrap();
+        let lib = Library::open(&path).unwrap();
+        assert_eq!(pairs(&lib).iter().filter(|(white, _)| white == "Short").count(), 160);
     }
 
     /// A Game of 12 plies, and `n` Games that each play those 12 plies and 30 random ones.
