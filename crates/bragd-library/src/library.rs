@@ -740,6 +740,8 @@ pub struct Library {
     pub max_ratio: u64,
     /// The most Games of one file read through a table (`Limits::games`); a test sets fewer.
     max_games: usize,
+    /// The most Games of a Slice `frequent` counts, the newest (`FREQUENT_GAMES`); a test sets fewer.
+    pub(crate) frequent_games: usize,
     /// Games an import adds before it may set the indexes aside (`Bulk`); a test sets fewer.
     pub bulk_after: usize,
 }
@@ -757,7 +759,7 @@ impl Library {
         conn.execute_batch("PRAGMA journal_size_limit = 67108864; PRAGMA cache_size = -65536;")?;
         key_functions(&conn)?;
         FORMAT.open(&mut conn)?;
-        let lib = Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games, bulk_after: BULK_AFTER };
+        let lib = Library { conn, path: path.to_path_buf(), priority: DEFAULT_PRIORITY.map(String::from).to_vec(), batch: DEFAULT_BATCH, max_ratio: bragd_core::config::MAX_UNPACK_RATIO, max_games: Limits::default().games, frequent_games: crate::slice::FREQUENT_GAMES, bulk_after: BULK_AFTER };
         lib.indexes_again()?;
         Ok(lib)
     }
