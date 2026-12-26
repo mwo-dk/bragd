@@ -29,12 +29,31 @@ pub fn which(program: &str) -> Option<PathBuf> {
 /// (`stockfish-windows-x86-64-avx2.exe`) in a PATH folder, WinGet's Links or its package folders. Only
 /// looked for, never run.
 pub fn find(name: &str) -> Option<PathBuf> {
+    #[cfg(any(test, feature = "fake-program"))]
+    if let Some(dir) = ONLY_IN.with_borrow(Clone::clone) {
+        return Some(dir.join(name)).filter(|p| p.is_file());
+    }
     which(name)
         .or_else(|| {
             let p = Path::new("/usr/games").join(name);
             (cfg!(unix) && p.is_file()).then_some(p)
         })
         .or_else(|| if cfg!(windows) { long_named(name, ".exe", windows_dirs(std::env::var_os("PATH"), std::env::var_os("LOCALAPPDATA"))) } else { None })
+}
+
+#[cfg(any(test, feature = "fake-program"))]
+thread_local! {
+    static ONLY_IN: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with engine programs looked for in `dir` only, on this thread: for a test that
+/// must not see the engines this machine has installed.
+#[cfg(any(test, feature = "fake-program"))]
+pub fn only_in<R>(dir: &Path, f: impl FnOnce() -> R) -> R {
+    let before = ONLY_IN.replace(Some(dir.to_path_buf()));
+    let r = f();
+    ONLY_IN.set(before);
+    r
 }
 
 /// PATH's folders, then WinGet's `Links` folder (its command aliases: on PATH only for programs
@@ -89,6 +108,11 @@ pub use bragd_core::settings::images_run_on;
 pub fn container_runtime(choice: &str) -> Option<Runtime> {
     if !images_run_on(std::env::consts::OS) {
         return None;
+    }
+    // A test names a fake runtime by its full path; Settings only ever stores a name.
+    #[cfg(all(unix, any(test, feature = "fake-program")))]
+    if Path::new(choice).is_absolute() {
+        return Some(Runtime { name: "podman", path: choice.into() });
     }
     let order: &[&'static str] = match choice {
         "off" => &[],
@@ -208,6 +232,19 @@ pub fn ram_gb() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue 768: a test can look for engines in a folder of its own, whatever this machine has
+    /// on PATH or in `/usr/games`.
+    #[cfg(unix)]
+    #[test]
+    fn a_test_finds_engines_only_in_its_own_folder() {
+        let d = std::env::temp_dir().join(format!("bragd-engines-only-in-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let fake = crate::fake_program(&d, "stockfish", "exit 0");
+        assert_eq!(only_in(&d, || find("stockfish")), Some(fake));
+        assert!(find("sh").is_some() && only_in(&d, || find("sh")).is_none(), "PATH is not searched");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn long_named_downloads_are_found() {

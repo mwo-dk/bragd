@@ -2,6 +2,7 @@
   // One Helper job as a line: what it does, how far, and what it did. It asks again every second
   // until the job has ended. Used wherever a button starts a job.
   import * as k from "./knowledge.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
 
   /** @type {{ id: number, ondone?: (job: any) => void }} */
@@ -12,20 +13,21 @@
 
   $effect(() => {
     const want = id;
-    let stop = false;
-    const tick = async () => {
-      try {
-        const s = await k.helperStatus();
-        job = s.jobs.find((/** @type {any} */ j) => j.id === want) ?? null;
-        error = s.error;
-        if (job && !job.live) return ondone?.(job);
-      } catch (e) {
-        error = k.why(e);
-      }
-      if (!stop) setTimeout(tick, 1000);
-    };
-    tick();
-    return () => (stop = true);
+    const stop = poll(
+      async () => {
+        try {
+          const s = await k.helperStatus();
+          job = s.jobs.find((/** @type {any} */ j) => j.id === want) ?? null;
+          error = s.error;
+          if (job && !job.live) (stop(), ondone?.(job));
+        } catch (e) {
+          error = k.why(e);
+        }
+      },
+      1000,
+      0,
+    );
+    return stop;
   });
 </script>
 

@@ -21,12 +21,33 @@ pub fn reads(format: Format) -> bool {
 /// whether it is the Crawford game.
 pub fn read_at(t: &Table, i: u32) -> io::Result<Read> {
     if t.format == Format::Backgammon {
-        // As much of the file as the table listed games from (`scan`).
-        let mut bytes = vec![];
-        crate::chess::games::open_regular(&t.path)?.take(bragd_gamefiles::chess::scan::MAX_GAME as u64).read_to_end(&mut bytes)?;
-        let m = bragd_gamefiles::backgammon::parse(&bragd_gamefiles::chess::scan::text(&bytes));
+        // Once for all the games: the whole match is parsed to read one.
+        let m = t.backgammon.get_or_init(|| {
+            use bragd_gamefiles::chess::scan::MAX_GAME;
+            // As much of the file as the table listed games from (`scan`), and a byte more to
+            // tell whether the file goes on past it.
+            let mut bytes = vec![];
+            crate::chess::games::open_regular(&t.path).and_then(|f| f.take(MAX_GAME as u64 + 1).read_to_end(&mut bytes)).map_err(|e| (e.kind(), e.to_string()))?;
+            let cut = bytes.len() > MAX_GAME as usize;
+            bytes.truncate(MAX_GAME as usize);
+            #[cfg(test)]
+            tests::PARSED.lock().unwrap().push(t.path.clone());
+            let mut m = bragd_gamefiles::backgammon::parse(&bragd_gamefiles::chess::scan::text(&bytes));
+            // The game the cut falls in is not read, rather than read cut short (#767).
+            // shortcut: the last game listed counts as cut even when it ends just before the
+            // cut; reading on to the next game's start would tell, if that ever matters.
+            if cut {
+                m.games.pop();
+            }
+            Ok(Box::new(m))
+        });
+        let m = m.as_ref().map_err(|(kind, e)| io::Error::new(*kind, e.clone()))?;
         let g = m.games.get(i as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
-        return Ok(backgammon(&m, g));
+        return Ok(backgammon(m, g));
+    }
+    // A game longer than `text` reads is not read cut short (#767).
+    if !t.has_all_of(i) {
+        return Err(io::ErrorKind::UnexpectedEof.into());
     }
     read(t.format, &t.text(i)?).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
@@ -277,6 +298,23 @@ mod tests {
         assert_eq!((r.game.moves.len(), r.stop), (2, Some(Stop::Word("1-30".into()))));
         let r = read(Format::Ur, "[Variant \"nine\"]\n\n1. 2: 0-2 *").unwrap();
         assert_eq!((r.game.moves.len(), r.stop), (0, Some(Stop::Tag("Variant".into()))));
+    }
+
+    /// The files `read_at` parsed a backgammon match of, once each time.
+    pub(super) static PARSED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+    /// A backgammon match file is read and parsed once for all its games, not once a game.
+    #[test]
+    fn a_match_file_is_parsed_once_for_all_its_games() {
+        use crate::library::{Library, tests::Dir};
+        let d = Dir::new("match-once");
+        let games: String = (1..=50).map(|n| format!(" Game {n}\n Anna : 0                       Bram : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n      Wins 1 point\n\n")).collect();
+        let file = d.0.join("long.mat");
+        std::fs::write(&file, format!(" 0 point match\n\n{games}")).unwrap();
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        let got = lib.import(&file, "club", &|| false, &mut |_| {}).unwrap();
+        assert_eq!((got.read, got.skipped), (50, 0));
+        assert_eq!(PARSED.lock().unwrap().iter().filter(|p| **p == file).count(), 1);
     }
 
     /// A file imported into a Library is replayed there to its last turn, on its board.

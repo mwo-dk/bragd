@@ -38,6 +38,9 @@ pub struct Verifier {
 /// How often an unknown key id may make the JWKS be read again.
 const REFRESH: Duration = Duration::from_secs(60);
 
+/// The longest a JWKS read may take, connecting and reading together.
+const JWKS_TIMEOUT: Duration = Duration::from_secs(5);
+
 impl Verifier {
     pub fn new(secret: Option<&str>, jwks_url: Option<&str>) -> Verifier {
         Verifier {
@@ -104,21 +107,27 @@ impl Verifier {
     }
 
     /// The key `kid` for `alg`, reading the JWKS again when it is not known (at most once a
-    /// minute, so a stream of made-up ids cannot make the server hammer Supabase).
+    /// minute, so a stream of made-up ids cannot make the server hammer Supabase). The read
+    /// runs without the lock and with a time limit, so a slow JWKS holds up no other check.
     fn key(&self, kid: &str, alg: &str) -> Result<Key, String> {
         let find = |keys: &[Key]| keys.iter().find(|k| k.kid == kid && k.alg == alg).cloned();
-        let mut held = self.keys.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(k) = find(&held.0) {
-            return Ok(k);
+        {
+            let mut held = self.keys.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(k) = find(&held.0) {
+                return Ok(k);
+            }
+            if self.jwks_url.is_none() || held.1.is_some_and(|at| at.elapsed() < REFRESH) {
+                return Err("unknown key".into());
+            }
+            held.1 = Some(Instant::now());
         }
-        let Some(url) = &self.jwks_url else { return Err("unknown key".into()) };
-        if held.1.is_some_and(|at| at.elapsed() < REFRESH) {
-            return Err("unknown key".into());
-        }
-        held.1 = Some(Instant::now());
-        let body = ureq::get(url).call().map_err(|e| format!("JWKS: {e}"))?.body_mut().read_to_string().map_err(|e| format!("JWKS: {e}"))?;
-        held.0 = parse_jwks(&body)?;
-        find(&held.0).ok_or_else(|| "unknown key".into())
+        let url = self.jwks_url.as_deref().unwrap_or_default();
+        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(JWKS_TIMEOUT)).build().into();
+        let body = agent.get(url).call().map_err(|e| format!("JWKS: {e}"))?.body_mut().read_to_string().map_err(|e| format!("JWKS: {e}"))?;
+        let keys = parse_jwks(&body)?;
+        let found = find(&keys);
+        self.keys.lock().unwrap_or_else(|e| e.into_inner()).0 = keys;
+        found.ok_or_else(|| "unknown key".into())
     }
 }
 
@@ -227,5 +236,45 @@ mod tests {
         let c = if &t[i..=i] == "A" { "B" } else { "A" };
         let flipped = format!("{}{c}{}", &t[..i], &t[i + 1..]);
         assert!(v.check_at(&flipped, NOW).is_err());
+    }
+
+    #[test]
+    fn jwt_stalled_jwks_does_not_hold_up_other_checks() {
+        let rng = aws_lc_rs::rand::SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref()).unwrap();
+        let point = pair.public_key().as_ref();
+        let jwks = serde_json::json!({ "keys": [{ "kty": "EC", "crv": "P-256", "kid": "k1",
+            "x": B64.encode(&point[1..33]), "y": B64.encode(&point[33..]) }] });
+        let sign = |kid: &str| {
+            let signed = format!("{}.{}", B64.encode(format!(r#"{{"alg":"ES256","kid":"{kid}"}}"#)), B64.encode(user_claims(id(), NOW + 60).to_string()));
+            let sig = pair.sign(&rng, signed.as_bytes()).unwrap();
+            format!("{signed}.{}", B64.encode(sig.as_ref()))
+        };
+        // A JWKS address that accepts and never answers.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/jwks", listener.local_addr().unwrap());
+        let v = std::sync::Arc::new(Verifier::new(None, Some(&url)));
+        // k1 is known, but the keys were never fetched, so an unknown id may fetch.
+        v.keys.lock().unwrap().0 = parse_jwks(&jwks.to_string()).unwrap();
+        let (stalled, unknown, known) = (sign("made-up"), sign("other"), sign("k1"));
+        let first = std::thread::spawn({
+            let v = v.clone();
+            move || v.check_at(&stalled, NOW)
+        });
+        let (held, _) = listener.accept().unwrap(); // the first check is now reading the JWKS
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send((v.check_at(&known, NOW), v.check_at(&unknown, NOW))).unwrap());
+        // Hang guard only: before the fix the second thread waits for the lock forever.
+        let (known, unknown) = rx.recv_timeout(Duration::from_secs(30)).expect("a check waited on the stalled JWKS read");
+        assert_eq!(known.unwrap().id, id());
+        assert_eq!(unknown.unwrap_err(), "unknown key", "a second fetch within the minute is refused");
+        assert!(!first.is_finished(), "the first check is still reading the stalled JWKS");
+        // The stalled read gives up on its own time limit while the listener still holds it open.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(first.join().unwrap()).unwrap());
+        let err = rx.recv_timeout(Duration::from_secs(30)).expect("the JWKS read has no time limit").unwrap_err();
+        assert!(err.starts_with("JWKS"), "{err}");
+        drop(held);
     }
 }

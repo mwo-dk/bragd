@@ -25,13 +25,14 @@ WORKDIR /src
 RUN curl -fsSLo pf.tar.gz https://github.com/official-pikafish/Pikafish/archive/refs/tags/Pikafish-2026-09-06.tar.gz \
  && echo "4d905f5bb9d96632900aa88505d816e2d5997919e1375077a591cfeb0e6c7a10  pf.tar.gz" | sha256sum -c - \
  && tar xzf pf.tar.gz --strip-components=1 && rm pf.tar.gz
-# In src/ before the build, so its own scripts/net.sh fetches nothing.
+# In src/ before the build, so its own scripts/net.sh fetches nothing; the build runs without
+# network, so it cannot.
 RUN curl -fsSLo pf.7z https://github.com/official-pikafish/Pikafish/releases/download/Pikafish-2026-09-06/Pikafish.2026-09-06.7z \
  && echo "41952bbfe2520faceb5902c69e6ab4845cc999841d2b49a95cc1be7867a25e5b  pf.7z" | sha256sum -c - \
  && 7z e -osrc pf.7z pikafish.nnue NNUE-License.md >/dev/null && rm pf.7z \
  && echo "7d13d73569a9b571ba0eb20cf1596247bc2a42738967e61afef6482b231e900e  src/pikafish.nnue" | sha256sum -c -
 # Any CPU of its kind: SSE4.1 and POPCNT on amd64, plain ARMv8 on arm64.
-RUN cd src \
+RUN --network=none cd src \
  && arch=$([ "$TARGETARCH" = arm64 ] && echo armv8 || echo x86-64-sse41-popcnt) \
  && make -j"$(nproc)" build ARCH="$arch" COMP=gcc EXTRALDFLAGS=-static EXTRACXXFLAGS=-U_FORTIFY_SOURCE \
  && strip pikafish \

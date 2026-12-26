@@ -121,6 +121,8 @@ free_below = 5000000000
 
 A mistake costs only its area. If `[look]` has a value of the wrong type, `[look]` keeps its defaults and the rest of the file is used as you wrote it. A notice names the area and what is wrong, until you mend it or close the notice. A file that is not TOML at all gives the defaults, with a notice.
 
+A file Bragd cannot read, such as one with text that is not UTF-8 or one you may not read, also gives the defaults with a notice. Nothing is saved over it, so changing a setting or removing an Engine says why it failed until you mend the file.
+
 Settings still save while a mistake of your own is in the file, as long as the save does not add a new one.
 
 A key or area Bragd does not know, such as one from a newer version, is ignored and left in the file.

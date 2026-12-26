@@ -4,6 +4,7 @@
   // webview's own WebRTC, while Rust says a channel is open for both. Nothing is recorded.
   import { onDestroy } from "svelte";
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
 
   /** @type {{ call: any }} */
@@ -11,8 +12,8 @@
 
   /** @type {RTCPeerConnection | null} */
   let pc = null;
-  /** @type {ReturnType<typeof setInterval> | undefined} */
-  let timer;
+  /** Stops taking signals. @type {(() => void) | undefined} */
+  let stopPump;
   let makingOffer = false;
   let mediaError = $state("");
   /** @type {HTMLVideoElement | undefined} */
@@ -45,7 +46,7 @@
         makingOffer = false;
       }
     };
-    timer = setInterval(pump, 300);
+    stopPump = poll(pump, 300);
   }
 
   /** The other machine's offers, answers and candidates, by WebRTC's "perfect negotiation". */
@@ -99,7 +100,7 @@
   }
 
   function teardown() {
-    clearInterval(timer);
+    stopPump?.();
     for (const track of local.getTracks()) {
       track.stop();
       local.removeTrack(track);

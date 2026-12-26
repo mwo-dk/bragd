@@ -86,7 +86,7 @@ fn rows_with(db: &Db, id: uuid::Uuid) -> Vec<String> {
 }
 
 fn delete(db: &Db, u: &User, keep: bool) -> (u16, Value) {
-    db.service.handle("DELETE", "/v1/me", Some(&format!("Bearer {}", u.token)), &json!({ "keep_games": keep }).to_string())
+    db.service.handle(crate::support::LOCAL, "DELETE", "/v1/me", Some(&format!("Bearer {}", u.token)), &json!({ "keep_games": keep }).to_string())
 }
 
 fn deleting_an_account_leaves_no_row_with_its_id(pg: &Pg) {

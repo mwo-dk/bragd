@@ -216,5 +216,13 @@ It is the Crawford game. When a player first comes within 1 point of winning the
 
 Members of the Club and the players whose Game is not on. It is kept on the Bragd server with the Tournament. Watching with a public code shows no Chat.
 
+#### Why does a result take a few seconds to reach the standings?
+
+The server moves every running Tournament on every 5 seconds: it records the results of the Games that ended, the forfeits that are due and the next Round. A paused Tournament waits until the director resumes it. Watching only reads the Tournament, so however many people watch, the server does the same work.
+
+#### Why does watching with a code say it is more than the server allows?
+
+One address may watch with codes about twice a second, so a shared code cannot slow the server down for the players. Bragd asks every 3 seconds, which leaves room for a whole household behind one address. Wait a moment and it goes on.
+
 ---
 [← Previous: Team Leagues](leagues.md) · [Next: Club arenas →](arenas.md)

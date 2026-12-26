@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- A position with a bar and borne-off count that add past 255 for one side is refused instead of wrapping round to a valid total.
+
 ## 0.2.0 (2026-12-23)
 
 - **Breaking.** `CubeError::MustTake`: a beavered cube must be taken. `CubeError` and `PlayError` are `#[non_exhaustive]`, so a later error is an addition.

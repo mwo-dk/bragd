@@ -25,15 +25,63 @@ pub struct Service {
     pub public: Public,
     pub turn: Turn,
     pub limits: Limits,
+    /// The public watch links' limits, for each address: they need no sign-in.
+    pub watchers: Limits<std::net::IpAddr>,
+    /// The proxies whose `X-Forwarded-For` names the client (`BRAGD_SERVER_PROXIES`).
+    pub proxies: Vec<Net>,
+}
+
+/// An address range: an address and how many of its leading bits count.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Net(std::net::IpAddr, u8);
+
+impl Net {
+    /// `127.0.0.1`, `10.0.0.0/8` or `fd00::/8`; an IPv4 address in IPv6 form is taken as IPv4.
+    pub fn parse(s: &str) -> Option<Net> {
+        let (a, bits) = s.trim().split_once('/').map_or((s.trim(), None), |(a, b)| (a, Some(b)));
+        let a: std::net::IpAddr = a.parse::<std::net::IpAddr>().ok()?.to_canonical();
+        let max = if a.is_ipv4() { 32 } else { 128 };
+        let bits = bits.map_or(Some(max), |b| b.parse().ok().filter(|b| *b <= max))?;
+        Some(Net(a, bits))
+    }
+
+    /// A comma-separated list; none given is the host's own loopback.
+    pub fn list(s: &str) -> Result<Vec<Net>, String> {
+        if s.trim().is_empty() {
+            return Ok(vec![Net(std::net::Ipv4Addr::LOCALHOST.into(), 8), Net(std::net::Ipv6Addr::LOCALHOST.into(), 128)]);
+        }
+        s.split(',').map(|n| Net::parse(n).ok_or_else(|| format!("not an address or range: {n}"))).collect()
+    }
+
+    pub fn contains(&self, a: std::net::IpAddr) -> bool {
+        let keep = |bits: u8, width: u8| if bits == 0 { 0 } else { u128::MAX << (width - bits) };
+        match (self.0, a.to_canonical()) {
+            (std::net::IpAddr::V4(n), std::net::IpAddr::V4(a)) => (u128::from(u32::from(n)) ^ u128::from(u32::from(a))) & keep(self.1, 32) & u128::from(u32::MAX) == 0,
+            (std::net::IpAddr::V6(n), std::net::IpAddr::V6(a)) => (u128::from(n) ^ u128::from(a)) & keep(self.1, 128) == 0,
+            _ => false,
+        }
+    }
+}
+
+/// Whose bucket a watcher's request counts in: an IPv4 address, or an IPv6 address's /64, which
+/// one host is usually given whole.
+fn watcher(a: std::net::IpAddr) -> std::net::IpAddr {
+    match a.to_canonical() {
+        std::net::IpAddr::V6(v6) => std::net::Ipv6Addr::from(u128::from(v6) & (u128::MAX << 64)).into(),
+        v4 => v4,
+    }
 }
 
 /// A token bucket for each caller: `burst` requests at once, then `per_second` more each second.
 /// Kept in memory: a restart forgets it, which costs a flooder nothing they could not get anyway.
-pub struct Limits {
+pub struct Limits<K = uuid::Uuid> {
     burst: f64,
     per_second: f64,
-    buckets: std::sync::Mutex<std::collections::HashMap<uuid::Uuid, (f64, std::time::Instant)>>,
+    buckets: std::sync::Mutex<std::collections::HashMap<K, (f64, std::time::Instant)>>,
 }
+
+/// Now, in SQL: the moment a tick was given ([`Service::tick_at`]), or the database's own clock.
+pub(crate) const NOW: &str = "coalesce(nullif(current_setting('bragd.now', true), '')::timestamptz, now())";
 
 /// The service's own limits: plenty for a player, Realtime's nudges included.
 const BURST: f64 = 120.0;
@@ -45,16 +93,26 @@ impl Default for Limits {
     }
 }
 
+/// For each address watching: Bragd asks every 3 seconds, so this leaves room for a household.
+const WATCH_BURST: f64 = 30.0;
+const WATCH_PER_SECOND: f64 = 2.0;
+
+impl Default for Limits<std::net::IpAddr> {
+    fn default() -> Self {
+        Limits::new(WATCH_BURST, WATCH_PER_SECOND)
+    }
+}
+
 /// Callers remembered before the full buckets are forgotten.
 const CALLERS: usize = 10_000;
 
-impl Limits {
-    pub fn new(burst: f64, per_second: f64) -> Limits {
+impl<K: std::hash::Hash + Eq> Limits<K> {
+    pub fn new(burst: f64, per_second: f64) -> Self {
         Limits { burst, per_second, buckets: Default::default() }
     }
 
     /// Whether `who` may make a request at `now`, which then counts.
-    pub fn allow(&self, who: uuid::Uuid, now: std::time::Instant) -> bool {
+    pub fn allow(&self, who: K, now: std::time::Instant) -> bool {
         let mut m = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
         let fill = |(tokens, at): (f64, std::time::Instant)| (tokens + now.saturating_duration_since(at).as_secs_f64() * self.per_second).min(self.burst);
         if m.len() >= CALLERS {
@@ -105,16 +163,17 @@ pub(crate) type Res = Result<Value, Error>;
 pub const MAX_BODY: usize = 64 * 1024;
 
 impl Service {
-    /// Answers `method path` with `body`, for the caller of the `Authorization` header.
-    pub fn handle(&self, method: &str, path: &str, authorization: Option<&str>, body: &str) -> (u16, Value) {
-        let out = self.route(method, path, authorization, body);
+    /// Answers `method path` with `body`, for the caller of the `Authorization` header, whose
+    /// request came from the address `from`.
+    pub fn handle(&self, from: std::net::IpAddr, method: &str, path: &str, authorization: Option<&str>, body: &str) -> (u16, Value) {
+        let out = self.route(from, method, path, authorization, body);
         match out {
             Ok(v) => (200, v),
             Err(Error(status, code)) => (status, json!({ "error": code })),
         }
     }
 
-    fn route(&self, method: &str, path: &str, authorization: Option<&str>, body: &str) -> Res {
+    fn route(&self, from: std::net::IpAddr, method: &str, path: &str, authorization: Option<&str>, body: &str) -> Res {
         let path = path.split('?').next().unwrap_or_default();
         if (method, path) == ("GET", "/v1/config") {
             let p = &self.public;
@@ -122,6 +181,9 @@ impl Service {
         }
         // A Tournament's public watch link: read only, for anyone who has it.
         if let ("GET", Some(code)) = (method, path.strip_prefix("/v1/watch/")) {
+            if !self.watchers.allow(watcher(from), std::time::Instant::now()) {
+                return Err(Error(429, "too_often"));
+            }
             return crate::tournaments::watch(self, code);
         }
         let token = authorization.and_then(|a| a.strip_prefix("Bearer ")).ok_or(Error(401, "signed_out"))?;
@@ -447,10 +509,12 @@ impl Game {
     /// The Game `id`, locked until the transaction ends. The caller has stepped out of their role.
     pub(crate) fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Game, Error> {
         let row = tx.query_one(
-            "select first, second, challenger, variant, status, draw_offer, initial, clock_ms, increment_ms, rated, left_first, left_second, clock_side, \
-             coalesce((extract(epoch from now() - turn_started) * 1000)::bigint, 0), tournament_id, \
-             coalesce((select t.arena_s is not null from public.tournaments t where t.id = tournament_id), false), berserk_first, berserk_second \
-             from public.games where id = $1 for update",
+            &format!(
+                "select first, second, challenger, variant, status, draw_offer, initial, clock_ms, increment_ms, rated, left_first, left_second, clock_side, \
+                 coalesce((extract(epoch from {NOW} - turn_started) * 1000)::bigint, 0), tournament_id, \
+                 coalesce((select t.arena_s is not null from public.tournaments t where t.id = tournament_id), false), berserk_first, berserk_second \
+                 from public.games where id = $1 for update"
+            ),
             &[&id],
         )?;
         // A Game left by a deleted player has ended: nothing more is done in it.
@@ -806,6 +870,30 @@ fn random_bit() -> bool {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_range_holds_its_addresses_only() {
+        let net = |s| Net::parse(s).unwrap();
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        assert!(net("10.88.0.0/16").contains(ip("10.88.0.1")));
+        assert!(!net("10.88.0.0/16").contains(ip("10.89.0.1")));
+        assert!(net("192.168.1.0/24").contains(ip("::ffff:192.168.1.20")), "an IPv4 address in IPv6 form");
+        assert!(net("fd00::/8").contains(ip("fd12::1")) && !net("fd00::/8").contains(ip("fe80::1")));
+        assert!(net("0.0.0.0/0").contains(ip("203.0.113.9")) && !net("0.0.0.0/0").contains(ip("::1")));
+        assert!(net("127.0.0.1").contains(ip("127.0.0.1")) && !net("127.0.0.1").contains(ip("127.0.0.2")));
+        assert_eq!((Net::parse("10.0.0.0/33"), Net::parse("nonsense")), (None, None));
+        assert!(Net::list("").unwrap().iter().any(|n| n.contains(ip("::1"))));
+        assert!(Net::list("10.0.0.1, bad").is_err());
+    }
+
+    #[test]
+    fn watchers_of_one_ipv6_network_share_a_bucket() {
+        let ip = |s: &str| watcher(s.parse().unwrap());
+        assert_eq!(ip("2001:db8:1:2::1"), ip("2001:db8:1:2:ffff::9"), "one /64");
+        assert_ne!(ip("2001:db8:1:2::1"), ip("2001:db8:1:3::1"));
+        assert_ne!(ip("203.0.113.1"), ip("203.0.113.2"), "IPv4 by the whole address");
+        assert_eq!(ip("::ffff:203.0.113.1"), ip("203.0.113.1"));
+    }
 
     #[test]
     fn a_caller_gets_a_burst_then_a_steady_rate() {

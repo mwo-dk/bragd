@@ -3,6 +3,7 @@
   // show the pairings on a second screen, enter and correct results, and publish. Rust decides
   // every pairing, warning, tiebreak and export (bragd_clubs::tournament); this page draws it.
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t, num, when, today } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import { tabKeys } from "./tabs.js";
@@ -272,8 +273,7 @@
   }
   $effect(() => {
     if (!T?.online || !director) return;
-    const timer = setInterval(() => bringHome(true), 10000);
-    return () => clearInterval(timer);
+    return poll(() => bringHome(true), 10000);
   });
 </script>
 

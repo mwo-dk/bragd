@@ -3,6 +3,7 @@
   // asked for first, nothing fetched until you say so) and the Lichess fallback. Rust plans,
   // fetches and counts; this page shows it and passes the choices back.
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t, num } from "./i18n.svelte.js";
 
   /** @type {{ snap: any, save: (name: string, value: any) => Promise<any> }} */
@@ -23,8 +24,7 @@
   load();
   $effect(() => {
     if (!page?.job.set || page.job.finished) return;
-    const id = setInterval(load, 1000);
-    return () => clearInterval(id);
+    return poll(load, 1000);
   });
 
   const setName = (/** @type {string} */ s) => t(`tablebases.set.${s}`);

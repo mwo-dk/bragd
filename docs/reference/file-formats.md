@@ -20,7 +20,7 @@ Where each file lives is in [Files on disk](files.md).
 | `config.toml` | TOML | the top-level key `format` | 1 | `bragd_core::config::FORMAT` |
 | `engine-options.toml` | TOML | the top-level key `format` | 1 | `bragd_engines::options::FORMAT` |
 | `state.json` | JSON | the key `format` | 1 | `bragd_core::state::FORMAT` |
-| A Library (`.bragd`) | SQLite | `PRAGMA user_version` | 3 | `bragd_library::library::FORMAT` |
+| A Library (`.bragd`) | SQLite | `PRAGMA user_version` | 5 | `bragd_library::library::FORMAT` |
 | A Club file (`.bragd-club`), its `.lock` file, and the Tournaments and Leagues it keeps as JSON | SQLite | `PRAGMA user_version` | 1 | `bragd_clubs::club::FORMAT` |
 | `positions.sqlite`, the [Position store](../knowledge/position-store.md) | SQLite | `PRAGMA user_version` | 3 | `bragd_positions::FORMAT` |
 | A Position store export (`.parquet`) | Parquet | the file's metadata key `bragd.format` | 1 | `bragd_positions::parquet::FORMAT` and `from_parquet` |
@@ -30,7 +30,7 @@ Where each file lives is in [Files on disk](files.md).
 | An online Tournament on the Bragd server (`public.tournaments.state`) | JSON in Postgres | the key `format` | 1 | `bragd_clubs::export::FORMAT`, the same as a bundle's; the tables themselves change only by a new file in `supabase/migrations/` |
 | The Helper's `state.json` | JSON | the key `format` | 1 | `bragd_helper::jobs::FORMAT` |
 | `peers.json` | JSON | a list is version 1; a later version is an object with `format` | 1 | `bragd_peers::node::FORMAT` |
-| A Foreign database's games table (`<cache>/bragd/chess/tables/<hash>/rows` and `names`) | Binary: 52 bytes a Game in `rows`; the names, then the count, in `names` | byte 7 of `names` | 1 | `bragd_library::chess::kept::VERSION`; a table from another version is made again |
+| A Foreign database's games table (`<cache>/bragd/chess/tables/<hash>/rows` and `names`) | Binary: 52 bytes a Game in `rows`; the names, then the count, in `names` | byte 7 of `names` | 2 | `bragd_library::chess::kept::VERSION`; a table from an older version is made again. One from a newer Bragd is left as it is: the database is read, but its table is not kept |
 | An Ur solved table (`ur/<rule set>.urt`) | Binary: a header, then a 16-bit chance a position | the header's bytes 8–11 | 1 | `bragd_engines::ur_table::VERSION`; a table from another version is made again |
 | `key.pk8` | PKCS #8 | the standard's own | — | none: a standard format |
 
@@ -42,6 +42,7 @@ These files are not versioned, because no Bragd reads them back across versions:
 |---|---|
 | `helper.lock`, `helper.sock`, `helper.addr` | Made again each time the Helper starts. The Helper and a window check each other's version when they connect |
 | `helper.log` | Written for you to read, never read by Bragd |
+| `<library>-import` | Held by a big import of a Library while it leaves work for its end, and gone once that work is done. It names the first Game the import left work for. A record that cannot be read, or one an older Bragd left, makes the next open do the full recovery: every Game's positions checked, the indexes made, and Near-duplicates looked for among every Game, with no limit on the candidates a search reads. An older Bragd ignores what it holds |
 | Exports: PGN, TRF, HTML, a Library's Parquet | Standard formats for other programs. Bragd does not read them back as its own |
 | Downloads: Sources, tablebases, networks | Other people's formats, kept as they came |
 

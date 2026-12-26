@@ -7,6 +7,7 @@
   // queue. Rust runs the engine, reads and writes the Position store, and turns its moves into
   // entries.
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
   import { current } from "./current.svelte.js";
@@ -54,10 +55,9 @@
   const polling = $derived(on || !!now?.running);
   $effect(() => {
     if (!polling) return;
-    const id = setInterval(async () => {
+    return poll(async () => {
       now = await api.analysisNow();
     }, 400);
-    return () => clearInterval(id);
   });
 
   // What the tablebase says, for chess with seven pieces or fewer.
@@ -74,11 +74,11 @@
     } else on = true;
   }
 
-  /** @type {ReturnType<typeof setInterval> | undefined} */
+  /** Stops asking how the review stands. @type {(() => void) | undefined} */
   let reviewing;
   // Leaving Analyse stops its engine and its review.
   $effect(() => () => {
-    clearInterval(reviewing);
+    reviewing?.();
     api.analysisStop();
     api.reviewStop();
   });
@@ -88,12 +88,12 @@
       await api.reviewStart({ variant: game.variant, initial: game.initial, entries: [...game.entries] }, engine || null);
       error = "";
       noteCom = {};
-      clearInterval(reviewing);
-      reviewing = setInterval(async () => {
+      reviewing?.();
+      reviewing = poll(async () => {
         review = await api.reviewNow();
         marks = review?.marks ?? [];
         titles = review?.titles ?? [];
-        if (!review || review.done) clearInterval(reviewing);
+        if (!review || review.done) reviewing?.();
       }, 500);
     } catch (e) {
       error = String(e);

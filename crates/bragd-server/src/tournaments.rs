@@ -3,9 +3,10 @@
 //! `bragd_clubs::tournament`, as over the board), starts each board's Game once both players are
 //! there, and records the results as the Games end.
 //!
-//! Time is the database's: how long a Round or a proposal has waited is read from `now()`, and
-//! the service moves a Tournament on whenever someone looks at it and on its own every few
-//! seconds ([`Service::tick`]). So a test moves a Tournament's times back to make time pass.
+//! Time is the database's: how long a Round or a proposal has waited is read from its clock
+//! (`api::NOW`), and the service moves a Tournament on whenever someone looks at it and on its
+//! own every few seconds ([`Service::tick`]). A test gives the tick an exact moment instead
+//! ([`Service::tick_at`]), so no real time passes in its proof.
 //!
 //! An arena (`System::Arena`) has no Rounds: it runs for a fixed time from its start, and
 //! every tick pairs whoever is free and there ([`pairing::arena`]). Each of its Rounds is one
@@ -25,7 +26,7 @@ use bragd_clubs::tournament::{Game as Board, Outcome, Player, Round, Status, Sys
 use postgres::Transaction;
 use serde_json::{Value, json};
 
-use crate::api::{Error, Game, Res, Service, clock, text};
+use crate::api::{Error, Game, NOW, Res, Service, clock, text};
 use crate::db;
 use crate::jwt::Caller;
 
@@ -49,7 +50,7 @@ impl From<bragd_clubs::club::Error> for Error {
     }
 }
 
-/// A Tournament as the service acts on it, locked until the transaction ends.
+/// A Tournament as the service acts on it, locked until the transaction ends, or as read.
 struct Row {
     id: uuid::Uuid,
     /// None for an open arena, which anyone signed in may join.
@@ -77,6 +78,8 @@ struct Row {
     min_rating: Option<i32>,
     max_rating: Option<i32>,
     min_games: i32,
+    /// The state and status as stored, so that saving what did not change writes nothing.
+    stored: (Value, String),
 }
 
 fn parse(mut v: Value) -> Result<Tournament, Error> {
@@ -95,21 +98,33 @@ fn uuid_of(s: &str) -> Result<uuid::Uuid, Error> {
 }
 
 impl Row {
+    /// The Tournament, locked to be moved on and saved.
     fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Row, Error> {
-        let r = tx
-            .query_opt(
-                "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
-                 extract(epoch from now() - round_started)::bigint, extract(epoch from now() - proposed_at)::bigint, invite, watch, \
-                 arena_s, extract(epoch from now() - starts_at)::bigint, min_rating, max_rating, min_games \
-                 from public.tournaments where id = $1 for update",
-                &[&id],
-            )?
-            .ok_or(Error(404, "no_tournament"))?;
+        Row::fetch(tx, id, true)
+    }
+
+    /// The Tournament as it is, to be seen: neither locked nor moved on, as the tick does that.
+    fn read(tx: &mut Transaction, id: uuid::Uuid) -> Result<Row, Error> {
+        Row::fetch(tx, id, false)
+    }
+
+    fn fetch(tx: &mut Transaction, id: uuid::Uuid, lock: bool) -> Result<Row, Error> {
+        let select = format!(
+            "select club_id, director, state, roster, clock_ms, increment_ms, rated, in_loop, loop_s, absent_s, status, \
+             extract(epoch from {NOW} - round_started)::bigint, extract(epoch from {NOW} - proposed_at)::bigint, invite, watch, \
+             arena_s, extract(epoch from {NOW} - starts_at)::bigint, min_rating, max_rating, min_games \
+             from public.tournaments where id = $1{}",
+            if lock { " for update" } else { "" }
+        );
+        let r = tx.query_opt(&select, &[&id])?.ok_or(Error(404, "no_tournament"))?;
+        let state = parse(r.get(2))?;
+        let status: String = r.get(10);
         Ok(Row {
             id,
             club: r.get(0),
             director: r.get(1),
-            state: parse(r.get(2))?,
+            stored: (stamped(&state), status.clone()),
+            state,
             roster: r.get(3),
             clock_ms: r.get(4),
             increment_ms: r.get(5),
@@ -117,7 +132,7 @@ impl Row {
             in_loop: r.get(7),
             loop_s: r.get(8),
             absent_s: r.get(9),
-            status: r.get(10),
+            status,
             since_round: r.get(11),
             since_proposed: r.get(12),
             invite: r.get(13),
@@ -130,11 +145,13 @@ impl Row {
         })
     }
 
-    fn save(&self, tx: &mut Transaction) -> Result<(), Error> {
-        tx.execute(
-            "update public.tournaments set state = $2, status = $3, updated_at = now() where id = $1",
-            &[&self.id, &stamped(&self.state), &self.status],
-        )?;
+    fn save(&mut self, tx: &mut Transaction) -> Result<(), Error> {
+        let now = (stamped(&self.state), self.status.clone());
+        if now == self.stored {
+            return Ok(());
+        }
+        tx.execute("update public.tournaments set state = $2, status = $3, updated_at = now() where id = $1", &[&self.id, &now.0, &now.1])?;
+        self.stored = now;
         Ok(())
     }
 
@@ -275,9 +292,11 @@ impl Row {
         let round = last as i32 + 1;
         let seats = self.seats(tx)?;
         let games = tx.query(
-            "select distinct on (board) board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial, match_game, \
-             extract(epoch from now() - created_at)::bigint, berserk_first, berserk_second \
-             from public.games where tournament_id = $1 and round = $2 order by board, match_game desc",
+            &format!(
+                "select distinct on (board) board, id, status, coalesce(result, ''), coalesce(reason, ''), variant, initial, match_game, \
+                 extract(epoch from {NOW} - created_at)::bigint, berserk_first, berserk_second \
+                 from public.games where tournament_id = $1 and round = $2 order by board, match_game desc"
+            ),
             &[&self.id, &round],
         )?;
         let swap = black_first(&self.state.variant);
@@ -578,13 +597,12 @@ pub(crate) fn route(svc: &Service, caller: &Caller, method: &str, rest: &[&str],
             ("POST", []) => create(tx, me, body),
             ("GET", ["invite", code]) => {
                 let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where invite = $1", &[code])?.ok_or(Error(404, "no_tournament"))?.get(0);
-                let t = Row::load(tx, id)?;
+                let t = Row::read(tx, id)?;
                 Ok(json!({ "id": id.to_string(), "name": t.state.name, "rules": rules(&t) }))
             }
             ("GET", [id]) => {
-                let mut t = Row::load(tx, uuid_of(id)?)?;
+                let t = Row::read(tx, uuid_of(id)?)?;
                 let seen = Seen::of(tx, &t, me)?;
-                t.advance(tx, false)?;
                 view(tx, &t, seen, Some(me))
             }
             ("POST", [id, "join"]) => {
@@ -611,8 +629,7 @@ pub(crate) fn route(svc: &Service, caller: &Caller, method: &str, rest: &[&str],
 pub(crate) fn watch(svc: &Service, code: &str) -> Res {
     svc.pool.as_service(|tx| {
         let id: uuid::Uuid = tx.query_opt("select id from public.tournaments where watch = $1", &[&code])?.ok_or(Error(404, "no_tournament"))?.get(0);
-        let mut t = Row::load(tx, id)?;
-        t.advance(tx, false)?;
+        let t = Row::read(tx, id)?;
         view(tx, &t, Seen { director: false, seat: None, member: false, public: true, moderator: false }, None)
     })
 }
@@ -621,10 +638,31 @@ impl Service {
     /// Moves on every Tournament under way: the forfeits and the next Rounds that are due, and
     /// the flags of players who left. The service calls it every few seconds.
     pub fn tick(&self) -> Result<usize, Error> {
-        let ids: Vec<uuid::Uuid> =
-            self.pool.as_service(|tx| Ok::<_, Error>(tx.query("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= now())", &[])?.iter().map(|r| r.get(0)).collect()))?;
+        self.tick_at(None)
+    }
+
+    /// The tick as if it were `at`, for how long things have waited; `None` is the database's
+    /// own clock. A test sets the moment exactly, so its proof needs no real time to pass.
+    pub fn tick_at(&self, at: Option<std::time::SystemTime>) -> Result<usize, Error> {
+        let at = |tx: &mut Transaction| -> Result<(), Error> {
+            if let Some(at) = at {
+                tx.execute("select set_config('bragd.now', $1::timestamptz::text, true)", &[&at])?;
+            }
+            Ok(())
+        };
+        let ids: Vec<uuid::Uuid> = self.pool.as_service(|tx| {
+            at(tx)?;
+            let due = format!("select id from public.tournaments where status = 'running' or (status = 'open' and starts_at <= {NOW})");
+            Ok::<_, Error>(tx.query(&due, &[])?.iter().map(|r| r.get(0)).collect())
+        })?;
         for &id in &ids {
-            self.pool.as_service(|tx| Row::load(tx, id)?.advance(tx, false))?;
+            // One Tournament that cannot move on holds up none of the others.
+            if let Err(e) = self.pool.as_service(|tx| {
+                at(tx)?;
+                Row::load(tx, id)?.advance(tx, false)
+            }) {
+                eprintln!("tournament {id}: {e:?}");
+            }
         }
         Ok(ids.len())
     }

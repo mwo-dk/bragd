@@ -20,7 +20,7 @@ fn turn_credentials_are_the_callers_own(pg: &Pg) {
     assert_eq!(servers[1]["urls"], json!(["turn:turn.test:3478", "turns:turn.test:5349"]));
     assert!(servers[1]["username"].as_str().unwrap().ends_with(&format!(":{}", anna.id)));
     assert!(!v.to_string().contains("turn-secret"), "the secret never leaves");
-    assert_eq!(db.service.handle("GET", "/v1/turn", None, "").0, 401, "signed-in players only");
+    assert_eq!(db.service.handle(crate::support::LOCAL, "GET", "/v1/turn", None, "").0, 401, "signed-in players only");
 }
 
 fn topic(a: &User, b: &User) -> String {
