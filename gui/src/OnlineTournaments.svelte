@@ -6,6 +6,7 @@
   // Play online below.
   import { onDestroy } from "svelte";
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t, num } from "./i18n.svelte.js";
   import { ask } from "./confirm.js";
   import Scroll from "./Scroll.svelte";
@@ -47,9 +48,7 @@
     if (watchCode) return api.otWatch(watchCode).then((v) => (tv = v), (e) => (error = String(e)));
     return refreshList();
   };
-  refreshList();
-  const timer = setInterval(refresh, 3000);
-  onDestroy(() => clearInterval(timer));
+  onDestroy(poll(refresh, 3000, 0));
 
   async function open(/** @type {string} */ id) {
     const v = await run(() => api.otView(id));

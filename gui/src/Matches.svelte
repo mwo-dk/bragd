@@ -3,6 +3,7 @@
   // to the Helper, and each match's standings, Elo and SPRT as it goes. Rust checks the setup,
   // runs the match and works out every number shown.
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import * as k from "./knowledge.js";
   import { t } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
@@ -58,8 +59,7 @@
   // A match under way shows how far it is.
   $effect(() => {
     if (!page?.matches.some((/** @type {any} */ m) => m.live)) return;
-    const id = setInterval(load, 2000);
-    return () => clearInterval(id);
+    return poll(load, 2000);
   });
 
   const engines = $derived(page?.variants.find((/** @type {any} */ v) => v.key === variant)?.engines ?? []);
