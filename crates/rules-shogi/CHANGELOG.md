@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.1.1 (2026-12-26)
+
 - An SFEN with a hand count over 18 of a piece, or a rank that runs past nine files, is refused instead of overflowing its counter.
 - An SFEN whose move number is as big as it can be no longer overflows on the next move: it stays at its largest.
 
