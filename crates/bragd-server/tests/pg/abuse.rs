@@ -20,7 +20,24 @@ pub const CASES: &[crate::Case] = &[
     ("challenges_cannot_push_games_under_way_out", challenges_cannot_push_games_under_way_out),
     ("old_challenges_and_invites_expire", old_challenges_and_invites_expire),
     ("a_stalled_request_holds_up_nobody", a_stalled_request_holds_up_nobody),
+    ("error_answers_keep_the_database_connection", error_answers_keep_the_database_connection),
 ];
+
+/// Issue 708: an error answer rolls back and keeps its connection, so a player whose requests
+/// keep failing does not make the service open a new connection for each.
+fn error_answers_keep_the_database_connection(pg: &Pg) {
+    let db = pg.fresh();
+    db.user("Anna");
+    let bo = db.user("Bo");
+    let before = db.service.pool.opened();
+    for _ in 0..5 {
+        assert_eq!(db.call(&bo, "PUT", "/v1/me", json!({ "name": "Anna" })), (409, json!({ "error": "taken" })));
+    }
+    let opened = db.service.pool.opened() - before;
+    assert!(opened <= 1, "5 error answers opened {opened} connections");
+    // The kept connection is clean: the next request runs, as Bo.
+    assert_eq!(db.call(&bo, "PUT", "/v1/me", json!({ "name": "Bob" })).0, 200);
+}
 
 /// No API role may truncate, reference or trigger on any table, and `anon` has nothing at all,
 /// whatever Supabase's default privileges granted.

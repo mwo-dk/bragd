@@ -201,10 +201,18 @@ fn stopped() -> io::Error {
 /// `max_ratio` (`stream::games`).
 pub fn rewrite(path: &Path, rules: &[&StripRule], dry_run: bool, max_ratio: u64, stop: &dyn Fn() -> bool) -> io::Result<Rewritten> {
     let mut out = Rewritten { path: path.to_path_buf(), bytes_before: fs::metadata(path)?.len(), dry_run, ..Default::default() };
-    let (mut kept_bytes, mut all_bytes, mut halted) = (0u64, 0u64, false);
-    let mut keep = |f: Format, t: &[u8]| -> Option<bool> {
+    let (mut kept_bytes, mut all_bytes, mut halted, mut refused) = (0u64, 0u64, false, None);
+    let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut keep = |f: Format, t: &[u8], cut: bool| -> Option<bool> {
         if stop() {
             halted = true;
+            return None;
+        }
+        // A cut Game is neither written nor judged: cut, it could look short to a rule and be
+        // stripped, and kept it would lose its rest. The download stays as it is.
+        if cut {
+            let n = out.kept + out.stripped + 1;
+            refused = Some(io::Error::new(io::ErrorKind::InvalidData, format!("Game {n} of {file} is too long to read whole (a line over 1 MiB, or over 16 MiB in all), so the file is left as it is")));
             return None;
         }
         all_bytes += t.len() as u64;
@@ -219,7 +227,10 @@ pub fn rewrite(path: &Path, rules: &[&StripRule], dry_run: bool, max_ratio: u64,
         Some(k)
     };
     if dry_run {
-        stream::file_games(path, max_ratio, stop, &mut |_, f, t| keep(f, t).is_some()).map_err(|e| if stop() { stopped() } else { e })?;
+        stream::file_games(path, max_ratio, stop, &mut |_, f, t, cut| keep(f, t, cut).is_some()).map_err(|e| if stop() { stopped() } else { e })?;
+        if let Some(e) = refused {
+            return Err(e);
+        }
         if halted {
             return Err(stopped());
         }
@@ -230,9 +241,12 @@ pub fn rewrite(path: &Path, rules: &[&StripRule], dry_run: bool, max_ratio: u64,
     let tmp = path.with_file_name(format!(".{name}.strip-{}.tmp", std::process::id()));
     let written = if stream::is_zip(path) { rewrite_zip(path, &tmp, max_ratio, stop, &mut keep) } else { rewrite_file(path, &tmp, max_ratio, stop, &mut keep) };
     match written {
-        Ok(()) if !halted => fs::rename(&tmp, path)?,
+        Ok(()) if !halted && refused.is_none() => fs::rename(&tmp, path)?,
         other => {
             let _ = fs::remove_file(&tmp);
+            if let Some(e) = refused {
+                return Err(e);
+            }
             if !stop() {
                 other?;
             }
@@ -245,9 +259,9 @@ pub fn rewrite(path: &Path, rules: &[&StripRule], dry_run: bool, max_ratio: u64,
 
 /// The games of `r` (a file named `name`) that `keep` keeps, written to `w`. `member`: `r` is
 /// a zip member of that many packed bytes, unpacked as it is read.
-fn filter(name: &str, r: impl io::Read + Send, member: Option<u64>, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8]) -> Option<bool>, w: &mut dyn Write) -> io::Result<()> {
+fn filter(name: &str, r: impl io::Read + Send, member: Option<u64>, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8], bool) -> Option<bool>, w: &mut dyn Write) -> io::Result<()> {
     let mut failed = None;
-    let mut each = |f, t: &[u8]| match keep(f, t) {
+    let mut each = |f, t: &[u8], cut| match keep(f, t, cut) {
         Some(true) => w.write_all(t).map_err(|e| failed = Some(e)).is_ok(),
         Some(false) => true,
         None => false,
@@ -259,13 +273,13 @@ fn filter(name: &str, r: impl io::Read + Send, member: Option<u64>, max_ratio: u
     failed.map_or(Ok(()), Err)
 }
 
-fn rewrite_file(path: &Path, tmp: &Path, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8]) -> Option<bool>) -> io::Result<()> {
+fn rewrite_file(path: &Path, tmp: &Path, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8], bool) -> Option<bool>) -> io::Result<()> {
     let name = path.to_string_lossy();
     let f = packed(&name, File::create(tmp)?, &mut |w| filter(&name, File::open(path)?, None, max_ratio, stop, keep, w))?;
     f.sync_all()
 }
 
-fn rewrite_zip(path: &Path, tmp: &Path, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8]) -> Option<bool>) -> io::Result<()> {
+fn rewrite_zip(path: &Path, tmp: &Path, max_ratio: u64, stop: &dyn Fn() -> bool, keep: &mut dyn FnMut(Format, &[u8], bool) -> Option<bool>) -> io::Result<()> {
     let mut src = zip::ZipArchive::new(File::open(path)?).map_err(io::Error::other)?;
     let mut w = zip::ZipWriter::new(File::create(tmp)?);
     for i in 0..src.len() {
@@ -406,7 +420,7 @@ mod tests {
 
     fn count(path: &Path) -> (u64, u64) {
         let (mut all, mut kept) = (0, 0);
-        crate::stream::file_games(path, 50, &|| false, &mut |_, f, t| {
+        crate::stream::file_games(path, 50, &|| false, &mut |_, f, t, _| {
             all += 1;
             kept += u64::from(strong().keeps(&read_game(f, t)));
             true
@@ -455,5 +469,25 @@ mod tests {
         assert_eq!(std::fs::read(&p).unwrap(), gz(&text));
         let names: Vec<_> = std::fs::read_dir(&d.0).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 2, "{names:?}");
+    }
+
+    /// A Game too long to read whole (a comment line of 2 MiB) is never written cut, nor judged
+    /// cut: a rule that keeps it, and one that would strip its cut text as too short, both
+    /// fail, in a dry run too, and the download stays byte for byte.
+    #[test]
+    fn a_game_too_long_to_read_whole_leaves_the_download_as_it_was() {
+        let d = crate::library::tests::Dir::new("rewrite-long");
+        let long = format!("[Event \"Rated game\"]\n[WhiteElo \"2500\"]\n[BlackElo \"2500\"]\n[Result \"1-0\"]\n\n1. e4 {{{}}} e5\n{}1-0\n\n", "x".repeat(2 << 20), "2. Nf3 Nc6 ".repeat(10));
+        let text = format!("{long}{}", many(20));
+        let p = d.0.join("long.pgn");
+        std::fs::write(&p, &text).unwrap();
+        let plies = StripRule { min_plies: Some(10), ..Default::default() };
+        for (rule, dry_run) in [(strong(), false), (strong(), true), (plies.clone(), false), (plies, true)] {
+            let err = rewrite(&p, &[&rule], dry_run, 50, &|| false).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidData, "{err}");
+            assert!(err.to_string().contains("Game 1 of long.pgn"), "{err}");
+            assert_eq!(std::fs::read(&p).unwrap(), text.as_bytes(), "{rule:?}, dry run {dry_run}");
+            assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 1, "nothing left beside it");
+        }
     }
 }

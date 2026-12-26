@@ -355,7 +355,8 @@ impl Position {
         }
 
         next.to_move = us.other();
-        next.ply += 1;
+        // Saturates: a move number as big as the counter holds is valid SFEN.
+        next.ply = next.ply.saturating_add(1);
         next
     }
 
@@ -422,6 +423,10 @@ impl Position {
                         return None;
                     }
                     file += skip as i16;
+                    // Refused here, before a long run of digits overflows the counter.
+                    if file > FILES as i16 {
+                        return None;
+                    }
                     continue;
                 }
                 if character == '+' {
@@ -448,10 +453,15 @@ impl Position {
         }
 
         if hands != "-" {
+            // At most 18 of a piece in a hand, as `record::Board::from_sfen` caps it.
+            const MOST_IN_HAND: u8 = 18;
             let mut count: u8 = 0;
             for character in hands.chars() {
                 if let Some(digit) = character.to_digit(10) {
                     count = count * 10 + digit as u8;
+                    if count > MOST_IN_HAND {
+                        return None;
+                    }
                     continue;
                 }
                 let role = Role::from_letter(&character.to_ascii_uppercase().to_string())?;
@@ -464,7 +474,8 @@ impl Position {
                     Side::White
                 };
                 let index = Role::IN_HAND.iter().position(|&held| held == role)?;
-                position.hands[side.index()][index] += count.max(1);
+                let held = &mut position.hands[side.index()][index];
+                *held = held.checked_add(count.max(1)).filter(|&n| n <= MOST_IN_HAND)?;
                 count = 0;
             }
         }

@@ -26,7 +26,7 @@ The action is there for every Game family with an Engine: chess and its Variants
 | A Game you open from a Library | Each of its positions once, by the Engine its Variant is analysed with, to the depth in Settings | After the Slices. Only the newest 20 wait; older ones give way |
 | A Game you open from a Foreign database | The same, for chess, xiangqi and shogi, whose positions its board draws. A draughts or go file's Games are queued once they are in a Library | The same |
 
-Whole Libraries are never queued. Within a job the positions that occur most often go first, counted over the Slice's Games.
+Whole Libraries are never queued. Within a job the positions that occur most often go first, counted over the Slice's Games: the newest 100,000 of them, each up to its 40th ply.
 
 ## Setting up a Slice job
 
@@ -69,6 +69,10 @@ It runs one Engine on one thread unless you allow more, only in the hours you se
 #### Does it analyse whole Libraries?
 
 No. Only Slices you mark, and Games you open. A Slice job holds at most the number of positions you ask for.
+
+#### Why are only a Slice's newest Games counted?
+
+Counting every position of every Game in a Slice of millions of Games would fill the temporary folder and keep Bragd busy for a long time. So the most frequent positions are counted over the newest 100,000 Games of the Slice, by when they came into the Library, and over each Game's first 40 plies. The positions many Games share are in the opening, so the list barely changes. To have older Games counted, make a Slice that holds only them.
 
 #### Why does a new Engine version not analyse everything again?
 

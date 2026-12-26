@@ -197,24 +197,37 @@ pub struct Frequent {
     pub count: u32,
 }
 
+/// The most Games of a Slice `frequent` counts: the newest, by id.
+pub const FREQUENT_GAMES: usize = 100_000;
+
+/// The plies of each Game `frequent` counts: the positions many Games share come early, and a
+/// Game's later plies would only add rows to sort (#715).
+pub const FREQUENT_PLIES: i64 = 40;
+
 impl Library {
     /// The positions the Games `ids` of `family` (empty: any) reach most often, at most `top`, the most frequent first,
     /// counted in their `games.keys`; the start position is not among them, nor a position of
     /// a Variant Bragd does not play. Each is played again from one Game that reaches it
     /// (`replay`), the first time it is there: a backgammon position before its roll.
+    /// Only the newest `FREQUENT_GAMES` of `ids` are counted, each up to ply `FREQUENT_PLIES`.
     pub fn frequent(&self, ids: &[i64], family: &str, top: usize) -> Result<Vec<Frequent>> {
+        let mut ids = ids.to_vec();
+        if ids.len() > self.frequent_games {
+            ids.select_nth_unstable_by(self.frequent_games - 1, |a, b| b.cmp(a));
+            ids.truncate(self.frequent_games);
+        }
         let c = self.conn();
         c.execute_batch("CREATE TEMP TABLE IF NOT EXISTS picked (id INTEGER PRIMARY KEY); DELETE FROM temp.picked;")?;
         {
             let mut put = c.prepare_cached("INSERT OR IGNORE INTO temp.picked (id) VALUES (?1)")?;
-            for id in ids {
+            for id in &ids {
                 put.execute([id])?;
             }
         }
         // The catalogue's keys are plain words, safe to write into the statement.
         let known: Vec<String> = bragd_games::VARIANTS.iter().map(|v| format!("'{}'", v.key)).collect();
         let mut st = c.prepare(&format!(
-            "SELECT key_at(g.keys, s.value) AS hash, g.family, g.variant, count(*) AS n, min(g.id) FROM temp.picked k JOIN games g ON g.id = k.id, generate_series(1, length(g.keys) / 8) s \
+            "SELECT key_at(g.keys, s.value) AS hash, g.family, g.variant, count(*) AS n, min(g.id) FROM temp.picked k JOIN games g ON g.id = k.id, generate_series(1, min(length(g.keys) / 8, {FREQUENT_PLIES})) s \
              WHERE g.variant IN ({}) AND (?2 = '' OR g.family = ?2) GROUP BY hash, g.family, g.variant ORDER BY n DESC, hash LIMIT ?1",
             known.join(", ")
         ))?;
@@ -290,6 +303,45 @@ mod tests {
         let one = lib.frequent(&all[3..], "", 10).unwrap();
         assert_eq!((one.len(), one[0].count), (2, 1));
         assert!(lib.frequent(&[], "", 10).unwrap().is_empty());
+    }
+
+    /// Issue 715: `frequent` reads at most `FREQUENT_PLIES` keys of a Game, however long it is,
+    /// and only the newest `frequent_games` Games.
+    #[test]
+    fn frequent_reads_a_bounded_part_of_each_game() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        let d = Dir::new("frequent-bound");
+        let mut lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        // Three Games of 404 plies: a first move of their own, then the knights back and forth.
+        let dance: String = (2..=101).map(|n| format!("{n}. Nf3 Nf6 {}. Ng1 Ng8 ", n + 100)).collect::<String>();
+        let dance = dance.split_whitespace().filter(|w| !w.ends_with('.')).collect::<Vec<_>>();
+        let moves = |first: &str| {
+            let plies: Vec<&str> = [first, "a6"].into_iter().chain(dance.iter().copied()).collect();
+            plies.chunks(2).enumerate().map(|(i, p)| format!("{}. {}", i + 1, p.join(" "))).collect::<Vec<_>>().join(" ")
+        };
+        for first in ["a3", "b3", "c3"] {
+            add(&mut lib, &[], &moves(first), "*");
+        }
+        assert_eq!(lib.keys(1, usize::MAX).unwrap().len(), 402);
+        // `key_at` again, counting each key it reads.
+        let read = std::sync::Arc::new(AtomicU64::new(0));
+        let n = read.clone();
+        lib.conn()
+            .create_scalar_function("key_at", 2, rusqlite::functions::FunctionFlags::SQLITE_UTF8 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC, move |ctx| {
+                n.fetch_add(1, Ordering::Relaxed);
+                let keys = ctx.get::<Vec<u8>>(0)?;
+                let i = usize::try_from(ctx.get::<i64>(1)? - 1).unwrap();
+                Ok(keys.get(i * 8..i * 8 + 8).map(|b| i64::from_be_bytes(b.try_into().unwrap())))
+            })
+            .unwrap();
+        assert!(!lib.frequent(&[1, 2, 3], "", 1000).unwrap().is_empty());
+        let keys = read.swap(0, Ordering::Relaxed);
+        assert!(keys <= 3 * 2 * FREQUENT_PLIES as u64, "{keys} keys read for 3 Games");
+        // Only the newest two: the position after 1. a3 is not counted.
+        lib.frequent_games = 2;
+        let a3 = lib.keys(1, 1).unwrap()[0];
+        let f = lib.frequent(&[1, 2, 3], "", 1000).unwrap();
+        assert!(!f.is_empty() && f.iter().all(|p| p.key != a3), "the oldest Game was counted");
     }
 
     /// Every Family with an Engine has its frequent positions: go's as moves from the empty

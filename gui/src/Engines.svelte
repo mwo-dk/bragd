@@ -4,6 +4,7 @@
   // Bragd does not ship (Pikafish's) shows its licence first; agreeing downloads it. Rust finds,
   // checks, downloads and saves all of it.
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t, i18n } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
   import { modal } from "./choice.js";
@@ -26,8 +27,7 @@
   // A pull or a network download under way shows its progress; a waiting pull, when it tries again.
   $effect(() => {
     if (!page?.engines.some((/** @type {any} */ e) => e.pulling || e.waiting || (e.network?.job && !e.network.job.finished))) return;
-    const id = setInterval(load, 1000);
-    return () => clearInterval(id);
+    return poll(load, 1000);
   });
 
   const stateText = (/** @type {any} */ s) =>

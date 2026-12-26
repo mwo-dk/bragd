@@ -183,7 +183,7 @@ pub fn downloaded(path: &Path) -> bool {
     [helper, downloads].into_iter().flatten().any(|d| path.starts_with(d.canonicalize().unwrap_or(d)))
 }
 
-fn file_name(p: &Path) -> String {
+pub fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 

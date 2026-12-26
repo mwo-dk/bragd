@@ -5,6 +5,7 @@
   // second; nothing here knows a rule.
   import { onDestroy } from "svelte";
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
   import Picker from "./Picker.svelte";
   import Board from "./Board.svelte";
@@ -47,15 +48,7 @@
       (e) => (pollError = String(e)),
     );
   // Quick while a Game's clocks run, slower in the lobby; the next ask waits for the last answer.
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer;
-  let gone = false;
-  const poll = () =>
-    refresh().finally(() => {
-      if (!gone) timer = setTimeout(poll, view?.game && !view.game.over ? 300 : 1000);
-    });
-  poll();
-  onDestroy(() => ((gone = true), clearTimeout(timer)));
+  onDestroy(poll(refresh, () => (view?.game && !view.game.over ? 300 : 1000), 0));
 
   const game = $derived(view?.game ?? null);
   const st = $derived(game?.state ?? null);

@@ -42,6 +42,7 @@ These files are not versioned, because no Bragd reads them back across versions:
 |---|---|
 | `helper.lock`, `helper.sock`, `helper.addr` | Made again each time the Helper starts. The Helper and a window check each other's version when they connect |
 | `helper.log` | Written for you to read, never read by Bragd |
+| `<library>-import` | Held by a big import of a Library while it leaves work for its end, and gone once that work is done. It names the first Game the import left work for. A record that cannot be read, or one an older Bragd left, makes the next open do the full recovery: every Game's positions checked, the indexes made, and Near-duplicates looked for among every Game, with no limit on the candidates a search reads. An older Bragd ignores what it holds |
 | Exports: PGN, TRF, HTML, a Library's Parquet | Standard formats for other programs. Bragd does not read them back as its own |
 | Downloads: Sources, tablebases, networks | Other people's formats, kept as they came |
 
