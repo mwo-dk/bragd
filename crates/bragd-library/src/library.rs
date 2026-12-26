@@ -129,7 +129,9 @@ pub const FORMAT: bragd_core::format::Sqlite = bragd_core::format::Sqlite {
 /// Migration 5 (#756): `duplicate_counts`, filled once, then kept by triggers. A Duplicate is a
 /// Game with more than one Source; a Near-duplicate pair counts for its shorter Game's Family.
 /// A Game deleted takes its own counts away before its rows go (`ON DELETE CASCADE`), so the
-/// triggers on its rows count only rows deleted while their Game stays.
+/// triggers on its rows count only rows deleted while their Game stays. The triggers do not see
+/// `INSERT OR REPLACE` on these rows or an `UPDATE` of their Game ids or a Game's Family: either
+/// would make the counts drift.
 const DUPLICATE_COUNTS: &str = "
 CREATE TABLE duplicate_counts (family TEXT PRIMARY KEY, duplicates INTEGER NOT NULL DEFAULT 0, near_duplicates INTEGER NOT NULL DEFAULT 0);
 INSERT INTO duplicate_counts (family, duplicates)
@@ -1798,7 +1800,9 @@ pub(crate) mod tests {
             assert_eq!(got, (n as u64, n as u64, n as u64, n as u64, 0, 0));
             [DUPLICATES, NEAR_DUPLICATES].map(|q| lib.conn().prepare_cached(q).unwrap().get_status(rusqlite::StatementStatus::VmStep))
         };
-        assert_eq!(steps(2), steps(14), "the work grew with the Library");
+        let (small, big) = (steps(2), steps(14));
+        assert!(small.iter().all(|&s| s > 0), "the counts did not run the kept statements");
+        assert_eq!(small, big, "the work grew with the Library");
     }
 
     /// The kept counts follow every way a Duplicate or a Near-duplicate comes and goes: as
