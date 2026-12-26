@@ -853,6 +853,12 @@ mod tests {
         let r = stored_replay(&s, &[]);
         assert_eq!((r.variant.as_str(), r.steps.len()), ("chess", 4));
         assert_eq!(r.steps[3].label, "2. Qh5");
+        // A line break in a header stays in its tag: it forges no moves.
+        let mut headers = serde_json::Map::new();
+        headers.insert("White".into(), "Smith\n\n1. a4".into());
+        let broken = Stored { headers, ..s.clone() };
+        let r = stored_replay(&broken, &[]);
+        assert_eq!((r.steps.len(), r.steps[3].label.as_str(), r.error.as_str()), (4, "2. Qh5", ""));
         // A Variant Bragd does not play lists its moves.
         let d = Stored { family: "draughts".into(), variant: "gametype-23".into(), moves: vec!["9-13".into()], ..s };
         let r = stored_replay(&d, &[]);
