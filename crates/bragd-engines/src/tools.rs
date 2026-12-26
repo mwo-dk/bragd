@@ -90,6 +90,11 @@ pub fn container_runtime(choice: &str) -> Option<Runtime> {
     if !images_run_on(std::env::consts::OS) {
         return None;
     }
+    // A test names a fake runtime by its full path; Settings only ever stores a name.
+    #[cfg(all(unix, any(test, feature = "fake-program")))]
+    if Path::new(choice).is_absolute() {
+        return Some(Runtime { name: "podman", path: choice.into() });
+    }
     let order: &[&'static str] = match choice {
         "off" => &[],
         "podman" => &["podman"],

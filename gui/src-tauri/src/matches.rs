@@ -150,11 +150,12 @@ fn default_library(cfg: &Config) -> Option<PathBuf> {
 }
 
 pub fn page(cfg: &Config, family: Family, jobs: Result<Vec<Job>, String>) -> Page {
+    let availability = engines::availabilities(cfg);
     let variants = family
         .variants()
         .filter(|v| cfg.variant_on(v.key))
         .map(|v| {
-            let engines = engines::engines_for(cfg, v.key).into_iter().filter(|k| engines::availability(cfg, k).ready()).map(|key| Choice { name: name_of(&key), key }).collect();
+            let engines = engines::engines_for(cfg, v.key).into_iter().filter(|k| availability(k).ready()).map(|key| Choice { name: name_of(&key), key }).collect();
             VariantChoice { key: v.key.to_string(), name: variant_name(v.key), engines }
         })
         .collect();
@@ -173,7 +174,7 @@ pub fn page(cfg: &Config, family: Family, jobs: Result<Vec<Job>, String>) -> Pag
         .collect();
     Page {
         variants,
-        libraries: databases::libraries(cfg, None).into_iter().map(|l| (l.path, l.name)).collect(),
+        libraries: databases::library_files(cfg).iter().map(|p| (p.display().to_string(), databases::file_name(p))).collect(),
         library: default_library(cfg).map(|p| p.display().to_string()).unwrap_or_default(),
         tablebases: family == Family::Chess,
         cpus: std::thread::available_parallelism().map_or(1, |n| n.get()),
@@ -264,6 +265,32 @@ mod tests {
         assert!(book(tiny).deep);
         assert!(!book(PathBuf::from("/nowhere/openings.bin")).deep, "a .bin that is no book");
         assert!(!book(PathBuf::from("/nowhere/openings.txt")).deep);
+    }
+
+    /// Issue 717: the page, asked for every 2 s while a match runs, names the Libraries without
+    /// opening them, and asks the runtime about each image once.
+    #[cfg(unix)]
+    #[test]
+    fn the_page_opens_no_library_and_asks_once_per_image() {
+        let d = std::env::temp_dir().join(format!("bragd-gui-matches-page-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let rt = bragd_engines::fake_program(&d, "podman", &format!("echo \"$*\" >> {}/log\nexit 1", d.display()));
+        // Opening an empty file would make a Library of it.
+        std::fs::write(d.join("empty.bragd"), "").unwrap();
+        let mut cfg = Config::default();
+        cfg.engines.containers = true;
+        cfg.engines.runtime = rt.display().to_string();
+        cfg.knowledge.library = d.display().to_string();
+        let p = page(&cfg, Family::Chess, Ok(vec![]));
+        assert_eq!(p.libraries, [(d.join("empty.bragd").display().to_string(), "empty.bragd".to_string())]);
+        assert_eq!(std::fs::metadata(d.join("empty.bragd")).unwrap().len(), 0, "the Library was opened");
+        let log = std::fs::read_to_string(d.join("log")).unwrap_or_default();
+        let mut lines: Vec<&str> = log.lines().collect();
+        let all = lines.len();
+        lines.sort();
+        lines.dedup();
+        assert_eq!(all, lines.len(), "an image asked about more than once:\n{log}");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     fn setup(kind: Kind) -> Setup {
