@@ -5,6 +5,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 ## Unreleased
 
 - Not breaking: one addition. `chess::pgn::tag_value`: a value as a tag pair holds it, with control characters made spaces. ChessBase, SCID, DhtmlXQ, Senet and Ur games written as text use it, so a line break in a name no longer ends the tag and forges moves (#721).
+- Not breaking: additions only. `chess::table` has the games pass and the kept table that bragd-boards and Bragd share (#731): `Pass` takes the games the scan hands over and stops at `Limits` (games, memory for names and rows held, half-moves in all; and the unpacking ratio its caller heeds), and `Kept` writes the rows and names to two files, which `stored` reads back (`Stored::Whole`, `Newer` or `Unfinished`). The files' format is `table::VERSION` 2, the one Bragd keeps its Foreign databases' tables in.
 
 ## 0.3.1 (2026-12-26)
 

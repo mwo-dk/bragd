@@ -4,6 +4,9 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- **Breaking** (`Limits` gains a field): `Limits` is bragd-gamefiles' `chess::table::Limits`, and `Games` lists through its `table::Pass`: one pass for bragd-boards and Bragd (#731). The new `Limits::plies` caps the half-moves of the games listed, in all (no cap by default). A host that builds `Limits` with every field named adds `plies`, or ends with `..Limits::default()`.
+- `Games::keep` writes Bragd's kept-table format (`table::Kept`, version 2) in place of its own. **Behaviour change**: files kept by 0.2.1 or earlier are not a whole table to this version, so a host's first `keep` after the upgrade lists the source once more and writes them again. Files that hold a table of a newer version give an `InvalidData` error and are left as they are.
+
 ## 0.2.1 (2026-12-26)
 
 Needs bragd-gamefiles 0.3.1 and rules-go 0.1.1.
