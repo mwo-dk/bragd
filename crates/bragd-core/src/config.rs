@@ -502,14 +502,19 @@ impl Config {
         Config::save_values_at(path, vec![(keys, value)])
     }
 
+    /// config.toml's text before a change is written: empty when there is no file. A file that
+    /// cannot be read is an error, so it is never written over with a file made from nothing.
+    fn read_saved(path: &std::path::Path) -> Result<String, String> {
+        match std::fs::read_to_string(path) {
+            Ok(t) => Ok(t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(e) => Err(format!("config: {e}")),
+        }
+    }
+
     /// Sets several values in one write: all of them, or none when one does not fit.
     pub fn save_values_at(path: &std::path::Path, values: Vec<(&[&str], toml_edit::Value)>) -> Result<Config, String> {
-        let old = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(format!("config: {e}")),
-        };
-        let old = FORMAT.upgrade(&old).map_err(|e| e.to_string())?;
+        let old = FORMAT.upgrade(&Config::read_saved(path)?).map_err(|e| e.to_string())?;
         let mut new = old.clone();
         for (keys, value) in values {
             new = Config::edit(&new, keys, value)?;
@@ -527,7 +532,7 @@ impl Config {
     }
 
     pub fn remove_value_at(path: &std::path::Path, keys: &[&str]) -> Result<Config, String> {
-        let old = FORMAT.upgrade(&std::fs::read_to_string(path).unwrap_or_default()).map_err(|e| e.to_string())?;
+        let old = FORMAT.upgrade(&Config::read_saved(path)?).map_err(|e| e.to_string())?;
         let mut doc: toml_edit::DocumentMut = old.parse().map_err(|e| format!("config: {e}"))?;
         let (last, parents) = keys.split_last().ok_or("config: no key")?;
         let mut table: Option<&mut dyn toml_edit::TableLike> = Some(doc.as_table_mut());
@@ -551,8 +556,7 @@ impl Config {
 
     /// `save_disk` to the file at `path`. An item limit no longer given is set to 0, no limit.
     pub fn save_disk_at(path: &std::path::Path, limits: &DiskConfig) -> Result<Config, String> {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
-        let old = Config::lenient(&text).disk;
+        let old = Config::lenient(&Config::read_saved(path)?).disk;
         let n = |v: u64| toml_edit::Value::from(i64::try_from(v).unwrap_or(i64::MAX));
         let keys: Vec<[&str; 3]> = old.items.keys().chain(limits.items.keys()).map(|id| ["disk", "items", id.as_str()]).collect();
         let mut values: Vec<(&[&str], toml_edit::Value)> = vec![(&["disk", "total"], n(limits.total)), (&["disk", "free_below"], n(limits.free_below))];
@@ -613,6 +617,20 @@ mod tests {
         assert_eq!(c2.engines.paths.keys().collect::<Vec<_>>(), ["other"]);
         assert!(std::fs::read_to_string(&p).unwrap().starts_with("format = 1\n# mine"));
         Config::remove_value_at(&p, &["nothing", "here"]).unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_config_that_cannot_be_read_is_never_written_over() {
+        let d = std::env::temp_dir().join(format!("bragd-config-unreadable-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("config.toml");
+        // A Latin-1 comment: not UTF-8, so the file cannot be read as text.
+        let before = b"format = 1\n# \xC6ble\n[engines]\nadded = { mine = \"chess\" }\n[look]\ntheme = \"x\"\n";
+        std::fs::write(&p, before).unwrap();
+        assert!(Config::remove_value_at(&p, &["engines", "added", "mine"]).is_err());
+        assert!(Config::save_disk_at(&p, &DiskConfig::default()).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), before);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

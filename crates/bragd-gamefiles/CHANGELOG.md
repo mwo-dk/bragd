@@ -4,6 +4,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- Not breaking: no API changes. A kept game's `scan::Head::text` is always a prefix of the game: past a line over `MAX_LINE` or one left out for `MAX_GAME`, no later line is added. It is the whole game exactly when `text.len() == len`, so a caller can tell a cut game.
 - A backgammon `.mat` line with many tabs is read in one pass instead of in time that grows with the square of its length.
 
 ## 0.3.0 (2026-12-24)

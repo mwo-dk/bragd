@@ -278,6 +278,8 @@ pub struct Table {
     scid_games: u64,
     /// A ChessBase archive's unpacked files, kept while this reads them (`cbv::hold`).
     _held: Option<super::bases::Held>,
+    /// A backgammon match file, read and parsed once for all its games (`records::read_at`).
+    pub(crate) backgammon: std::sync::OnceLock<Result<Box<bragd_gamefiles::backgammon::Match>, (io::ErrorKind, String)>>,
 }
 
 impl Drop for Table {
@@ -333,7 +335,7 @@ impl Table {
                     if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
                 }, &sh, Format::Pgn, limits, writer, &st))?;
             }
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, backgammon: Default::default() });
         }
         if super::bases::is_cbh(path) {
             // An archive is unpacked first, then read: its bar has both (`scan_cbh`).
@@ -345,7 +347,7 @@ impl Table {
                     .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits, writer, &st))?;
             }
             let _held = super::bases::is_cbv(path).then(|| super::bases::hold(path));
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, backgammon: Default::default() });
         }
         let format = kind(path);
         if let Some(writer) = writer {
@@ -358,7 +360,7 @@ impl Table {
                 index(|each| scan(r, &st, format, true, false, each), &sh, format, limits, writer, &st)
             })?;
         }
-        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None })
+        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, backgammon: Default::default() })
     }
 
     pub fn progress(&self) -> Progress {

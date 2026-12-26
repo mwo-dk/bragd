@@ -5,6 +5,7 @@
   // replayed in Rust from its moves.
   import { onDestroy } from "svelte";
   import * as api from "./api.js";
+  import { poll } from "./poll.js";
   import { setLanguage, t, num } from "./i18n.svelte.js";
   import Board from "./Board.svelte";
   import BackgammonBoard from "./BackgammonBoard.svelte";
@@ -46,9 +47,7 @@
       );
     }
   }
-  refresh();
-  const timer = setInterval(refresh, 2000);
-  onDestroy(() => clearInterval(timer));
+  onDestroy(poll(refresh, 2000, 0));
 
   const clock = (/** @type {any} */ c, /** @type {number} */ side) => {
     if (!c) return "";
