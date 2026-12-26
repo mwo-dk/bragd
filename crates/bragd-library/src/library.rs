@@ -1485,9 +1485,12 @@ const NEAR_CANDIDATES: i64 = 50;
 /// [`NEAR_MIN_PLIES`] on: one search of `games_chain` a ply.
 const SHORTER: &str = "SELECT id, moves FROM games WHERE zobrist_chain_hash IN (SELECT value FROM json_each(?1)) AND family = ?2 AND variant = ?3 AND start IS ?4 AND id != ?5 LIMIT ?6";
 /// The shorter Games the Games in `chains_waiting` may extend: every chain hash of theirs, sorted
-/// first, so that `games_chain` is read in its order, once, not all over the file a ply.
-const WAITING: &str = "WITH w AS MATERIALIZED (SELECT key_at(c.chain, s.value) AS hash, c.game_id FROM chains_waiting c, generate_series(1, length(c.chain) / 8) s ORDER BY 1)
-     SELECT w.game_id, g.id, g.family, g.variant, g.start, g.moves FROM w CROSS JOIN games g ON g.zobrist_chain_hash = w.hash AND g.id != w.game_id";
+/// first, so that `games_chain` is read in its order, once, not all over the file a ply. The
+/// sorted hashes stream from the sort, with no copy of them kept: `LIMIT -1` keeps SQLite from
+/// folding the sort away into the join (`estimate::SORT_BYTES_PER_GAME`).
+const WAITING: &str = "SELECT w.game_id, g.id, g.family, g.variant, g.start, g.moves
+     FROM (SELECT key_at(c.chain, s.value) AS hash, c.game_id FROM chains_waiting c, generate_series(1, length(c.chain) / 8) s ORDER BY 1 LIMIT -1) w
+     CROSS JOIN games g ON g.zobrist_chain_hash = w.hash AND g.id != w.game_id";
 /// The longer Games a Game may be the start of, by its last position: one search of `positions`.
 const LONGER: &str = "SELECT g.id, g.moves FROM positions p JOIN games g ON g.id = p.game_id
      WHERE p.hash = ?1 AND p.ply = ?2 AND p.game_id >= ?8 AND p.game_id != ?7 AND g.ply_count > ?2 AND g.family = ?3 AND g.variant = ?4 AND g.start IS ?5 LIMIT ?6";
@@ -2663,6 +2666,19 @@ pub(crate) mod tests {
         assert_eq!(waiting, 0, "nothing is left waiting");
     }
 
+    /// The end of a big import reads its sorted chain hashes as they come out of the sort, with no
+    /// copy of them on disk, and `games_chain` in their order.
+    #[test]
+    fn the_shorter_games_are_looked_for_without_a_copy_of_the_sorted_chains() {
+        let d = Dir::new("waiting-plan");
+        let lib = Library::open(&d.0.join("lib.bragd")).unwrap();
+        let plan: Vec<String> = lib.conn.prepare(&format!("EXPLAIN QUERY PLAN {WAITING}")).unwrap().query_map([], |r| r.get(3)).unwrap().map(|r| r.unwrap()).collect();
+        assert!(plan.iter().any(|l| l.starts_with("CO-ROUTINE")), "{plan:?}");
+        assert!(plan.iter().any(|l| l == "USE TEMP B-TREE FOR ORDER BY"), "sorted first: {plan:?}");
+        assert!(!plan.iter().any(|l| l.starts_with("MATERIALIZE")), "{plan:?}");
+        assert!(plan.iter().any(|l| l.starts_with("SEARCH g USING INDEX games_chain")), "{plan:?}");
+    }
+
     /// The Near-duplicate pairs of a Library as (the shorter Game's White, the longer Game's moves).
     fn pairs(lib: &Library) -> HashSet<(String, String)> {
         let mut st = lib.conn.prepare("SELECT s.white, l.moves FROM near_duplicates n JOIN games s ON s.id = n.short_id JOIN games l ON l.id = n.long_id").unwrap();
@@ -2725,6 +2741,8 @@ pub(crate) mod tests {
             let left: i64 = lib.conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0)).unwrap();
             assert_eq!(left as usize, LATER_NAMES.len(), "{library} {inside}: every index is back");
             assert!(!lock_path(&path).exists(), "{library} {inside}: the work is done");
+            let waiting: i64 = lib.conn.query_row("SELECT count(*) FROM chains_waiting", [], |r| r.get(0)).unwrap();
+            assert_eq!(waiting, 0, "{library} {inside}: nothing is left waiting");
         }
         // A record that cannot be read after a cut inside the end: a Game of the Library already
         // linked to 60 others, which would fill a search's candidates, gets its 100 new ones too.

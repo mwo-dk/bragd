@@ -8,6 +8,16 @@ use bragd_gamefiles::Progress;
 /// positions: their keys in its row and the index of them (`docs/knowledge/libraries.md`).
 pub const BYTES_PER_GAME: u64 = 4_200;
 
+/// Disk a big import into a bigger Library also takes in the Library while it runs, for one
+/// such Game: its chain hashes from ply 10 on, 8 bytes each, waiting for the end
+/// (`chains_waiting`). Freed at the end, inside the file, for the Games added next to reuse.
+pub const WAITING_BYTES_PER_GAME: u64 = 600;
+
+/// Disk the end of such an import takes in SQLite's temporary folder, for one such Game: its
+/// chain hashes sorted, some 16 bytes each with the Game's id, 70 of them for 80 plies. Gone
+/// once the import ends.
+pub const SORT_BYTES_PER_GAME: u64 = 1_200;
+
 /// Bytes of PGN for one Game, headers and moves: the guess while none of the file is read yet.
 pub const PGN_BYTES_PER_GAME: u64 = 1_000;
 
@@ -25,6 +35,8 @@ pub struct Estimate {
     pub exact: bool,
     /// Disk the Library grows by at most; Games it holds already add nothing.
     pub bytes: u64,
+    /// Disk the import takes at most in SQLite's temporary folder, at its end, and gives back.
+    pub temp: u64,
     /// Seconds the import takes, the quicker and the slower end.
     pub seconds: (u64, u64),
     /// Bytes free on the disk that holds the Library, where the system says.
@@ -47,15 +59,17 @@ impl Estimate {
         Estimate {
             games,
             exact,
-            bytes: games.saturating_mul(BYTES_PER_GAME),
+            bytes: games.saturating_mul(BYTES_PER_GAME + WAITING_BYTES_PER_GAME),
+            temp: games.saturating_mul(SORT_BYTES_PER_GAME),
             seconds: (games.saturating_mul(MICROS_PER_GAME.0) / 1_000_000, games.saturating_mul(MICROS_PER_GAME.1) / 1_000_000),
             free,
         }
     }
 
-    /// The disk holding the Library has less room than the import may take.
+    /// The disk holding the Library has less room than the import may take, its end's sort in
+    /// the temporary folder counted too: on a desktop of one disk that is the same disk.
     pub fn short_of_space(&self) -> bool {
-        self.free.is_some_and(|free| free < self.bytes)
+        self.free.is_some_and(|free| free < self.bytes.saturating_add(self.temp))
     }
 
     /// The import is big enough, or the disk tight enough, to ask before it starts.
@@ -75,7 +89,8 @@ mod tests {
     #[test]
     fn a_file_read_to_its_end_gives_its_count() {
         let e = Estimate::of(&read(1_000_000, 900_000_000, 900_000_000, true), None);
-        assert_eq!((e.games, e.exact, e.bytes), (1_000_000, true, 4_200_000_000));
+        assert_eq!((e.games, e.exact, e.bytes), (1_000_000, true, 4_800_000_000));
+        assert_eq!(e.temp, 1_200_000_000);
         // The measured million in 25 minutes is the quick end.
         assert_eq!(e.seconds, (1_500, 3_000));
         assert!(e.ask());
@@ -94,16 +109,16 @@ mod tests {
     fn a_file_not_yet_read_is_guessed_from_its_size() {
         let e = Estimate::of(&read(0, 0, 13_500_000_000, false), None);
         assert_eq!((e.games, e.exact), (13_500_000, false));
-        // LumbrasGigaBase: some 57 GB, and six hours or more.
-        assert_eq!(e.bytes, 56_700_000_000);
+        // LumbrasGigaBase: some 65 GB at most, and six hours or more.
+        assert_eq!(e.bytes, 64_800_000_000);
         assert_eq!(e.seconds, (20_250, 40_500));
     }
 
     #[test]
     fn a_full_disk_asks_even_for_a_small_import() {
         let small = read(1_000, 1, 1, true);
-        assert!(!Estimate::of(&small, Some(4_200_000)).short_of_space());
-        let tight = Estimate::of(&small, Some(4_199_999));
+        assert!(!Estimate::of(&small, Some(6_000_000)).short_of_space());
+        let tight = Estimate::of(&small, Some(5_999_999));
         assert!(tight.short_of_space() && tight.ask());
         assert!(!Estimate::of(&small, None).ask(), "a system that does not say is not short");
     }
