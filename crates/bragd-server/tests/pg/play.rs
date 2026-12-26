@@ -116,7 +116,7 @@ fn a_rated_game_changes_both_ratings_and_a_casual_one_none(pg: &Pg) {
 fn a_rated_game_left_by_a_deleted_account_is_rated(pg: &Pg) {
     let db = pg.fresh();
     let (anna, bo, _) = playing(&db, json!({ "rated": true }));
-    let (s, _) = db.service.handle("DELETE", "/v1/me", Some(&format!("Bearer {}", anna.token)), &json!({ "keep_games": true }).to_string());
+    let (s, _) = db.service.handle(crate::support::LOCAL, "DELETE", "/v1/me", Some(&format!("Bearer {}", anna.token)), &json!({ "keep_games": true }).to_string());
     assert_eq!(s, 200);
     let st = db.call(&bo, "GET", "/v1/state", json!({})).1;
     assert_eq!((st["games"][0]["result"].as_str(), st["games"][0]["reason"].as_str()), (Some("0-1"), Some("resign")), "{st}");
