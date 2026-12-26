@@ -55,7 +55,6 @@ An import of more than 100,000 Games does not start at once. A box first says wh
 
 ![The Files tab with a large PGN file open and the box before its import: about how many Games, how much disk the Library grows by, roughly how long it takes, and the two buttons](../screenshots/databases-import-check-1100.png)
 *The box before a large import.*
-<!-- screenshot: databases-import-check-1100.png: the box before a large import, its Disk line at 4.8 kB a Game -->
 
 | Line | Where it comes from |
 |---|---|
