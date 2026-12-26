@@ -3,9 +3,9 @@
 //! `bragd_clubs::tournament`, as over the board), starts each board's Game once both players are
 //! there, and records the results as the Games end.
 //!
-//! Time is the database's: how long a Round or a proposal has waited is read from `now()`, and
-//! the service moves a Tournament on whenever someone looks at it and on its own every few
-//! seconds ([`Service::tick`]). A test gives the tick an exact moment instead
+//! Time is the database's: how long a Round or a proposal has waited is read from its clock
+//! (`api::NOW`), and the service moves a Tournament on whenever someone looks at it and on its
+//! own every few seconds ([`Service::tick`]). A test gives the tick an exact moment instead
 //! ([`Service::tick_at`]), so no real time passes in its proof.
 //!
 //! An arena (`System::Arena`) has no Rounds: it runs for a fixed time from its start, and

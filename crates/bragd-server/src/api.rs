@@ -80,10 +80,10 @@ pub struct Limits<K = uuid::Uuid> {
     buckets: std::sync::Mutex<std::collections::HashMap<K, (f64, std::time::Instant)>>,
 }
 
-/// The service's own limits: plenty for a player, Realtime's nudges included.
 /// Now, in SQL: the moment a tick was given ([`Service::tick_at`]), or the database's own clock.
 pub(crate) const NOW: &str = "coalesce(nullif(current_setting('bragd.now', true), '')::timestamptz, now())";
 
+/// The service's own limits: plenty for a player, Realtime's nudges included.
 const BURST: f64 = 120.0;
 const PER_SECOND: f64 = 4.0;
 
