@@ -846,8 +846,13 @@ pub(crate) mod tests {
         assert_eq!(wait(&first).games, 2, "a cut table is not kept");
         let white = first.row(1).unwrap().white;
         let time = std::fs::metadata(&p).unwrap().modified().unwrap();
-        std::fs::write(&p, " ".repeat(TWO.len())).unwrap();
-        std::fs::File::options().write(true).open(&p).unwrap().set_modified(time).unwrap();
+        // The new bytes get their time under another name, then replace the file in one step:
+        // a prune in between (any test's open runs one) must still find the table kept.
+        let next = d.0.join("two.pgn.next");
+        std::fs::write(&next, " ".repeat(TWO.len())).unwrap();
+        std::fs::File::options().write(true).open(&next).unwrap().set_modified(time).unwrap();
+        crate::chess::kept::prune(&crate::chess::kept::root().unwrap_or_else(|| std::env::temp_dir().join("bragd-tables")), "", std::time::SystemTime::now());
+        std::fs::rename(&next, &p).unwrap();
         let again = Table::open(&p).unwrap();
         let got = again.progress();
         assert_eq!((got.games, got.done, again.row(1).unwrap().white), (2, true, white));

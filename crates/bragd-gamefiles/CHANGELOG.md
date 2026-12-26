@@ -4,10 +4,14 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
-- Not breaking: the only API change is the new `chess::pgn::tag_value` below. A kept game's `scan::Head::text` is always a prefix of the game: past a line over `MAX_LINE` or one left out for `MAX_GAME`, no later line is added. It is the whole game exactly when `text.len() == len`, so a caller can tell a cut game.
-- Go: `go::stars` is `rules_go::board::stars`, which Bragd's own board draws: 9×9 and 13×13 boards have five star points (the corners and the centre), not nine. Needs the rules-go release that adds `board::stars`.
-- `table::Rec::len` holds a game's real length (up to `u32::MAX`), no longer one capped at `scan::MAX_GAME`, and a tafl record's `scan::Head::len` goes past `MAX_GAME` when the file does, so a caller can tell a game it can only read cut short. Rows kept from before hold the capped length.
-- `chess::pgn::tag_value`: a value as a tag pair holds it, with control characters made spaces. ChessBase, SCID, DhtmlXQ, Senet and Ur games written as text use it, so a line break in a name no longer ends the tag and forges moves (#721).
+- Not breaking: one addition. `chess::pgn::tag_value`: a value as a tag pair holds it, with control characters made spaces. ChessBase, SCID, DhtmlXQ, Senet and Ur games written as text use it, so a line break in a name no longer ends the tag and forges moves (#721).
+
+## 0.3.1 (2026-12-26)
+
+- Not breaking: no API changes. A kept game's `scan::Head::text` is always a prefix of the game: past a line over `MAX_LINE` or one left out for `MAX_GAME`, no later line is added. It is the whole game exactly when `text.len() == len`, so a caller can tell a cut game.
+- Go: `go::stars` is `rules_go::board::stars`, which Bragd's own board draws: 9×9 and 13×13 boards have five star points (the corners and the centre), not nine. Needs rules-go 0.1.1.
+- Not breaking: no API changes. `table::Rec::len` holds a game's real length (up to `u32::MAX`), no longer one capped at `scan::MAX_GAME`, and a tafl record's `scan::Head::len` goes past `MAX_GAME` when the file does, so a caller can tell a game it can only read cut short. Rows kept from before hold the capped length.
+- A backgammon `.mat` line with many tabs is read in one pass instead of in time that grows with the square of its length.
 
 ## 0.3.0 (2026-12-24)
 

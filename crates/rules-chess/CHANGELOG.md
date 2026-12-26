@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.1.2 (2026-12-26)
+
 - A FEN whose move counters are as big as they can be no longer overflows on the next move: the counters stay at their largest.
 
 ## 0.1.1 (2026-12-10)

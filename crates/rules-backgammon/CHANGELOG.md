@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.2.1 (2026-12-26)
+
 - A position with a bar and borne-off count that add past 255 for one side is refused instead of wrapping round to a valid total.
 
 ## 0.2.0 (2026-12-23)

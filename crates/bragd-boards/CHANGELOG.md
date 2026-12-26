@@ -4,6 +4,10 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.2.1 (2026-12-26)
+
+Needs bragd-gamefiles 0.3.1 and rules-go 0.1.1.
+
 - `Games::limit` and `Limits`: what listing a file may cost: 256 MiB of memory for names and the rows held in memory, no cap on games, and a streamed file unpacking to at most 50 times its packed size, which the host tells with `Games::packed`. A call to `Games::more_from` reads no more than the memory still free. The pass stops at a limit, `Games::capped` says so, and a kept table cut short is not finished (#719).
 
   **Behaviour change**, not breaking: a host that upgrades and changes nothing now gets a list cut short at the default limits: about 4.8 million games without `Games::keep`, or 256 MiB of names. Check `Games::capped`, and raise the limits with `Games::limit` if needed.

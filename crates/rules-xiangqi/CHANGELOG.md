@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.1.1 (2026-12-26)
+
 - A FEN rank that runs past nine files is refused instead of overflowing its counter.
 
 ## 0.1.0 (2026-12-06)

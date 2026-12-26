@@ -2,7 +2,7 @@
 name = "rules-go"
 description = "Go on 9x9, 13x13 and 19x19, with groups, liberties, ko and scoring."
 # Its own version, apart from the workspace's: bragd-gamefiles uses it from crates.io (docs/adr/0008).
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version = "1.94"
 license.workspace = true
