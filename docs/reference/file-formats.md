@@ -30,7 +30,7 @@ Where each file lives is in [Files on disk](files.md).
 | An online Tournament on the Bragd server (`public.tournaments.state`) | JSON in Postgres | the key `format` | 1 | `bragd_clubs::export::FORMAT`, the same as a bundle's; the tables themselves change only by a new file in `supabase/migrations/` |
 | The Helper's `state.json` | JSON | the key `format` | 1 | `bragd_helper::jobs::FORMAT` |
 | `peers.json` | JSON | a list is version 1; a later version is an object with `format` | 1 | `bragd_peers::node::FORMAT` |
-| A Foreign database's games table (`<cache>/bragd/chess/tables/<hash>/rows` and `names`) | Binary: 52 bytes a Game in `rows`; the names, then the count, in `names` | byte 7 of `names` | 1 | `bragd_library::chess::kept::VERSION`; a table from another version is made again |
+| A Foreign database's games table (`<cache>/bragd/chess/tables/<hash>/rows` and `names`) | Binary: 52 bytes a Game in `rows`; the names, then the count, in `names` | byte 7 of `names` | 2 | `bragd_library::chess::kept::VERSION`; a table from another version is made again |
 | An Ur solved table (`ur/<rule set>.urt`) | Binary: a header, then a 16-bit chance a position | the header's bytes 8–11 | 1 | `bragd_engines::ur_table::VERSION`; a table from another version is made again |
 | `key.pk8` | PKCS #8 | the standard's own | — | none: a standard format |
 

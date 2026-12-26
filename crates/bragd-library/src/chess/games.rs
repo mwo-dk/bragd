@@ -379,16 +379,17 @@ impl Table {
 
     /// Whether the file has every byte of the game at index `i`: false where a SCID or ChessBase
     /// database's games file was cut before the game's end, which `game` gives without its last
-    /// moves.
+    /// moves, and where the game is longer than `MAX_GAME`, the most `text` reads of it.
     pub fn has_all_of(&self, i: u32) -> bool {
-        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i).map(|r| r.offset);
+        let rec = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i);
+        let at = rec.map(|r| r.offset);
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
         if super::bases::is_cbh(&self.path) && archived_pgn(&self.path).is_none() {
             return at.is_some_and(|n| super::bases::cbh_has_moves(&self.path, n));
         }
-        true
+        rec.is_none_or(|r| r.len <= MAX_GAME)
     }
 
     /// The games that `q` lets through, in its order: their indices (from 0). A position is

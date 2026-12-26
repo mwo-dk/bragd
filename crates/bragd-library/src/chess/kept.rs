@@ -24,7 +24,7 @@ use bragd_gamefiles::chess::table::{ROW, Rec};
 
 const MAGIC: &[u8; 7] = b"BRGAMES";
 /// The format's version: one more when `rows` or `names` change.
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 /// The most the tables may take together; the oldest go first past it.
 pub const MAX_BYTES: u64 = 4 << 30;
 /// A table not opened for this long goes.

@@ -5,6 +5,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 ## Unreleased
 
 - Not breaking: no API changes. A kept game's `scan::Head::text` is always a prefix of the game: past a line over `MAX_LINE` or one left out for `MAX_GAME`, no later line is added. It is the whole game exactly when `text.len() == len`, so a caller can tell a cut game.
+- Not breaking: no API changes. `table::Rec::len` holds a game's real length (up to `u32::MAX`), no longer one capped at `scan::MAX_GAME`, and a tafl record's `scan::Head::len` goes past `MAX_GAME` when the file does, so a caller can tell a game it can only read cut short. Rows kept from before hold the capped length.
 
 ## 0.3.0 (2026-12-24)
 
