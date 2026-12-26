@@ -592,6 +592,58 @@ impl Position {
             return Err(FenError::Impossible);
         }
 
+        // A right needs its king and rook on their home squares, as rules-chess
+        // asks: move generation castles from there without looking.
+        for (character, color, king_side) in [
+            ('K', Color::White, true),
+            ('Q', Color::White, false),
+            ('k', Color::Black, true),
+            ('q', Color::Black, false),
+        ] {
+            if !position.castling.has(color, king_side) {
+                continue;
+            }
+            let rank = color.back_rank() as i16;
+            let rook_file = if king_side { KING_ROOK_FILE } else { QUEEN_ROOK_FILE };
+            let at_home = |role: Role, file: u8| {
+                Square::from_file_rank(file as i16, rank)
+                    .is_some_and(|square| position.pieces(color, role).contains(square))
+            };
+            if !at_home(Role::King, KING_FILE) || !at_home(Role::Rook, rook_file) {
+                return Err(FenError::BadCastling(character));
+            }
+        }
+
+        // An en passant square needs the pawn that just went past it, with the
+        // square it crossed and the one it left empty, as rules-chess asks.
+        // Any check must come from that pawn or through the square it left.
+        if let Some(target) = position.en_passant {
+            let us = position.side_to_move;
+            let them = us.opponent();
+            let step = us.forward().signum();
+            let near = |by: i16| Square::from_file_rank(target.file() as i16, target.rank() as i16 + by);
+            let (Some(pawn), Some(source)) = (near(-step), near(step)) else {
+                return Err(FenError::BadEnPassant);
+            };
+            let king = position.king_square(us);
+            let checkers = position.attackers_to(king, position.occupied()) & position.by_color(them);
+            // The square a double push crosses: the third rank, or the sixth.
+            let crossed = match them {
+                Color::White => 2,
+                Color::Black => 5,
+            };
+            let possible = target.rank() == crossed
+                && position.pieces(them, Role::Pawn).contains(pawn)
+                && position.piece_at(target).is_none()
+                && position.piece_at(source).is_none()
+                && checkers
+                    .into_iter()
+                    .all(|checker| checker == pawn || attacks::between(checker, king).contains(source));
+            if !possible {
+                return Err(FenError::BadEnPassant);
+            }
+        }
+
         Ok(position)
     }
 
@@ -728,7 +780,7 @@ mod tests {
         for fen in [
             STARTING_POSITION,
             "10/10/10/10/10/10/10/K8k w - - 0 1",
-            "rnabqkbcnr/pppppppppp/10/10/10/10/PPPPPPPPPP/RNABQKBCNR b Kq j6 3 17",
+            "rnabqkbcnr/pppppppppp/10/10/9P/10/PPPPPPPPP1/RNABQKBCNR b Kq j3 3 17",
         ] {
             let position = Position::from_fen(fen).expect(fen);
             assert_eq!(position.to_fen(), fen);
@@ -756,6 +808,33 @@ mod tests {
             Position::from_fen("4k5/4R5/10/10/10/10/10/4K5 w - - 0 1"),
             Err(FenError::Impossible)
         );
+    }
+
+    /// No black pawn went past e6, and taking "en passant" there would take the
+    /// king on e5 instead.
+    #[test]
+    fn an_en_passant_square_no_pawn_went_past_is_refused() {
+        assert_eq!(
+            Position::from_fen("10/10/10/3Pk5/10/10/10/4K5 w - e6 0 1"),
+            Err(FenError::BadEnPassant)
+        );
+        let real = Position::from_fen("5k4/10/10/3Pp5/10/10/10/5K4 w - e6 0 1").expect("legal");
+        assert!(uci(&real).contains(&"d5e6".to_string()));
+    }
+
+    /// A right whose king or rook is not on its home square would make move
+    /// generation castle a piece that is not there.
+    #[test]
+    fn a_castling_right_without_its_king_and_rook_at_home_is_refused() {
+        assert_eq!(
+            Position::from_fen("4k5/10/10/10/10/10/10/R8K w Q - 0 1"),
+            Err(FenError::BadCastling('Q'))
+        );
+        assert_eq!(
+            Position::from_fen("5k4/10/10/10/10/10/10/1R3K4 w Q - 0 1"),
+            Err(FenError::BadCastling('Q'))
+        );
+        assert!(Position::from_fen("5k4/10/10/10/10/10/10/R4K4 w Q - 0 1").is_ok());
     }
 
     /// Twenty pawn moves and eight knight moves, and nothing else can move:
