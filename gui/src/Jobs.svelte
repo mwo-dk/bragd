@@ -3,6 +3,7 @@
   // queued or running; background analysis apart, with the time left and why it waits. Also the
   // disk limits crossed, and why the Helper is out of reach.
   import * as k from "./knowledge.js";
+  import { poll } from "./poll.js";
   import { t } from "./i18n.svelte.js";
 
   /** @type {any} */
@@ -16,15 +17,7 @@
     }
   }
 
-  $effect(() => {
-    let stop = false;
-    const tick = async () => {
-      await load();
-      if (!stop) setTimeout(tick, 1500);
-    };
-    tick();
-    return () => (stop = true);
-  });
+  $effect(() => poll(load, 1500, 0));
 
   async function retry() {
     s = await k.helperRetry();

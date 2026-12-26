@@ -81,16 +81,18 @@ async fn run(listener: std::net::TcpListener, service: Arc<Service>, threads: us
 
 /// Who sent a request: the client a trusted proxy names in `X-Forwarded-For`, last, as the proxy
 /// adds it. From any other connection the header is the client's own claim and is ignored.
-fn client(proxies: &[Net], peer: IpAddr, forwarded: Option<&str>) -> IpAddr {
+fn client(proxies: &[Net], peer: IpAddr, headers: &hyper::HeaderMap) -> IpAddr {
     let peer = peer.to_canonical();
     if !proxies.iter().any(|n| n.contains(peer)) {
         return peer;
     }
+    // A proxy may add its own line instead of appending to the client's, so the last line counts.
+    let forwarded = headers.get_all("x-forwarded-for").iter().next_back().and_then(|v| v.to_str().ok());
     forwarded.and_then(|f| f.rsplit(',').next()).and_then(|a| a.trim().parse().ok()).unwrap_or(peer)
 }
 
 async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, peer: IpAddr, req: Request<Incoming>) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
-    let from = client(&service.proxies, peer, req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()));
+    let from = client(&service.proxies, peer, req.headers());
     let method = req.method().as_str().to_string();
     let path = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default();
     let auth = req.headers().get(hyper::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).map(str::to_string);
@@ -118,19 +120,38 @@ async fn answer(service: Arc<Service>, gate: Arc<Semaphore>, peer: IpAddr, req: 
 mod tests {
     use super::*;
 
+    /// A request's headers with one `X-Forwarded-For` line per entry.
+    fn forwarded(lines: &[&str]) -> hyper::HeaderMap {
+        let mut h = hyper::HeaderMap::new();
+        for l in lines {
+            h.append("x-forwarded-for", l.parse().unwrap());
+        }
+        h
+    }
+
+    #[test]
+    fn a_proxys_own_second_forwarded_line_beats_the_clients_forged_first() {
+        let loopback = Net::list("").unwrap();
+        let host: IpAddr = [127, 0, 0, 1].into();
+        let h = forwarded(&["10.0.0.1", "198.51.100.9, 203.0.113.5"]);
+        assert_eq!(client(&loopback, host, &h), IpAddr::from([203, 0, 113, 5]));
+        let other: IpAddr = [198, 51, 100, 7].into();
+        assert_eq!(client(&loopback, other, &h), other, "still only from a proxy");
+    }
+
     #[test]
     fn the_client_is_the_proxys_last_forwarded_address_and_only_from_a_proxy() {
         let loopback = Net::list("").unwrap();
         let host: IpAddr = [127, 0, 0, 1].into();
         let other: IpAddr = [198, 51, 100, 7].into();
-        assert_eq!(client(&loopback, host, Some("10.0.0.1, 203.0.113.5")), IpAddr::from([203, 0, 113, 5]), "what the proxy added, not what the client sent");
-        assert_eq!(client(&loopback, host, None), host);
-        assert_eq!(client(&loopback, host, Some("garbage")), host);
-        assert_eq!(client(&loopback, other, Some("203.0.113.5")), other, "a header from elsewhere is the client's own claim");
+        assert_eq!(client(&loopback, host, &forwarded(&["10.0.0.1, 203.0.113.5"])), IpAddr::from([203, 0, 113, 5]), "what the proxy added, not what the client sent");
+        assert_eq!(client(&loopback, host, &forwarded(&[])), host);
+        assert_eq!(client(&loopback, host, &forwarded(&["garbage"])), host);
+        assert_eq!(client(&loopback, other, &forwarded(&["203.0.113.5"])), other, "a header from elsewhere is the client's own claim");
         // In a container, the host's proxy arrives from the network's gateway, not loopback.
         let podman = Net::list("10.89.0.0/24,192.168.0.0/16").unwrap();
         let gateway: IpAddr = "::ffff:192.168.1.20".parse().unwrap();
-        assert_eq!(client(&podman, gateway, Some("203.0.113.5")), IpAddr::from([203, 0, 113, 5]));
-        assert_eq!(client(&loopback, gateway, Some("203.0.113.5")), IpAddr::from([192, 168, 1, 20]), "not a proxy named");
+        assert_eq!(client(&podman, gateway, &forwarded(&["203.0.113.5"])), IpAddr::from([203, 0, 113, 5]));
+        assert_eq!(client(&loopback, gateway, &forwarded(&["203.0.113.5"])), IpAddr::from([192, 168, 1, 20]), "not a proxy named");
     }
 }

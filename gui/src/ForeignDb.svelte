@@ -3,6 +3,7 @@
   // sort them), open one in replay, import the file into the Library as a Helper job, or save it
   // as another file. The file stays open in Rust while the window runs.
   import * as k from "./knowledge.js";
+  import { poll } from "./poll.js";
   import * as api from "./api.js";
   import { t, i18n } from "./i18n.svelte.js";
   import GameList from "./GameList.svelte";
@@ -37,25 +38,25 @@
   let who = $state("");
 
   let gone = false;
-  let polling = false;
+  /** @type {(() => void) | undefined} */
+  let stopRead;
   // The file open now, and how far it is read: asked again until it is done, by one chain only.
-  async function poll() {
-    if (polling) return;
-    polling = true;
-    try {
-      while (!gone) {
+  function read() {
+    if (gone) return;
+    stopRead?.();
+    stopRead = poll(
+      async () => {
         file = await k.dbCurrent();
         version++;
-        if (!file || file.done) break;
-        await new Promise((r) => setTimeout(r, 700));
-      }
-    } finally {
-      polling = false;
-    }
+        if (!file || file.done) stopRead?.();
+      },
+      700,
+      0,
+    );
   }
   $effect(() => {
-    poll();
-    return () => (gone = true);
+    read();
+    return () => ((gone = true), stopRead?.());
   });
 
   const fail = (/** @type {any} */ e) => (error = k.why(e));
@@ -83,7 +84,7 @@
       file = f;
       game = null;
       selected = null;
-      poll();
+      read();
     } catch (e) {
       fail(e);
     }

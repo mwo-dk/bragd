@@ -733,11 +733,15 @@ pub fn materialise(library: &Path, name: &str) -> Result<String, String> {
     Ok(out.display().to_string())
 }
 
-/// Every Slice of every Library, for the sidebar.
+/// Every Slice of every Library, for the sidebar: no Games are counted, and a Library's Games are
+/// read only for a Slice that names neither a Family nor a Variant.
 pub fn all_slices(cfg: &Config) -> BTreeMap<String, Vec<SliceView>> {
     let mut out: BTreeMap<String, Vec<SliceView>> = BTreeMap::new();
-    for l in libraries(cfg, None) {
-        for s in l.slices {
+    for p in library_files(cfg) {
+        let Ok(lib) = Library::open(&p) else { continue };
+        for s in lib.slices().unwrap_or_default() {
+            let q = s.query.clone();
+            let s = slice_view(&p, s, || lib.families_of(&q).unwrap_or_default());
             if s.families.is_empty() {
                 out.entry(String::new()).or_default().push(s);
                 continue;
@@ -984,6 +988,43 @@ mod tests {
         assert_eq!(slice_families(&q(Some("go"), None), never), ["go"]);
         assert_eq!(slice_families(&q(None, Some("shogi")), never), ["shogi"]);
         assert_eq!(slice_families(&q(None, None), || vec!["chess".into()]), ["chess"]);
+    }
+
+    /// Issue 705: the sidebar's Slices are read without reading the Library's Games: the bytes
+    /// this thread reads stay a small part of the file.
+    /// It relies on SQLite's mmap being off: mmapped pages bypass read() and it would pass anyway.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_sidebar_lists_slices_without_reading_the_games() {
+        let read = || -> u64 {
+            let io = std::fs::read_to_string("/proc/thread-self/io").unwrap();
+            io.lines().find_map(|l| l.strip_prefix("rchar: ")).unwrap().trim().parse().unwrap()
+        };
+        let d = std::env::temp_dir().join(format!("bragd-slices-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut cfg = Config::default();
+        cfg.knowledge.library = d.display().to_string();
+        let p = d.join("main.bragd");
+        std::fs::create_dir_all(&d).unwrap();
+        let mut lib = Library::open(&p).unwrap();
+        let firsts = ["a3", "a4", "b3", "b4", "c3", "c4", "d3", "d4", "e3", "e4", "f3", "f4", "g3", "g4", "h3", "h4", "Na3", "Nc3", "Nf3", "Nh3"];
+        // Kept in the Games' rows, not in overflow pages a count need not read.
+        let event = "x".repeat(900);
+        for w in firsts {
+            for b in ["a6", "a5", "b6", "b5", "c6", "c5", "d6", "d5", "e6", "e5", "f6", "f5", "g6", "g5", "h6", "h5", "Na6", "Nc6", "Nf6", "Nh6"] {
+                let g = pgn::parse(&format!("[Event \"{event}\"]\n[Result \"*\"]\n\n1. {w} {b} *\n"));
+                lib.add(&bragd_library::library::NewGame::from_chess(&g), "mine", &format!("{w}{b}")).unwrap();
+            }
+        }
+        lib.save_slice("Mine", &slice::Query { family: Some("chess".into()), ..Default::default() }).unwrap();
+        drop(lib);
+        let size = std::fs::metadata(&p).unwrap().len();
+        let before = read();
+        let slices = all_slices(&cfg);
+        let bytes = read() - before;
+        assert_eq!(slices["chess"].len(), 1);
+        assert!(bytes < size / 10, "read {bytes} bytes of a {size}-byte Library");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// Issue 451: the page names a Library by path, and only one in the Library folder is
