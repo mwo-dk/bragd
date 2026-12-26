@@ -54,7 +54,8 @@ pub struct Limits {
     pub games: u32,
     /// Bytes of memory the table may hold: each name (players, events, openings) counts twice
     /// its bytes (the list and the lookup) and 64 more, and each row held in memory (no
-    /// [`Games::keep`]) its size.
+    /// [`Games::keep`]) its size. A call to [`Games::more_from`] reads no more than what is
+    /// left of it.
     pub memory: usize,
     /// How many times its packed size a streamed file may unpack to ([`Games::packed`]).
     pub ratio: u64,
@@ -202,7 +203,8 @@ impl<S: Read + Seek> Games<S> {
         Games { from, format, list, kept: None, next, packed: None, streamed: 0, done: false, order: None, index: None, work: Work::default() }
     }
 
-    /// Sets what the pass may cost (by default, 256 MiB of names and no cap on games).
+    /// Sets what the pass may cost ([`Limits`]; by default 256 MiB of memory for names, rows held
+    /// in memory and a stream's bytes between games, no cap on games, and a ratio of 50).
     pub fn limit(&mut self, limits: Limits) {
         self.list.limits = limits;
     }
@@ -296,8 +298,12 @@ impl<S: Read + Seek> Games<S> {
         let (base, format, stop) = (self.next, self.format, AtomicBool::new(false));
         let (list, work) = (&mut self.list, &mut self.work);
         let mut seen = vec![];
-        // One byte past the ratio's allowance shows that the stream unpacks too far.
-        let allowed = self.packed.map_or(u64::MAX, |p| p.saturating_mul(list.limits.ratio).saturating_add(1).saturating_sub(self.streamed));
+        // The call holds every byte it reads until it returns, so it reads no more than the
+        // memory still free, nor past the ratio's allowance. One byte past either shows that
+        // the stream unpacks too far or holds too much between games.
+        let ratio_left = self.packed.map_or(u64::MAX, |p| p.saturating_mul(list.limits.ratio).saturating_add(1).saturating_sub(self.streamed));
+        let free = list.limits.memory.saturating_sub(list.cost).saturating_sub(carry.len()) as u64;
+        let allowed = ratio_left.min(free.saturating_add(1));
         let mut source = source.take(allowed);
         let tape = Tape { r: carry.as_slice().chain(&mut source), seen: &mut seen };
         let (mut listed, mut end) = (0u32, None);
@@ -312,7 +318,7 @@ impl<S: Read + Seek> Games<S> {
         })?;
         let read = allowed - source.limit();
         self.streamed += read;
-        // Past the allowance, and the games ran out before the count asked for: unpacked too far.
+        // Past the allowance, and the games ran out before the count asked for: capped.
         if read == allowed && listed < games {
             self.list.capped = true;
         }
@@ -873,6 +879,18 @@ mod tests {
         let mut source = &bytes[..];
         while !all.more_from(&mut source, 30_000).unwrap() {}
         assert!(!all.capped() && all.work().games_listed == 100_000);
+    }
+
+    #[test]
+    fn a_stream_with_no_game_end_stops_at_the_memory_budget() {
+        // 20 MiB of spaces: no game ever ends, so one call would hold every byte.
+        let mut source = Counted { r: io::repeat(b' ').take(20 << 20), read: 0 };
+        let mut games = Games::stream(Format::Pgn).unwrap();
+        games.limit(Limits { memory: 1 << 20, ..Limits::default() });
+        games.packed(1 << 20);
+        while !games.more_from(&mut source, 1000).unwrap() {}
+        assert!(games.capped() && games.work().games_listed == 0);
+        assert!(source.read <= (1 << 20) + 1, "{} bytes read", source.read);
     }
 
     /// A database's files beside the fixture `name` of `bragd-gamefiles`.
