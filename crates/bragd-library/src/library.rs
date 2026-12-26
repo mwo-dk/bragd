@@ -632,14 +632,14 @@ pub enum Added {
 
 /// A Foreign database as a stream of Games.
 enum Reader {
-    Table(Table),
+    Table(Box<Table>),
     Go(go::Collection),
 }
 
 impl Reader {
     /// The file at `path`, read no further than `limits`.
     fn open(path: &Path, limits: Limits) -> io::Result<Reader> {
-        if crate::chess::format(path) == Some(Format::Sgf) && !crate::chess::is_backgammon_sgf(path) { Ok(Reader::Go(crate::chess::go_games(path)?)) } else { Ok(Reader::Table(Table::open_with(path, limits)?)) }
+        if crate::chess::format(path) == Some(Format::Sgf) && !crate::chess::is_backgammon_sgf(path) { Ok(Reader::Go(crate::chess::go_games(path)?)) } else { Ok(Reader::Table(Box::new(Table::open_with(path, limits)?))) }
     }
 
     /// How the listing went, and the Games the file says it has and does not.
