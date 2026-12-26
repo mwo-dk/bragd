@@ -421,7 +421,7 @@ impl Position {
             .role;
 
         next.en_passant = None;
-        next.halfmove_clock += 1;
+        next.halfmove_clock = next.halfmove_clock.saturating_add(1);
 
         // Take the captured piece off first, since en passant takes one from a
         // square the move does not land on.
@@ -483,7 +483,7 @@ impl Position {
 
         next.side_to_move = them;
         if us == Color::Black {
-            next.fullmove_number += 1;
+            next.fullmove_number = next.fullmove_number.saturating_add(1);
         }
         next
     }
@@ -826,6 +826,16 @@ mod tests {
             Position::from_fen("4k5/4R5/10/10/10/10/10/4K5 w - - 0 1"),
             Err(FenError::Impossible)
         );
+    }
+
+    /// Counters as big as a FEN can write stay there rather than overflowing
+    /// on the next move.
+    #[test]
+    fn the_largest_move_counters_survive_a_move() {
+        let last = Position::from_fen("4k5/10/10/10/10/10/10/R4K4 b - - 65535 65535").expect("legal");
+        let mv = last.legal_moves().into_iter().next().expect("a king move");
+        let next = last.make_move(mv);
+        assert_eq!((next.halfmove_clock(), next.fullmove_number()), (u16::MAX, u16::MAX));
     }
 
     /// A run of empty squares past ten files is refused before it can
