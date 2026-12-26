@@ -422,6 +422,7 @@ name = "bragd-clubs"
 version = "0.1.0"
 dependencies = [
  "bragd-core",
+ "bragd-gamefiles",
  "bragd-games",
  "calamine",
  "libc",

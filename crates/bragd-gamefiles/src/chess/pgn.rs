@@ -340,6 +340,12 @@ pub fn tag_pair(line: &str) -> Option<(String, String)> {
     Some((name, value.trim_end().trim_end_matches(']').trim_end_matches('"').to_string()))
 }
 
+/// A value as a tag pair holds it: control characters become spaces, so a line break cannot end
+/// the tag and start a line of the reader's choosing, then `\\` and `"` are escaped.
+pub fn tag_value(v: &str) -> String {
+    v.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().replace('\\', "\\\\").replace('"', "\\\"")
+}
+
 /// A word of the movetext, sorted.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Word<'a> {
@@ -728,6 +734,16 @@ pub(crate) fn parse_with<R: Rules>(text: &str, rules: &R) -> Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tag_value_stays_on_its_line() {
+        let v = "Smith\n\n1. a4 *\r\"x\\";
+        let line = format!("[White \"{}\"]", tag_value(v));
+        assert!(!line.contains(['\n', '\r']));
+        assert_eq!(tag_pair(&line), Some(("White".into(), "Smith  1. a4 * \"x\\".into())));
+        let g = parse(&format!("{line}\n[Black \"Jones\"]\n\n1. e4 *"));
+        assert_eq!((g.main_line().len(), g.tag("Black")), (1, Some("Jones")));
+    }
 
     const OPERA: &str = r#"[Event "Paris"]
 [Site "Paris FRA"]

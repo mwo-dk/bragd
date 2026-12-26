@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- `play::line_pgn`, `play::annotated_pgn` and `Game::text` turn control characters in a tag value into spaces, so a line break no longer ends the tag and forges moves (#721). Needs the bragd-gamefiles release with `chess::pgn::tag_value`.
+
 ## 0.2.0 (2026-12-24)
 
 **Breaking**: needs bragd-gamefiles 0.3, whose `chess::pgn` and `go` it re-exports.

@@ -308,7 +308,7 @@ pub fn pgn(files: &Files, record: u32) -> io::Result<String> {
     }
     let mut out = String::new();
     for (k, v) in tags.iter().filter(|t| !t.1.is_empty()) {
-        out.push_str(&format!("[{k} \"{}\"]\n", v.replace('\\', "\\\\").replace('"', "\\\"")));
+        out.push_str(&format!("[{k} \"{}\"]\n", pgn::tag_value(v)));
     }
     out.push('\n');
     if game.added_rights {

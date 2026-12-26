@@ -102,11 +102,6 @@ pub fn trf(t: &Tournament, national: Option<&National>) -> String {
     trf::write(&report)
 }
 
-fn pgn_text(s: &str) -> String {
-    // A line break would end the tag and start a line of the reader's choosing.
-    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().replace('\\', "\\\\").replace('"', "\\\"")
-}
-
 /// The games played over the board, one PGN game each, with no moves: the Round and board,
 /// the players, their ratings and the result. Forfeits are not games and are left out.
 pub fn pgn(t: &Tournament) -> String {
@@ -148,7 +143,7 @@ pub fn pgn(t: &Tournament) -> String {
                 tags.push(("Handicap", g.handicap.to_string()));
             }
             for (tag, v) in tags {
-                out.push_str(&format!("[{tag} \"{}\"]\n", pgn_text(&v)));
+                out.push_str(&format!("[{tag} \"{}\"]\n", bragd_gamefiles::chess::pgn::tag_value(&v)));
             }
             out.push_str(&format!("\n{result}\n\n"));
         }

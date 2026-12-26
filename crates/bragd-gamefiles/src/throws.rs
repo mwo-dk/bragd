@@ -138,7 +138,7 @@ pub(crate) fn take<const N: usize>(tags: &mut Vec<(String, String)>, names: [&st
 pub(crate) fn write(tags: &[(String, String)], turns: impl Iterator<Item = String>, result: &str) -> String {
     let mut out = String::new();
     for (k, v) in tags {
-        out.push_str(&format!("[{k} \"{}\"]\n", v.replace('\\', "\\\\").replace('"', "\\\"")));
+        out.push_str(&format!("[{k} \"{}\"]\n", crate::chess::pgn::tag_value(v)));
     }
     out.push('\n');
     let mut line = 0;
