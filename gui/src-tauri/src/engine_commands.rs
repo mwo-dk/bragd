@@ -102,22 +102,26 @@ const BOT: &str = "bot";
 
 #[tauri::command(async)]
 pub fn engine_choices(variant: String, ctx: Managed<'_, Ctx>) -> Choices {
-    let cfg = ctx.cfg();
-    let all = engines::engines_for(&cfg, &variant);
-    let ready: Vec<String> = all.iter().filter(|k| engines::availability(&cfg, k).ready()).cloned().collect();
+    choices(&ctx.cfg(), &variant)
+}
+
+fn choices(cfg: &Config, variant: &str) -> Choices {
+    let all = engines::engines_for(cfg, variant);
+    let availability = engines::availabilities(cfg);
+    let ready: Vec<String> = all.iter().filter(|k| availability(k).ready()).cloned().collect();
     let engines = ready.iter().map(|key| Choice { key: key.clone(), name: bragd_engines::known::known(key).map_or_else(|| key.clone(), |k| k.name.to_string()) }).collect();
-    let sides = bragd_games::Variant::from_key(&variant).map(|v| v.info().sides.iter().map(|s| tr(&format!("side.{}", s.to_lowercase()), &[])).collect()).unwrap_or_default();
-    let bot = bragd_games::Variant::from_key(&variant)
+    let sides = bragd_games::Variant::from_key(variant).map(|v| v.info().sides.iter().map(|s| tr(&format!("side.{}", s.to_lowercase()), &[])).collect()).unwrap_or_default();
+    let bot = bragd_games::Variant::from_key(variant)
         .is_some_and(|v| v.family() == bragd_games::Family::Ur)
         .then(|| Choice { key: BOT.into(), name: tr("engines.bot", &[]) });
     let mut engines: Vec<Choice> = engines;
     // An Ur rule set's solved table, once made, plays and judges like an Engine; until then the
     // Engines page offers to make it.
-    let solved = bragd_games::ur_rules(&variant).map(|rules| bragd_engines::ur_table::Table::installed(rules).is_some());
+    let solved = bragd_games::ur_rules(variant).map(|rules| bragd_engines::ur_table::Table::installed(rules).is_some());
     if solved == Some(true) {
         engines.insert(0, Choice { key: ur_table::KEY.into(), name: tr("ur.solved", &[]) });
     }
-    Choices { engines, default: engines::default_for(&cfg, &variant).filter(|d| ready.contains(d)), more: all.len() > ready.len() || solved == Some(false), sides, bot }
+    Choices { engines, default: engines::default_by(cfg, variant, &availability).filter(|d| ready.contains(d)), more: all.len() > ready.len() || solved == Some(false), sides, bot }
 }
 
 #[tauri::command(async)]
@@ -241,4 +245,14 @@ pub fn book_add(path: String, ctx: Managed<'_, Ctx>) -> Res<()> {
 #[tauri::command]
 pub fn book_remove(path: String, ctx: Managed<'_, Ctx>) -> Res<()> {
     keep(&ctx, tablebases::remove_book(&ctx.cfg(), &path)).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Issue 747: Play and Analyse ask the runtime about each image once, the default included.
+    #[cfg(unix)]
+    #[test]
+    fn the_choices_ask_the_runtime_once_per_image() {
+        crate::engines::asks_once_per_image("choices", |cfg| drop(super::choices(cfg, "chess")));
+    }
 }
