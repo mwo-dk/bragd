@@ -28,7 +28,7 @@ pub mod play;
 pub use game::Game;
 // The trees `Game::tree` and `Game::go_tree` lend, as their readers make them.
 pub use bragd_gamefiles::{chess::pgn, go};
-pub use games::Games;
+pub use games::{Games, Limits};
 
 /// The Game family a board belongs to, which names its pieces (`"chess:wN"`) and its look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

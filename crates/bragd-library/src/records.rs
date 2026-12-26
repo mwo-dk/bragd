@@ -45,6 +45,10 @@ pub fn read_at(t: &Table, i: u32) -> io::Result<Read> {
         let g = m.games.get(i as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
         return Ok(backgammon(m, g));
     }
+    // A game longer than `text` reads is not read cut short (#767).
+    if !t.has_all_of(i) {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
     read(t.format, &t.text(i)?).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 

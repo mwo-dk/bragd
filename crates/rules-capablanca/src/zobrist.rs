@@ -195,16 +195,16 @@ mod tests {
     /// and wrong about the game.
     #[test]
     fn side_to_move_castling_and_en_passant_are_all_in_the_key() {
-        let base = Position::from_fen("5k4/10/10/10/10/10/10/R4K3R w KQ - 0 1").expect("legal");
+        let base = Position::from_fen("5k4/10/10/2pP6/10/10/10/R4K3R w KQ - 0 1").expect("legal");
         let other_side =
-            Position::from_fen("5k4/10/10/10/10/10/10/R4K3R b KQ - 0 1").expect("legal");
+            Position::from_fen("5k4/10/10/2pP6/10/10/10/R4K3R b KQ - 0 1").expect("legal");
         assert_ne!(key(&base), key(&other_side), "side to move");
 
         let fewer_rights =
-            Position::from_fen("5k4/10/10/10/10/10/10/R4K3R w K - 0 1").expect("legal");
+            Position::from_fen("5k4/10/10/2pP6/10/10/10/R4K3R w K - 0 1").expect("legal");
         assert_ne!(key(&base), key(&fewer_rights), "castling rights");
 
-        let with_ep = Position::from_fen("5k4/10/10/10/10/10/10/R4K3R w KQ c6 0 1").expect("legal");
+        let with_ep = Position::from_fen("5k4/10/10/2pP6/10/10/10/R4K3R w KQ c6 0 1").expect("legal");
         assert_ne!(key(&base), key(&with_ep), "en passant");
     }
 

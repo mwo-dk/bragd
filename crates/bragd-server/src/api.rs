@@ -80,6 +80,9 @@ pub struct Limits<K = uuid::Uuid> {
     buckets: std::sync::Mutex<std::collections::HashMap<K, (f64, std::time::Instant)>>,
 }
 
+/// Now, in SQL: the moment a tick was given ([`Service::tick_at`]), or the database's own clock.
+pub(crate) const NOW: &str = "coalesce(nullif(current_setting('bragd.now', true), '')::timestamptz, now())";
+
 /// The service's own limits: plenty for a player, Realtime's nudges included.
 const BURST: f64 = 120.0;
 const PER_SECOND: f64 = 4.0;
@@ -506,10 +509,12 @@ impl Game {
     /// The Game `id`, locked until the transaction ends. The caller has stepped out of their role.
     pub(crate) fn load(tx: &mut Transaction, id: uuid::Uuid) -> Result<Game, Error> {
         let row = tx.query_one(
-            "select first, second, challenger, variant, status, draw_offer, initial, clock_ms, increment_ms, rated, left_first, left_second, clock_side, \
-             coalesce((extract(epoch from now() - turn_started) * 1000)::bigint, 0), tournament_id, \
-             coalesce((select t.arena_s is not null from public.tournaments t where t.id = tournament_id), false), berserk_first, berserk_second \
-             from public.games where id = $1 for update",
+            &format!(
+                "select first, second, challenger, variant, status, draw_offer, initial, clock_ms, increment_ms, rated, left_first, left_second, clock_side, \
+                 coalesce((extract(epoch from {NOW} - turn_started) * 1000)::bigint, 0), tournament_id, \
+                 coalesce((select t.arena_s is not null from public.tournaments t where t.id = tournament_id), false), berserk_first, berserk_second \
+                 from public.games where id = $1 for update"
+            ),
             &[&id],
         )?;
         // A Game left by a deleted player has ended: nothing more is done in it.

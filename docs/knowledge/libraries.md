@@ -77,13 +77,15 @@ A Library takes about 4.2 KB a chess Game of 80 plies: a month of Lichess Games,
 
 Before an import of more than 100,000 Games starts, Bragd says how many Games it will add, the disk and a range of time, and warns when the disk has less room ([Before a large import](foreign-databases.md#before-a-large-import)).
 
-Once an import has added as many Games as the Library had before (and at least 20,000), it sets the Library's search indexes aside and makes them again at its end, in one pass. Duplicates are still merged as the Games come in. Meanwhile the Library stays usable, but searches by player, ECO, date or rating are slow, and a search by position finds the Games the import brings only once it ends. The last minutes of such an import go to making the indexes again, with its count standing still. If the import is cut off, the indexes are made again the next time the Library is opened.
+Once an import has added 20,000 Games, it keeps the positions of the Games it brings for its end, and writes them there in one sorted pass. There it also looks, with one search a new Game, for the longer Games each new Game is the start of. Duplicates, and the shorter Games a new Game extends, are still found as the Games come in. Once it has also added as many Games as the Library had before, it sets the Library's search indexes aside as well and makes them again at its end, in one pass. It then looks for the shorter Games at its end too, with one search for each Game of the Library: as the import is at least as big as the Library, that costs no more than the import itself. Meanwhile the Library stays usable, but searches by player, ECO, date or rating are slow while the indexes are aside, and a search by position finds the Games the import brings only once it ends. The last minutes of such an import go to this work, with its count standing still. If the import is cut off, the next time the Library is opened writes the positions, makes the indexes again and looks for the Near-duplicates it left.
 
 #### Why is my Library indexed again after an update?
 
 Bragd now keeps a Library's positions in a smaller layout: each Game holds the keys of its positions in its own row, and one index of every position finds the Games that reach it. The first time the new Bragd opens a Library made before, it moves the Library to that layout and indexes its positions again. A small Library takes a moment; one of millions of Games takes a while, once. Its Games, Sources and Slices stay as they were, and the file ends up about 13% smaller.
 
 A later update adds one more index, of each Game's Family, so a Family's page counts its Games without reading every Game. It is built the first time that Bragd opens the Library: one read through the Games, once.
+
+The same update keeps a count of each Family's Duplicates and Near-duplicates, so the Libraries page shows them without reading every Source and pair. The first time it opens a Library it counts them once; from then on each import, merge and deletion keeps the counts up.
 
 #### Does the Games list show only the Family I came from?
 
