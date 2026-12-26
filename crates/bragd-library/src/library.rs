@@ -1215,6 +1215,8 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         })
         .collect::<Result<_>>()?;
     let (mut failed, mut n, mut cancelled, mut gave_up) = (None::<Error>, 0usize, false, false);
+    // Games too long to read whole (`scan::Head::text`): counted as not read, never stored cut.
+    let mut too_long = 0usize;
     // Each Game read, offered to every way; false once one failed.
     let mut offer = |game: NewGame, source_ref: String| -> bool {
         for (i, w) in ways.iter_mut().enumerate() {
@@ -1259,7 +1261,7 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
         let games = parse_all(bunch);
         bunch.drain(..).zip(games).all(|((_, _, source_ref), game)| offer(game, source_ref))
     };
-    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text, _| {
+    let read = crate::stream::file_games(path, max_ratio, stop, &mut |member, format, text, cut| {
         if stop() {
             // The Games read before go where they would have gone one by one: the batch under
             // way is then rolled back.
@@ -1268,6 +1270,10 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             return false;
         }
         n += 1;
+        if cut {
+            too_long += 1;
+            return true;
+        }
         let source_ref = if member.is_empty() { format!("{}#{n}", path.display()) } else { format!("{}!{member}#{n}", path.display()) };
         bunch.push((format, text.to_vec(), source_ref));
         gave_up = bunch.len() == PARSE_BUNCH && !offer_bunch(&mut bunch);
@@ -1300,6 +1306,8 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             w.p.cancelled = true;
         } else {
             w.tx.take().expect("a transaction is open").commit()?;
+            w.done.read += too_long;
+            w.done.skipped += too_long;
             w.done.committed = w.done.added + w.done.merged;
             w.done.error.clone_from(&error);
             w.p = w.done;
@@ -2028,6 +2036,23 @@ pub(crate) mod tests {
             let got = import(&mut lib, &cut_scid(&d.0.join(n.to_string()), cut, 5466 / 2), "club");
             assert!(got.skipped > 0 && got.skipped < 30 && !got.whole(), "{cut}: {got:?}");
             assert_eq!((got.read, got.added + got.merged + got.skipped), (30, 30), "{cut}");
+        }
+    }
+
+    /// A Game with a comment longer than a line can be read is never stored cut short: it is
+    /// counted as a Game that could not be read, packed or not, and the Game after it comes whole.
+    #[test]
+    fn a_game_too_long_to_read_whole_is_counted_not_stored_cut() {
+        let d = Dir::new("too-long");
+        let long = pgn(&[("Event", "a"), ("White", "Anna")], &format!("1. e4 {{{}}} e5 2. Nf3", "x".repeat(2 << 20)), "*");
+        let text = format!("{long}{}", pgn(&[("Event", "b"), ("White", "Bo")], "1. d4 d5", "*"));
+        for (name, bytes) in [("a.pgn", text.clone().into_bytes()), ("a.pgn.gz", crate::stream::tests::gz(&text))] {
+            let mut lib = Library::open(&d.0.join(format!("{name}.bragd"))).unwrap();
+            let path = d.0.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let got = import(&mut lib, &path, "club");
+            assert_eq!((got.read, got.added, got.skipped, got.whole()), (2, 1, 1, false), "{name}: {got:?}");
+            assert_eq!(lib.count().unwrap(), 1, "{name}");
         }
     }
 
