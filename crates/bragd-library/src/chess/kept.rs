@@ -11,7 +11,8 @@
 //!
 //! A pass writes `rows.part-…` and `names.part-…` of its own and renames them when it is done,
 //! so a crash or a second window reading the same database never leaves a table that looks
-//! whole. A table of another version is made again. `prune` removes tables whose database
+//! whole. A table of an older version is made again; one of a newer Bragd is left as it is,
+//! and the database is read without keeping its table. `prune` removes tables whose database
 //! changed or went, those not opened for 30 days, the parts of a pass that ended a day ago or
 //! more, and the oldest past 4 GB in all.
 
@@ -50,6 +51,8 @@ pub(crate) struct Writer {
     rows: File,
     names: File,
     count: u32,
+    /// The folder holds a table of a newer Bragd: the pass's files go at the end, not over it.
+    newer: bool,
 }
 
 /// The name of the table of the database at `path`: its path, size and time, hashed (FNV-1a).
@@ -77,15 +80,21 @@ pub(crate) fn open(root: &Path, path: &Path) -> io::Result<Opened> {
         let _ = File::options().write(true).open(dir.join("names")).and_then(|f| f.set_modified(SystemTime::now()));
         return Ok(Opened::Whole { rows, count, names: list });
     }
+    let newer = File::open(dir.join("names")).is_ok_and(|mut f| {
+        let mut head = [0; 8];
+        f.read_exact(&mut head).is_ok() && head.starts_with(MAGIC) && head[7] > VERSION
+    });
     std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join("source"), std::path::absolute(path)?.as_os_str().as_encoded_bytes())?;
+    if !newer {
+        std::fs::write(dir.join("source"), std::path::absolute(path)?.as_os_str().as_encoded_bytes())?;
+    }
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let tag = format!("part-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let rows = File::options().read(true).write(true).create_new(true).open(dir.join(format!("rows.{tag}")))?;
     let mut names = File::options().write(true).create_new(true).open(dir.join(format!("names.{tag}")))?;
     names.write_all(MAGIC)?;
     names.write_all(&[VERSION])?;
-    Ok(Opened::Fresh(Writer { dir, tag, rows, names, count: 0 }))
+    Ok(Opened::Fresh(Writer { dir, tag, rows, names, count: 0, newer }))
 }
 
 impl Writer {
@@ -114,8 +123,12 @@ impl Writer {
     }
 
     /// The pass is done: the end of the names, then both files under their own names, `names`
-    /// last.
+    /// last. Over a newer Bragd's table they go instead, as in `abandon`.
     pub(crate) fn finish(&mut self) -> io::Result<()> {
+        if self.newer {
+            self.remove();
+            return Ok(());
+        }
         let mut end = u32::MAX.to_le_bytes().to_vec();
         end.extend_from_slice(&self.count.to_le_bytes());
         self.names.write_all(&end)?;
@@ -128,6 +141,10 @@ impl Writer {
     /// The pass stopped or failed: its files go. A table on screen keeps reading the rows it
     /// has open.
     pub(crate) fn abandon(self) {
+        self.remove();
+    }
+
+    fn remove(&self) {
         for f in ["rows", "names"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{f}.{}", self.tag)));
         }
@@ -219,7 +236,7 @@ mod tests {
     }
 
     /// A pass's table is whole only once it is finished; then it opens without a pass, with its
-    /// names and rows, and a table of another version is made again.
+    /// names and rows; a table of an older version is made again, one of a newer left as it is.
     #[test]
     fn a_table_is_whole_once_finished_and_opens_again() {
         let d = crate::chess::games::tests::tempdir::Dir::new();
@@ -237,12 +254,25 @@ mod tests {
         let dir = root.join(key(&db).unwrap());
         assert!(!std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("part-")), "no parts left");
 
-        // Another version, or names cut short: made again.
+        // A newer Bragd's table: the database is read again, but its table is left as it was.
         let mut b = std::fs::read(dir.join("names")).unwrap();
+        let rows_before = std::fs::read(dir.join("rows")).unwrap();
         b[7] = VERSION + 1;
         std::fs::write(dir.join("names"), &b).unwrap();
-        assert!(matches!(open(&root, &db).unwrap(), Opened::Fresh(_)), "another version");
-        b[7] = VERSION;
+        let Opened::Fresh(mut w) = open(&root, &db).unwrap() else { panic!("a newer version") };
+        w.push(&[rec(5)], &["c".into()]).unwrap();
+        w.finish().unwrap();
+        assert_eq!((std::fs::read(dir.join("names")).unwrap(), std::fs::read(dir.join("rows")).unwrap()), (b.clone(), rows_before), "a newer table is left as it is");
+        assert!(!std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("part-")), "no parts left");
+
+        // An older version, or names cut short: made again.
+        b[7] = VERSION - 1;
+        std::fs::write(dir.join("names"), &b).unwrap();
+        let Opened::Fresh(mut w) = open(&root, &db).unwrap() else { panic!("an older version") };
+        w.push(&[rec(0)], &["a".into()]).unwrap();
+        w.finish().unwrap();
+        assert!(matches!(open(&root, &db).unwrap(), Opened::Whole { count: 1, .. }), "an older version is made again");
+        let mut b = std::fs::read(dir.join("names")).unwrap();
         b.pop();
         std::fs::write(dir.join("names"), &b).unwrap();
         assert!(matches!(open(&root, &db).unwrap(), Opened::Fresh(_)), "cut short");
