@@ -620,14 +620,11 @@ impl Reader {
                     return None;
                 }
                 let row = t.row(i as u32)?;
-                if !t.has_all_of(i as u32) {
-                    return Some(Err(io::ErrorKind::UnexpectedEof.into()));
-                }
                 // A Family read by its own rules: its turns as Bragd's entries.
                 if crate::records::reads(t.format) {
                     return Some(crate::records::read_at(t, i as u32).map(|r| r.game));
                 }
-                Some(t.game(i as u32).map(|g| {
+                Some(t.whole_game(i as u32).map(|g| {
                     let mut new = from_parsed(t.format, &g);
                     // The table's reading of the headers fills what the tags leave out: an opening
                     // named by its moves, xiangqi's Red as White, SCID's and ChessBase's names.

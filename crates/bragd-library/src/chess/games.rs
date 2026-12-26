@@ -278,6 +278,8 @@ pub struct Table {
     scid_games: u64,
     /// A ChessBase archive's unpacked files, kept while this reads them (`cbv::hold`).
     _held: Option<super::bases::Held>,
+    /// A ChessBase database's files, opened once for all its games.
+    cbh: Option<super::bases::Cbh>,
     /// A backgammon match file, read and parsed once for all its games (`records::read_at`).
     pub(crate) backgammon: std::sync::OnceLock<Result<Box<bragd_gamefiles::backgammon::Match>, (io::ErrorKind, String)>>,
 }
@@ -335,7 +337,7 @@ impl Table {
                     if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
                 }, &sh, Format::Pgn, limits, writer, &st))?;
             }
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, backgammon: Default::default() });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, cbh: None, backgammon: Default::default() });
         }
         if super::bases::is_cbh(path) {
             // An archive is unpacked first, then read: its bar has both (`scan_cbh`).
@@ -347,7 +349,7 @@ impl Table {
                     .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits, writer, &st))?;
             }
             let _held = super::bases::is_cbv(path).then(|| super::bases::hold(path));
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, backgammon: Default::default() });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, cbh: Some(super::bases::Cbh::new(path)), backgammon: Default::default() });
         }
         let format = kind(path);
         if let Some(writer) = writer {
@@ -360,7 +362,7 @@ impl Table {
                 index(|each| scan(r, &st, format, true, false, each), &sh, format, limits, writer, &st)
             })?;
         }
-        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, backgammon: Default::default() })
+        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, cbh: None, backgammon: Default::default() })
     }
 
     pub fn progress(&self) -> Progress {
@@ -380,15 +382,29 @@ impl Table {
     /// Whether the file has every byte of the game at index `i`: false where a SCID or ChessBase
     /// database's games file was cut before the game's end, which `game` gives without its last
     /// moves.
-    pub fn has_all_of(&self, i: u32) -> bool {
+    fn has_all_of(&self, i: u32) -> bool {
         let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i).map(|r| r.offset);
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
-        if super::bases::is_cbh(&self.path) && archived_pgn(&self.path).is_none() {
-            return at.is_some_and(|n| super::bases::cbh_has_moves(&self.path, n));
+        if let Some(cbh) = self.cbh.as_ref().filter(|_| archived_pgn(&self.path).is_none()) {
+            return at.is_some_and(|n| cbh.has_moves(n));
         }
         true
+    }
+
+    /// The game at index `i`, read and played out, where the file has every byte of it
+    /// (`has_all_of`); else an `UnexpectedEof` error.
+    pub fn whole_game(&self, i: u32) -> io::Result<pgn::Game> {
+        // A ChessBase game is read once: only one the reader marks cut is looked at again.
+        let text = if self.cbh.is_some() { Some(self.text(i)?).filter(|t| !t.contains(bragd_gamefiles::chess::cbh::CUT_NOTE)) } else { None };
+        if text.is_none() && !self.has_all_of(i) {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(bragd_gamefiles::chess::parse(self.format, &match text {
+            Some(t) => t,
+            None => self.text(i)?,
+        }))
     }
 
     /// The games that `q` lets through, in its order: their indices (from 0). A position is
@@ -421,8 +437,8 @@ impl Table {
         if let Some(pgn) = archived_pgn(&self.path) {
             return Ok(text(&Source { path: pgn, open: None }.read(offset, len)?).into_owned());
         }
-        if super::bases::is_cbh(&self.path) {
-            return super::bases::cbh_pgn(&self.path, offset);
+        if let Some(cbh) = &self.cbh {
+            return cbh.pgn(offset);
         }
         let bytes = self.source.lock().unwrap_or_else(|e| e.into_inner()).read(offset, len)?;
         // KIF and CSA files are often in Shift_JIS.
@@ -560,7 +576,7 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
     }
     if super::bases::is_cbh(path) {
         // The records first, then each game read as PGN: the game's index is its place in the list.
-        let mut records = vec![];
+        let (mut records, base) = (vec![], super::bases::Cbh::new(path));
         super::bases::cbh_scan(path, stop, &|_| {}, |record, _| {
             records.push(record);
             records.len() < POSITION_GAMES as usize
@@ -569,7 +585,7 @@ pub fn positions(path: &Path, stop: &dyn Fn() -> bool, mut each: impl FnMut(u32,
             if rows >= POSITION_ROWS || stop() {
                 break;
             }
-            flush(&super::bases::cbh_pgn(path, r).unwrap_or_else(|_| "*\n".into()), &mut n, &mut rows);
+            flush(&base.pgn(r).unwrap_or_else(|_| "*\n".into()), &mut n, &mut rows);
         }
         return Ok(());
     }
