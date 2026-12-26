@@ -2,6 +2,7 @@
 //! committed version reads with today's code and keeps its jobs and Sources
 //! (`docs/reference/file-formats.md`).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use bragd_core::format;
@@ -75,4 +76,83 @@ fn a_state_from_a_newer_bragd_is_left_as_it_is() {
     let (st, keep) = load(&newer, "newer");
     assert!(!keep);
     assert_eq!(st.next_id, 0);
+}
+
+/// Every variant of `T`, as serde names them: from the error for a variant it does not have.
+fn variants<T: serde::de::DeserializeOwned>(probe: serde_json::Value) -> BTreeSet<String> {
+    let e = serde_json::from_value::<T>(probe).err().expect("no such variant").to_string();
+    let expected = &e[e.find("expected").unwrap_or_else(|| panic!("{e}"))..];
+    expected.split('`').skip(1).step_by(2).map(str::to_string).collect()
+}
+
+/// The enums a job holds: each as serde names its variants, with the variants `jobs` use.
+fn enums(jobs: &[serde_json::Value]) -> [(&'static str, BTreeSet<String>, BTreeSet<String>); 4] {
+    use bragd_engines::{Limit, matches::Kind};
+    use bragd_positions::queue::Per;
+    let unknown = || serde_json::json!({ "kind": "?" });
+    // An externally tagged variant is an object with one key, its name.
+    let key = |v: &serde_json::Value| v.as_object().and_then(|o| o.keys().next().cloned());
+    let used = |f: &dyn Fn(&serde_json::Value) -> Option<String>| jobs.iter().filter_map(f).collect::<BTreeSet<_>>();
+    let pers = |v: &serde_json::Value| key(&v["job"]["per"]).or_else(|| key(&v["per"]));
+    [
+        ("Work", variants::<Work>(unknown()), used(&|v| v["kind"].as_str().map(str::to_string))),
+        ("Kind", variants::<Kind>(unknown()), used(&|v| v["setup"]["kind"]["kind"].as_str().map(str::to_string))),
+        ("Limit", variants::<Limit>(serde_json::json!("?")), used(&|v| key(&v["setup"]["limit"]))),
+        ("Per", variants::<Per>(serde_json::json!("?")), used(&pers)),
+    ]
+}
+
+/// Jobs that between them hold every kind, every variant of the enums inside them, and every
+/// field set (no `None`), so the snapshot holds all of them.
+fn every_kind() -> Vec<Work> {
+    use bragd_engines::Limit;
+    use bragd_engines::matches::{Kind, Setup, TimeControl};
+    use bragd_helper::analysis::Chosen;
+    use bragd_positions::queue::{Job, Per, Spot};
+    let p = |s: &str| PathBuf::from(s);
+    let s = |s: &str| s.to_string();
+    let setup = |kind, limit| Setup { variant: s("chess"), engines: vec![s("a"), s("b")], kind, rounds: 1, limit, clock: Some(TimeControl { base_ms: 60_000, inc_ms: 1000, moves: Some(40) }), parallel: 2, book: Some(p("/b.bin")), book_depth: 8, adjudication: Default::default(), library: p("/m.bragd"), seed: 7 };
+    let job = Job { family: s("chess"), variant: s("chess"), engine: s("stockfish"), min_version: Some(s("Stockfish 17")), per: Per::Depth(20), spots: vec![Spot { key: 1, setup: s("8/8/8/8/8/8/8/8 w - - 0 1"), moves: vec![s("e4")], count: 3 }], low: true, about: s("Slice") };
+    vec![
+        Work::Import { path: p("/g.pgn"), library: p("/l.bragd"), source: s("mine") },
+        Work::Dedupe { library: p("/l.bragd") },
+        Work::Export { library: p("/l.bragd"), to: p("/o.pgn") },
+        Work::Fetch { source: s("twic") },
+        Work::FetchGame { source: s("lichess"), game: s("abcd1234") },
+        Work::Strip { source: s("twic"), dry_run: true },
+        Work::Prune { library: p("/l.bragd"), dry_run: false },
+        Work::Match { setup: setup(Kind::RoundRobin, Limit::Time(100)) },
+        Work::Match { setup: setup(Kind::Gauntlet, Limit::Depth(12)) },
+        Work::Match { setup: setup(Kind::Sprt { elo0: 0.0, elo1: 5.0, alpha: 0.05, beta: 0.05 }, Limit::Nodes(10_000)) },
+        Work::Match { setup: setup(Kind::Gauntlet, Limit::Clock { own: 60_000, other: 59_000, inc: 1000, to_go: Some(40), first: true }) },
+        Work::Analyse { job },
+        Work::Translate { text: s("Good move"), language: s("da-DK") },
+        Work::Commentary { family: s("chess"), variant: s("chess"), key: 1, mv: s("e4"), language: s("da-DK"), facts: s("{}") },
+        Work::SliceCommentary { library: p("/l.bragd"), slice: s("Mine"), family: s("chess"), language: s("da-DK") },
+        Work::SliceAnalyse { library: p("/l.bragd"), slice: s("Mine"), family: s("chess"), engines: vec![Chosen { engine: s("stockfish"), min_version: s("Stockfish 17") }], per: Per::Millis(500), top: 1000 },
+        Work::UrTable { variant: s("ur") },
+    ]
+}
+
+/// An older Bragd sets aside a `state.json` holding a kind it does not know, so a new kind, a
+/// new variant of an enum inside a job, or a new field is a new version, which that Bragd
+/// refuses and leaves as it is. The variants come from serde, not from a list kept here.
+#[test]
+fn every_kind_of_job_is_in_the_committed_format() {
+    let jobs: Vec<_> = every_kind()
+        .iter()
+        .map(|w| {
+            let v = serde_json::to_value(w).unwrap();
+            assert_eq!(&serde_json::from_value::<Work>(v.clone()).unwrap(), w, "reads back");
+            v
+        })
+        .collect();
+    let mut text = String::new();
+    for (name, all, used) in enums(&jobs) {
+        assert_eq!(used, all, "every_kind() has a job with each variant of {name}");
+        text += &format!("{name}: {}\n", all.into_iter().collect::<Vec<_>>().join(" "));
+    }
+    let lines: BTreeSet<String> = jobs.iter().flat_map(|v| format::shape(v).lines().map(|l| format!("{} {l}\n", v["kind"].as_str().unwrap())).collect::<Vec<_>>()).collect();
+    text.extend(lines);
+    format::snapshot("helper-state", FORMAT.version(), "work.txt", &text);
 }
