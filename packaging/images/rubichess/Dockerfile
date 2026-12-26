@@ -20,14 +20,15 @@ WORKDIR /src
 RUN curl -fsSLo rubichess.tar.gz https://github.com/Matthies/RubiChess/archive/refs/tags/20240817.tar.gz \
  && echo "8e90f0477980960ffe4bc46a955b5423bf00416c385d4a7f4befa79e363fb972  rubichess.tar.gz" | sha256sum -c - \
  && tar xzf rubichess.tar.gz --strip-components=1 && rm rubichess.tar.gz
-# In src/ before the build, so the makefile fetches nothing.
+# In src/ before the build, so the makefile fetches nothing; the build runs without network,
+# so it cannot.
 RUN curl -fsSLo src/nn-bc638d5ec9-20240730.nnue https://raw.githubusercontent.com/Matthies/NN/bc471a62eb8c0f21b71f084a2ee7865e829f3f4b/nn-bc638d5ec9-20240730.nnue \
  && echo "bc638d5ec9f15e5de7a4d1c32f7208e4e7cf889e566d225309915ae38a6542b5  src/nn-bc638d5ec9-20240730.nnue" | sha256sum -c -
 # Any CPU of its kind: the makefile's x86-64-modern (SSSE3 and POPCNT) on amd64, armv8 (NEON) on
 # arm64. On arm64 the makefile adds -mcpu=native when the machine is aarch64, so it is told the
 # machine is not.
 # musl gives a new thread 128 KB of stack; the search threads get 8 MB, as glibc gives them.
-RUN cd src \
+RUN --network=none cd src \
  && arch=$([ "$TARGETARCH" = arm64 ] && echo "armv8 UNAME_M=armv8" || echo x86-64-modern) \
  && make build ARCH=$arch COMP=gcc EVALFILE=default EXTRALDFLAGS="-static -Wl,-z,stack-size=8388608" \
  && strip RubiChess \

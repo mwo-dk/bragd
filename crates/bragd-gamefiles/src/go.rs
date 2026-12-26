@@ -573,18 +573,8 @@ pub fn point_name(w: u8, h: u8, x: u8, y: u8) -> String {
     if (w as usize) <= LETTERS.len() { format!("{}{row}", LETTERS[x as usize] as char) } else { format!("{}-{row}", x as u32 + 1) }
 }
 
-/// The star points of a square board (the dots drawn on it): none on a small or odd-shaped one.
-pub fn stars(w: u8, h: u8) -> Vec<(u8, u8)> {
-    if w != h || w < 7 {
-        return vec![];
-    }
-    let edge = if w >= 13 { 3 } else { 2 };
-    let mut lines = vec![edge, w - 1 - edge];
-    if w % 2 == 1 && (w >= 13 || w == 9) {
-        lines.insert(1, w / 2);
-    }
-    lines.iter().flat_map(|&x| lines.iter().map(move |&y| (x, y))).collect()
-}
+/// The star points of a board (the dots drawn on it), as Bragd's board draws them.
+pub use rules_go::board::stars;
 
 /// Opens the source a `Collection` reads, once for its list and again for each game opened:
 /// a file opened anew, or a cursor over bytes held in memory.
@@ -783,8 +773,9 @@ mod tests {
         assert_eq!(point_name(13, 13, 12, 12), "N1");
         assert_eq!(point_name(30, 30, 26, 0), "27-30");
         assert_eq!(stars(19, 19).len(), 9);
-        assert_eq!(stars(13, 13).len(), 9);
-        assert_eq!(stars(9, 9), vec![(2, 2), (2, 4), (2, 6), (4, 2), (4, 4), (4, 6), (6, 2), (6, 4), (6, 6)]);
+        // The corners and the centre on 9×9 and 13×13, as Bragd's own board draws them.
+        assert_eq!(stars(13, 13), vec![(3, 3), (3, 9), (6, 6), (9, 3), (9, 9)]);
+        assert_eq!(stars(9, 9), vec![(2, 2), (2, 6), (4, 4), (6, 2), (6, 6)]);
         assert!(stars(19, 13).is_empty());
         let (g, _) = scan(b"(;SZ[19:13])(;SZ[99])(;SZ[x])");
         assert_eq!((g[0].width, g[0].height, g[0].size()), (19, 13, "19×13".to_string()));

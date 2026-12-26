@@ -139,7 +139,7 @@ impl Position {
             to_move,
         };
         for (side, layout) in [(Side::White, white), (Side::Black, black)] {
-            let mut total = layout.bar + layout.off;
+            let mut total = layout.bar.checked_add(layout.off)?;
             for &(number, count) in layout.points {
                 if !(1..=24).contains(&number) || count == 0 {
                     return None;
@@ -622,6 +622,16 @@ fn net_movement(turn: &Turn) -> [i8; 26] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 250 on the bar and 21 off wrap a `u8` to 15, which must not pass for
+    /// fifteen checkers.
+    #[test]
+    fn a_bar_and_off_count_that_overflow_are_refused() {
+        let white = [(6u8, 15u8)];
+        let black = Layout { points: &[], bar: 250, off: 21 };
+        let white = Layout { points: &white, bar: 0, off: 0 };
+        assert_eq!(Position::from_parts_of(white, black, Side::White, 15), None);
+    }
 
     fn turns(position: &Position, high: u8, low: u8) -> Vec<String> {
         let mut written: Vec<String> = position

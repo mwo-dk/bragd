@@ -390,7 +390,7 @@ impl Position {
             return None;
         }
         let mut next = *self;
-        next.halfmove_clock = self.halfmove_clock + 1;
+        next.halfmove_clock = self.halfmove_clock.saturating_add(1);
         if self.side_to_move == Color::Black {
             next.fullmove_number = self.fullmove_number.saturating_add(1);
         }
@@ -426,7 +426,7 @@ impl Position {
         if moving.role == Role::Pawn || kind.is_capture() {
             next.halfmove_clock = 0;
         } else {
-            next.halfmove_clock += 1;
+            next.halfmove_clock = next.halfmove_clock.saturating_add(1);
         }
 
         if kind == MoveKind::EnPassant {
@@ -554,7 +554,7 @@ impl Position {
         }
 
         if us == Color::Black {
-            next.fullmove_number += 1;
+            next.fullmove_number = next.fullmove_number.saturating_add(1);
         }
 
         debug_assert_eq!(
@@ -682,6 +682,17 @@ mod tests {
         Position::from_fen(fen).expect("test FEN should parse")
     }
 
+
+    /// Counters as big as a FEN can write stay there rather than overflowing
+    /// on the next move or pass.
+    #[test]
+    fn the_largest_move_counters_survive_a_move() {
+        let last = Position::from_fen("4k3/8/8/8/8/8/8/R3K3 b - - 4294967295 4294967295").unwrap();
+        let mv = last.legal_moves().into_iter().find(|m| !m.kind().is_capture()).unwrap();
+        let next = last.make_move(mv);
+        assert_eq!((next.halfmove_clock(), next.fullmove_number()), (u32::MAX, u32::MAX));
+        assert_eq!(next.pass().unwrap().halfmove_clock(), u32::MAX);
+    }
     #[test]
     fn the_starting_position_is_what_it_should_be() {
         let start = Position::starting();

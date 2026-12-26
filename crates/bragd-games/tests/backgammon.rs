@@ -295,4 +295,9 @@ fn a_set_up_game_and_a_beaver_replay_from_their_pictures() {
     assert!(offered(&beaver, "take") && !offered(&beaver, "drop"));
     assert!(replay("backgammon", Some("white"), &opening).is_err(), "a beaver only where allowed");
     assert!(replay("backgammon", Some("W1,- bar:0/0 off:0/0 cube:1- w"), &[] as &[&str]).is_err());
+    // Black's 250 on the bar and 21 off wrap a u8 to White's fifteen.
+    let mut points = vec!["-"; 24];
+    points[5] = "W15";
+    let wrapped = format!("{} bar:0/250 off:0/21 cube:1- w", points.join(","));
+    assert!(replay("backgammon", Some(&wrapped), &[] as &[&str]).is_err(), "{wrapped}");
 }

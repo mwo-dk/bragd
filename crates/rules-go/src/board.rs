@@ -63,6 +63,22 @@ pub const fn plays(size: u8) -> bool {
     false
 }
 
+/// The star points of a board `w` by `h` (the dots drawn on it), as (column, row) from 0: the
+/// four corner points and the centre, and the four side points too on a board larger than 13.
+/// The corner points are on the third line up to 11, the fourth from 13. None on a board that
+/// is not square or is smaller than 7, and no centre on 7 or 11.
+pub fn stars(w: u8, h: u8) -> Vec<(u8, u8)> {
+    if w != h || w < 7 {
+        return vec![];
+    }
+    let (edge, mid) = (if w >= 13 { 3 } else { 2 }, w / 2);
+    let mut lines = vec![edge, w - 1 - edge];
+    if w % 2 == 1 && (w >= 13 || w == 9) {
+        lines.insert(1, mid);
+    }
+    lines.iter().flat_map(|&x| lines.iter().map(move |&y| (x, y))).filter(|&(x, y)| w > 13 || (x == mid) == (y == mid)).collect()
+}
+
 /// A player, and the colour of the stones they place.
 ///
 /// Black plays first — the reverse of chess, and the reason komi goes to White.
@@ -495,6 +511,15 @@ mod tests {
 
     fn board(size: u8) -> Board {
         Board::new(size).expect("a legal size")
+    }
+
+    #[test]
+    fn the_star_points_are_the_corners_and_centre_and_the_sides_on_19() {
+        assert_eq!(stars(9, 9), [(2, 2), (2, 6), (4, 4), (6, 2), (6, 6)]);
+        assert_eq!(stars(13, 13), [(3, 3), (3, 9), (6, 6), (9, 3), (9, 9)]);
+        assert_eq!(stars(19, 19), [(3, 3), (3, 9), (3, 15), (9, 3), (9, 9), (9, 15), (15, 3), (15, 9), (15, 15)]);
+        assert_eq!(stars(11, 11), [(2, 2), (2, 8), (8, 2), (8, 8)]);
+        assert!(stars(19, 13).is_empty() && stars(5, 5).is_empty());
     }
 
     #[test]
