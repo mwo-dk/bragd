@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+- Not breaking: no API changes. A kept game's `scan::Head::text` is always a prefix of the game: past a line over `MAX_LINE` or one left out for `MAX_GAME`, no later line is added. It is the whole game exactly when `text.len() == len`, so a caller can tell a cut game.
+
 ## 0.3.0 (2026-12-24)
 
 **Breaking**, with rules-tafl 0.2.0, whose changes its tafl reader hands on (`tafl::Ply::after` is a `rules_tafl::Position`).
