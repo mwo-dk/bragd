@@ -4,7 +4,7 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
-- `Games::limit` and `Limits`: what listing a file may cost, 256 MiB of names and no cap on games by default. The pass stops at a limit, `Games::capped` says so, and a kept table cut short is not finished (#719).
+- `Games::limit` and `Limits`: what listing a file may cost: 256 MiB of memory for names and the rows held in memory, no cap on games, and a streamed file unpacking to at most 50 times its packed size, which the host tells with `Games::packed`. The pass stops at a limit, `Games::capped` says so, and a kept table cut short is not finished (#719).
 
 ## 0.2.0 (2026-12-24)
 
