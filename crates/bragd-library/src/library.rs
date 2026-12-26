@@ -762,8 +762,9 @@ impl Library {
         Ok(lib)
     }
 
-    /// Makes the indexes a big import set aside again, and writes the positions it left for its
-    /// end, should it have been cut off before its end (`Bulk`): not while an import still holds them.
+    /// Does what a big import left for its end, should it have been cut off before (`Bulk`):
+    /// writes its positions, makes the indexes again and finds its Near-duplicates. Not while an
+    /// import still holds them.
     fn indexes_again(&self) -> Result<()> {
         let have: i64 = self.conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0))?;
         // A big import cut off leaves its lock file, and maybe its indexes aside.
@@ -772,7 +773,14 @@ impl Library {
         }
         let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(lock_path(&self.path))?;
         if lock.try_lock().is_ok() {
-            // The Games it added have no rows in `positions` yet: found by their last position.
+            if let Some((from, full)) = std::fs::read_to_string(lock_path(&self.path)).ok().as_deref().and_then(Bulk::read_mark) {
+                index_positions(&self.conn, from)?;
+                self.conn.execute_batch(LATER_INDEXES)?;
+                near_from(&self.conn, from, full)?;
+                let _ = std::fs::remove_file(lock_path(&self.path));
+                return Ok(());
+            }
+            // No mark: the Games it added have no rows in `positions` yet, found by their last position.
             self.conn.execute_batch(&format!(
                 "CREATE TEMP TABLE IF NOT EXISTS unplaced (id INTEGER PRIMARY KEY); DELETE FROM temp.unplaced;
                  INSERT INTO temp.unplaced SELECT g.id FROM games g WHERE length(g.keys) > 0
@@ -809,7 +817,7 @@ impl Library {
     /// transaction of its own.
     pub fn add(&mut self, game: &NewGame, source: &str, source_ref: &str) -> Result<Added> {
         let tx = self.conn.transaction()?;
-        let (added, _) = add_in(&tx, &self.priority, game, source, source_ref, true)?;
+        let (added, _) = add_in(&tx, &self.priority, game, source, source_ref, true, true)?;
         tx.commit()?;
         Ok(added)
     }
@@ -925,7 +933,7 @@ impl Library {
                     continue;
                 }
                 let source_ref = format!("{}#{i}", path.display());
-                match add_in(&tx, &self.priority, &game, source, &source_ref, !bulk.on())? {
+                match add_in(&tx, &self.priority, &game, source, &source_ref, !bulk.on(), !bulk.aside)? {
                     (Added::New(_), near) => {
                         done.added += 1;
                         done.near_duplicates += near;
@@ -1223,7 +1231,7 @@ fn stream_into(path: &Path, source: &str, ways: &[(&Library, Option<&StripRule>)
             if w.rule.is_some_and(|r| !r.keeps(&game)) {
                 w.done.stripped += 1;
             } else {
-                match add_in(w.tx.as_ref().expect("a transaction is open"), w.priority, &game, source, &source_ref, !w.bulk.on()) {
+                match add_in(w.tx.as_ref().expect("a transaction is open"), w.priority, &game, source, &source_ref, !w.bulk.on(), !w.bulk.aside) {
                     Ok((Added::New(_), near)) => {
                         w.done.added += 1;
                         w.done.near_duplicates += near;
@@ -1330,9 +1338,10 @@ fn parse_all(texts: &[(Format, Vec<u8>, String)]) -> Vec<NewGame> {
 }
 
 /// `Library::add` inside the transaction `tx`; with the Near-duplicate pairs it found. `now`:
-/// not in a big import (`Bulk`), so put its positions in `positions` and look for its
-/// Near-duplicates now; a big import does both at its end.
-fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, source_ref: &str, now: bool) -> Result<(Added, usize)> {
+/// not in a big import (`Bulk`), so put its positions in `positions` and look for the longer
+/// Games it is the start of now; a big import does both at its end. `shorter`: look for the
+/// shorter Games that are its start now; a big import as big as the Library looks at its end.
+fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, source_ref: &str, now: bool, shorter: bool) -> Result<(Added, usize)> {
     let chain = g.chain();
     let hash = *chain.last().expect("the chain has its start") as i64;
     let moves = g.moves.join(" ");
@@ -1368,12 +1377,11 @@ fn add_in(tx: &Connection, priority: &[String], g: &NewGame, source: &str, sourc
     .execute(params![g.family, g.variant, m.headers, m.white, m.black, m.white_elo, m.black_elo, m.date, m.event, m.site, m.eco, m.opening, m.result, moves, g.start, n as i64, last as i64, hash, key_blob(&g.keys)])?;
     let id = tx.last_insert_rowid();
     tx.prepare_cached("INSERT INTO game_sources (game_id, source, source_ref, fetched_at, headers, notes) VALUES (?, ?, ?, ?, ?, ?)")?.execute(params![id, source, source_ref, fetched, own, notes])?;
-    if !now {
-        return Ok((Added::New(id), 0));
+    if now {
+        // One statement for all its positions: some eighty a Game.
+        tx.prepare_cached("INSERT OR IGNORE INTO positions (hash, ply, game_id) SELECT value, key + 1, ?1 FROM json_each(?2)")?.execute(params![id, json_keys(&g.keys)])?;
     }
-    // One statement for all its positions: some eighty a Game.
-    tx.prepare_cached("INSERT OR IGNORE INTO positions (hash, ply, game_id) SELECT value, key + 1, ?1 FROM json_each(?2)")?.execute(params![id, json_keys(&g.keys)])?;
-    let near = if n < NEAR_MIN_PLIES { 0 } else { near_duplicates(tx, g, id, &moves, &chain)? };
+    let near = if n < NEAR_MIN_PLIES || !(now || shorter) { 0 } else { near_duplicates(tx, g, id, &moves, &chain, now)? };
     Ok((Added::New(id), near))
 }
 
@@ -1391,13 +1399,16 @@ const SHORTER: &str = "SELECT id, moves FROM games WHERE zobrist_chain_hash IN (
 const LONGER: &str = "SELECT g.id, g.moves FROM positions p JOIN games g ON g.id = p.game_id
      WHERE p.hash = ?1 AND p.ply = ?2 AND p.game_id >= ?8 AND p.game_id != ?7 AND g.ply_count > ?2 AND g.family = ?3 AND g.variant = ?4 AND g.start IS ?5 LIMIT ?6";
 
-/// Records the Near-duplicates of the new Game `id`: longer Games it is a prefix of, and shorter
-/// Games that are a prefix of it, of at least [`NEAR_MIN_PLIES`]. Candidates come from the
-/// indexes, at most [`NEAR_CANDIDATES`] a search; the moves decide. A big import looks for both
-/// at its end instead (`Bulk::finish`).
-fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[u64]) -> Result<usize> {
+/// Records the Near-duplicates of the new Game `id`: longer Games it is a prefix of (unless
+/// `longer` is false: a big import looks for those at its end, `near_from`), and shorter Games
+/// that are a prefix of it, of at least [`NEAR_MIN_PLIES`]. Candidates come from the indexes, at
+/// most [`NEAR_CANDIDATES`] a search; the moves decide.
+fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[u64], longer: bool) -> Result<usize> {
     let n = g.moves.len();
-    let mut pairs: HashSet<(i64, i64)> = longer_of(tx, id, &g.family, &g.variant, g.start.as_deref(), n, g.keys[n - 1], 0)?.into_iter().filter(|(_, theirs)| prefix_of(moves, theirs)).map(|(other, _)| (id, other)).collect();
+    let mut pairs: HashSet<(i64, i64)> = HashSet::new();
+    if longer {
+        pairs.extend(longer_of(tx, id, &g.family, &g.variant, g.start.as_deref(), n, g.keys[n - 1], 0, NEAR_CANDIDATES)?.into_iter().filter(|(_, theirs)| prefix_of(moves, theirs)).map(|(other, _)| (id, other)));
+    }
     // The chain after NEAR_MIN_PLIES … n-1 plies: a Game whose whole chain is one of them is a
     // shorter prefix.
     let mut st = tx.prepare_cached(SHORTER)?;
@@ -1414,11 +1425,11 @@ fn near_duplicates(tx: &Connection, g: &NewGame, id: i64, moves: &str, chain: &[
 /// The longer Games, with their moves, that a Game of `n` plies ending in the position `last`
 /// may be the start of: at most [`NEAR_CANDIDATES`] candidates, for `prefix_of` to decide.
 /// `id`: the Game's own, whose own last position is left out before its row is read. Only
-/// Games from `from` on are read.
+/// Games from `from` on are read, at most `limit` (-1: all).
 #[allow(clippy::too_many_arguments)]
-fn longer_of(tx: &Connection, id: i64, family: &str, variant: &str, start: Option<&str>, n: usize, last: u64, from: i64) -> Result<Vec<(i64, String)>> {
+fn longer_of(tx: &Connection, id: i64, family: &str, variant: &str, start: Option<&str>, n: usize, last: u64, from: i64, limit: i64) -> Result<Vec<(i64, String)>> {
     let mut longer = tx.prepare_cached(LONGER)?;
-    let rows = longer.query_map(params![last as i64, n as i64, family, variant, start, NEAR_CANDIDATES, id, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    let rows = longer.query_map(params![last as i64, n as i64, family, variant, start, limit, id, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -1448,18 +1459,21 @@ pub const BULK_AFTER: usize = 20_000;
 /// A big import. Kept up Game by Game, an index takes a random place on disk for each Game, or
 /// each position, which slows an import as the Library outgrows memory. Once an import has added
 /// `Library::bulk_after` Games, its Games' rows in `positions` wait in their `games.keys` and go
-/// in sorted at its end, and their Near-duplicates are looked for there, one search a Game.
-/// Duplicates are still found as the Games come, by `games_chain`. Once it has also added as many
-/// Games as the Library had, it drops `LATER_INDEXES` and makes them again at its end in one sorted
-/// pass: making them costs the whole table, so not sooner. While it waits, the import holds a lock
-/// on the file `<library>-import`, so that another process opening the Library leaves its work to it.
+/// in sorted at its end, and the longer Games each is the start of are looked for there, one
+/// search a new Game. Duplicates, and the shorter Games a new Game extends, are still found as
+/// the Games come, by `games_chain`. Once it has also added as many Games as the Library had, it
+/// drops `LATER_INDEXES` and makes them again at its end in one sorted pass, and finds the shorter
+/// Games there too, one search a Game of the Library: both cost the whole table, so not sooner.
+/// While it waits, the import holds a lock on the file `<library>-import`, which names the first
+/// Game it left work for, so that another process opening the Library leaves that work to it, and
+/// the next open does it should the import be cut off (`Library::indexes_again`).
 struct Bulk {
     /// The Games the Library had when the import began, and how many it must add first.
     before: u64,
     after: usize,
     /// Once big: the first Game added since, and the lock.
     big: Option<(i64, std::fs::File)>,
-    /// Whether `LATER_INDEXES` are aside.
+    /// Whether `LATER_INDEXES` are aside, and the shorter Games are looked for at the end.
     aside: bool,
 }
 
@@ -1487,49 +1501,81 @@ impl Bulk {
             }
             let next: i64 = conn.query_row("SELECT coalesce(max(id), 0) + 1 FROM games", [], |r| r.get(0))?;
             self.big = Some((next, lock));
+            self.mark()?;
         }
         if !self.aside && added as u64 >= self.before {
-            conn.execute_batch(&LATER_NAMES.map(|n| format!("DROP INDEX IF EXISTS {n};")).concat())?;
             self.aside = true;
+            self.mark()?;
+            conn.execute_batch(&LATER_NAMES.map(|n| format!("DROP INDEX IF EXISTS {n};")).concat())?;
         }
         Ok(())
     }
 
+    /// Writes into the lock file what is left for the end: the first Game, and whether the
+    /// shorter Games are looked for there too (`read_mark`).
+    fn mark(&self) -> Result<()> {
+        use std::io::{Seek as _, Write as _};
+        let Some((from, lock)) = &self.big else { return Ok(()) };
+        let mut f = lock;
+        f.set_len(0)?;
+        f.rewind()?;
+        write!(f, "{from} {}", u8::from(self.aside))?;
+        f.sync_data()?;
+        Ok(())
+    }
+
+    /// What `mark` wrote.
+    fn read_mark(text: &str) -> Option<(i64, bool)> {
+        let (from, full) = text.trim().split_once(' ')?;
+        Some((from.parse().ok()?, full == "1"))
+    }
+
     /// Writes the positions, makes the indexes again and finds the Near-duplicates left for the
-    /// end: how many.
+    /// end: how many. The lock file goes once all of it is written.
     fn finish(&mut self, conn: &Connection, path: &Path) -> Result<usize> {
         let Some((from, lock)) = self.big.take() else { return Ok(0) };
+        let full = std::mem::take(&mut self.aside);
         index_positions(conn, from)?;
         conn.execute_batch(LATER_INDEXES)?;
-        self.aside = false;
-        let mut found = 0;
-        {
-            let tx = conn.unchecked_transaction()?;
-            {
-                // Every Game as the shorter one, its longer ones by its last position: any for a
-                // new Game, the new ones for an older Game. In the order of their last positions,
-                // so the positions are read in the order they are kept, not all over the file.
-                let mut st = tx.prepare("SELECT id, family, variant, start, ply_count, zobrist_final FROM games WHERE ply_count >= ? ORDER BY zobrist_final")?;
-                let rows = st.query_map(params![NEAR_MIN_PLIES as i64], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?))
-                })?;
-                let mut moves_of = tx.prepare("SELECT moves FROM games WHERE id = ?")?;
-                for row in rows {
-                    let (id, family, variant, start, n, last) = row?;
-                    let candidates = longer_of(&tx, id, &family, &variant, start.as_deref(), n as usize, last as u64, if id >= from { 0 } else { from })?;
-                    if candidates.is_empty() {
-                        continue;
-                    }
-                    let moves: String = moves_of.query_row([id], |r| r.get(0))?;
-                    found += put_near(&tx, candidates.into_iter().filter(|(_, theirs)| prefix_of(&moves, theirs)).map(|(other, _)| (id, other)))?;
-                }
-            }
-            tx.commit()?;
+        #[cfg(test)]
+        if tests::CUT_IN_FINISH.get() {
+            return Err(Error::Io(io::Error::other("cut off")));
         }
-        drop(lock);
+        let found = near_from(conn, from, full)?;
         let _ = std::fs::remove_file(lock_path(path));
+        drop(lock);
         Ok(found)
     }
+}
+
+/// The Near-duplicates a big import from Game `from` on left for its end (`Bulk`): how many new.
+/// Each new Game as the shorter one, its longer Games by its last position, one search of
+/// `positions` a Game. `full`: each older Game too, as the start of new Games, all of them.
+fn near_from(conn: &Connection, from: i64, full: bool) -> Result<usize> {
+    let mut found = 0;
+    let tx = conn.unchecked_transaction()?;
+    {
+        // In the order of their last positions, so the positions are read in the order they are
+        // kept, not all over the file.
+        let mut st = tx.prepare("SELECT id, family, variant, start, ply_count, zobrist_final FROM games WHERE id >= ? AND ply_count >= ? ORDER BY zobrist_final")?;
+        let rows = st.query_map(params![if full { 0 } else { from }, NEAR_MIN_PLIES as i64], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?))
+        })?;
+        let mut moves_of = tx.prepare("SELECT moves FROM games WHERE id = ?")?;
+        for row in rows {
+            let (id, family, variant, start, n, last) = row?;
+            // An older Game's longer ones are only new Games, as many as the import brought.
+            let (min, limit) = if id >= from { (0, NEAR_CANDIDATES) } else { (from, -1) };
+            let candidates = longer_of(&tx, id, &family, &variant, start.as_deref(), n as usize, last as u64, min, limit)?;
+            if candidates.is_empty() {
+                continue;
+            }
+            let moves: String = moves_of.query_row([id], |r| r.get(0))?;
+            found += put_near(&tx, candidates.into_iter().filter(|(_, theirs)| prefix_of(&moves, theirs)).map(|(other, _)| (id, other)))?;
+        }
+    }
+    tx.commit()?;
+    Ok(found)
 }
 
 /// The file a big import of the Library at `path` holds a lock on (`Bulk`).
@@ -1625,6 +1671,11 @@ pub(crate) mod tests {
 
     /// The Game of The Century (Byrne – Fischer, 1956), its first 41 moves and the result.
     pub const CENTURY: &str = "1. Nf3 Nf6 2. c4 g6 3. Nc3 Bg7 4. d4 O-O 5. Bf4 d5 6. Qb3 dxc4 7. Qxc4 c6 8. e4 Nbd7 9. Rd1 Nb6 10. Qc5 Bg4 11. Bg5 Na4 12. Qa3 Nxc3 13. bxc3 Nxe4 14. Bxe7 Qb6 15. Bc4 Nxc3 16. Bc5 Rfe8+ 17. Kf1 Be6 18. Bxb6 Bxc4+ 19. Kg1 Ne2+ 20. Kf1 Nxd4+ 21. Kg1 Ne2+ 22. Kf1 Nc3+ 23. Kg1 axb6 24. Qb4 Ra4 25. Qxb6 Nxd1 26. h3 Rxa2 27. Kh2 Nxf2 28. Re1 Rxe1 29. Qd8+ Bf8 30. Nxe1 Bd5 31. Nf3 Ne4 32. Qb8 b5 33. h4 h5 34. Ne5 Kg7 35. Kg1 Bc5+ 36. Kf1 Ng3+ 37. Ke1 Bb4+ 38. Kd1 Bb3+ 39. Kc1 Ne2+ 40. Kb1 Nc3+ 41. Kc1 Rc2#";
+
+    thread_local! {
+        /// Cuts a big import off inside its end, after its positions are written (`Bulk::finish`).
+        pub(super) static CUT_IN_FINISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
 
     pub fn pgn(tags: &[(&str, &str)], moves: &str, result: &str) -> String {
         let mut s: String = tags.iter().map(|(k, v)| format!("[{k} \"{v}\"]\n")).collect();
@@ -2333,6 +2384,8 @@ pub(crate) mod tests {
         let file = d.0.join("new.pgn");
         std::fs::write(&file, text).unwrap();
         (lib.batch, lib.bulk_after) = (10, 20);
+        lib.conn.set_prepared_statement_cache_capacity(64);
+        lib.conn.prepare_cached(LONGER).unwrap().reset_status(rusqlite::StatementStatus::Run);
         let conn = Connection::open(&path).unwrap();
         let (mut aside, mut waiting) = (false, false);
         let p = lib
@@ -2346,9 +2399,129 @@ pub(crate) mod tests {
         assert!(!aside, "the Library is bigger than the import: its indexes stay");
         assert!(waiting, "the new Games' positions wait for the end");
         assert_eq!((p.added, p.merged, p.near_duplicates), (99, 1, 2));
+        let searches = lib.conn.prepare_cached(LONGER).unwrap().get_status(rusqlite::StatementStatus::Run);
+        assert!(searches as usize <= p.added, "{searches} searches for the longer Games: one a new Game, none for the Library's own");
         let (rows, plies): (i64, i64) = lib.conn.query_row("SELECT (SELECT count(*) FROM positions), (SELECT sum(ply_count) FROM games)", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!(rows, plies, "every ply of every Game, once");
         assert!(!lock_path(&path).exists(), "the lock is gone with the import");
+    }
+
+    /// The Near-duplicate pairs of a Library as (the shorter Game's White, the longer Game's moves).
+    fn pairs(lib: &Library) -> HashSet<(String, String)> {
+        let mut st = lib.conn.prepare("SELECT s.white, l.moves FROM near_duplicates n JOIN games s ON s.id = n.short_id JOIN games l ON l.id = n.long_id").unwrap();
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect()
+    }
+
+    /// Moves as `random_games` gives them, without their numbers, as a Library keeps them.
+    fn plain(moves: &str) -> String {
+        moves.split(' ').filter(|w| !w.ends_with('.')).collect::<Vec<_>>().join(" ")
+    }
+
+    /// A big import cut off, between two Games or inside its end, leaves its work for the next
+    /// open, which writes its positions, makes its indexes and finds its Near-duplicates: in an
+    /// import smaller than the Library, and one bigger.
+    #[test]
+    fn a_big_import_cut_off_finds_its_near_duplicates_on_the_next_open() {
+        let d = Dir::new("cut-off");
+        let games = random_games(400);
+        for (library, inside) in [(300, false), (300, true), (0, false), (0, true)] {
+            // The Library: some Games, the first 12 plies of Game 350, and all of Game 360.
+            let mut text: String = games[..library].iter().map(|g| g.0.clone()).collect();
+            text.push_str(&cut(&games[350].1, 12, "Old short"));
+            text.push_str(&games[360].0);
+            let file = d.0.join("old.pgn");
+            std::fs::write(&file, text).unwrap();
+            let path = d.0.join(format!("{library}-{inside}.bragd"));
+            let mut lib = Library::open(&path).unwrap();
+            lib.bulk_after = usize::MAX;
+            import(&mut lib, &file, "mine");
+            // The import: Games 300 to 349, the first 12 plies of Game 360, Games 350 to 398.
+            let mut text: String = games[300..350].iter().map(|g| g.0.clone()).collect();
+            text.push_str(&cut(&games[360].1, 12, "New short"));
+            text.extend(games[350..399].iter().map(|g| g.0.clone()));
+            let file = d.0.join("new.pgn");
+            std::fs::write(&file, text).unwrap();
+            (lib.batch, lib.bulk_after) = (10, 20);
+            if inside {
+                CUT_IN_FINISH.set(true);
+                assert!(lib.import(&file, "mine", &|| false, &mut |_| {}).is_err());
+                CUT_IN_FINISH.set(false);
+            } else {
+                let cut_off = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    lib.import(&file, "mine", &|| false, &mut |p| assert!(p.added < 70, "cut off")).unwrap();
+                }));
+                assert!(cut_off.is_err());
+            }
+            drop(lib);
+            assert!(lock_path(&path).exists(), "{library} {inside}: the import left its work");
+            let lib = Library::open(&path).unwrap();
+            let want: HashSet<(String, String)> = [("Old short".to_string(), plain(&games[350].1)), ("New short".to_string(), plain(&games[360].1))].into();
+            assert_eq!(pairs(&lib), want, "{library} {inside}");
+            let (rows, plies): (i64, i64) = lib.conn.query_row("SELECT (SELECT count(*) FROM positions), (SELECT sum(ply_count) FROM games)", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+            assert_eq!(rows, plies, "{library} {inside}: every ply of every Game, once");
+            let left: i64 = lib.conn.query_row(&format!("SELECT count(*) FROM sqlite_master WHERE name IN ('{}')", LATER_NAMES.join("', '")), [], |r| r.get(0)).unwrap();
+            assert_eq!(left as usize, LATER_NAMES.len(), "{library} {inside}: every index is back");
+            assert!(!lock_path(&path).exists(), "{library} {inside}: the work is done");
+        }
+    }
+
+    /// A Game of 12 plies, and `n` Games that each play those 12 plies and 30 random ones.
+    fn extensions(n: usize) -> (String, Vec<String>) {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let numbered = |sans: &[String]| sans.chunks(2).enumerate().map(|(i, m)| format!("{}. {}", i + 1, m.join(" "))).collect::<Vec<_>>().join(" ");
+        let mut b = rules_chess::Position::starting();
+        let mut sans = vec![];
+        for _ in 0..12 {
+            let mv = rules_chess::movegen::legal_moves(&b).as_slice()[0];
+            sans.push(pgn::san(&b, mv));
+            b = b.make_move(mv);
+        }
+        let long = (0..n)
+            .map(|_| {
+                let (mut b, mut sans) = (b, sans.clone());
+                for _ in 0..30 {
+                    let legal = rules_chess::movegen::legal_moves(&b);
+                    let legal = legal.as_slice();
+                    if legal.is_empty() {
+                        break;
+                    }
+                    let mv = legal[(next() % legal.len() as u64) as usize];
+                    sans.push(pgn::san(&b, mv));
+                    b = b.make_move(mv);
+                }
+                pgn(&[("White", "Long")], &numbered(&sans), "*")
+            })
+            .collect();
+        (pgn(&[("White", "Short")], &numbered(&sans), "*"), long)
+    }
+
+    /// A Game of the Library that more new Games extend than a search reads candidates
+    /// (`NEAR_CANDIDATES`) is linked to every one of them: by an import as big as the Library, and
+    /// by one smaller.
+    #[test]
+    fn a_big_import_links_an_old_game_to_every_new_game_extending_it() {
+        let d = Dir::new("extended");
+        let (short, long) = extensions(100);
+        for library in [10, 200] {
+            let path = d.0.join(format!("{library}.bragd"));
+            let file = d.0.join("old.pgn");
+            std::fs::write(&file, random_games(library).into_iter().map(|g| g.0).collect::<String>() + &short).unwrap();
+            let mut lib = Library::open(&path).unwrap();
+            lib.bulk_after = usize::MAX;
+            import(&mut lib, &file, "mine");
+            let file = d.0.join("new.pgn");
+            std::fs::write(&file, long.concat()).unwrap();
+            (lib.batch, lib.bulk_after) = (10, 20);
+            let p = import(&mut lib, &file, "mine");
+            assert_eq!((p.added, p.near_duplicates), (100, 100), "{library}");
+            assert_eq!(pairs(&lib).len(), 100, "{library}");
+        }
     }
 
     /// A big import sets its indexes aside and makes them again once, at its end: it writes far
