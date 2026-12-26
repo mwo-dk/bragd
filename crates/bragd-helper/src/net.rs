@@ -118,9 +118,13 @@ impl Fetcher for Web {
     fn exists(&self, url: &str) -> io::Result<bool> {
         self.refuse()?;
         let r = self.agent.head(url).call().map_err(io::Error::other)?;
+        // A site that sends what is missing to some page (a soft 404) answers 200 for it: a
+        // redirect away from the file, or a web page, is not the file.
+        let page = r.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.to_ascii_lowercase().starts_with("text/html"));
+        let moved = ureq::ResponseExt::get_uri(&r).path() != url.parse::<ureq::http::Uri>().map_err(io::Error::other)?.path();
         match r.status().as_u16() {
             404 | 410 => Ok(false),
-            s if (200..400).contains(&s) => Ok(true),
+            s if (200..400).contains(&s) => Ok(!page && !moved),
             s => Err(status_error(url, s)),
         }
     }
@@ -363,6 +367,38 @@ pub(crate) mod tests {
         let web = Web { offline: false, ..Web::default() };
         assert!(download(&web, &url, &to, 100, &|| false, &mut |_| {}).unwrap());
         assert_eq!(fs::read(&to).unwrap(), b"abcd");
+    }
+
+    /// Issue 714: a soft 404 (a redirect to a page that answers 200, or a web page in the
+    /// file's place) is not there; the file itself is.
+    #[test]
+    fn a_soft_404_is_not_there() {
+        use std::io::{BufRead, Write as _};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let mut r = io::BufReader::new(s);
+                let mut first = String::new();
+                let _ = r.read_line(&mut first);
+                loop {
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let answer = match first.split(' ').nth(1).unwrap_or("") {
+                    "/twic1600g.zip" => "200 OK\r\nContent-Type: application/zip",
+                    "/twic1601g.zip" => "302 Found\r\nLocation: /missing",
+                    _ => "200 OK\r\nContent-Type: text/html; charset=utf-8",
+                };
+                let _ = write!(r.get_mut(), "HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let web = Web { offline: false, ..Web::default() };
+        assert!(web.exists(&format!("{base}/twic1600g.zip")).unwrap());
+        assert!(!web.exists(&format!("{base}/twic1601g.zip")).unwrap(), "redirected to a page");
+        assert!(!web.exists(&format!("{base}/twic1602g.zip")).unwrap(), "a web page");
     }
 
     /// Issue 473: a long wait a site asks for ends when the job is told to stop.
