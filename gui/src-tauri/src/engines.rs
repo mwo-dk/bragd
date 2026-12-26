@@ -391,8 +391,8 @@ pub fn stop_move(held: &Held) {
     held.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Runs `f` with a fake container runtime that has no image, and fails when `f` asks it about
-/// none, or about an image more than once.
+/// Runs `f` with a fake container runtime that has no image, and no engine installed whatever
+/// this machine has, and fails when `f` asks the runtime about none, or about an image more than once.
 #[cfg(all(test, unix))]
 pub(crate) fn asks_once_per_image(name: &str, f: impl FnOnce(&Config)) {
     let d = std::env::temp_dir().join(format!("bragd-gui-asks-{name}-{}", std::process::id()));
@@ -401,7 +401,7 @@ pub(crate) fn asks_once_per_image(name: &str, f: impl FnOnce(&Config)) {
     let mut cfg = Config::default();
     cfg.engines.containers = true;
     cfg.engines.runtime = rt.display().to_string();
-    f(&cfg);
+    bragd_engines::tools::only_in(&d.join("none"), || f(&cfg));
     let log = std::fs::read_to_string(d.join("log")).unwrap_or_default();
     std::fs::remove_dir_all(&d).unwrap();
     let mut lines: Vec<&str> = log.lines().collect();
