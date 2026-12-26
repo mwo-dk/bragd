@@ -68,6 +68,25 @@ fn sfen_round_trips() {
     assert_eq!(sfen(&start.to_sfen()).to_sfen(), start.to_sfen());
 }
 
+/// A count in the hand or a run of empty squares too big for its counter is
+/// refused rather than overflowing. A hand holds at most 18 of a piece, the
+/// cap `record::Board::from_sfen` also uses, and a rank at most nine files.
+#[test]
+fn an_sfen_whose_numbers_overflow_is_refused() {
+    let eights = "8".repeat(5000);
+    for text in [
+        "4k4/9/9/9/9/9/9/9/4K4 b 300P 1".to_string(),
+        "4k4/9/9/9/9/9/9/9/4K4 b 99P99P99P 1".to_string(),
+        "4k4/9/9/9/9/9/9/9/4K4 b 19P 1".to_string(),
+        "4k4/9/9/9/9/9/9/9/4K4 b 10P9P 1".to_string(),
+        format!("4k4/9/9/9/9/9/9/{eights}/4K4 b - 1"),
+    ] {
+        assert!(Position::from_sfen(&text).is_none(), "read {text:.60}");
+    }
+    let most = sfen("4k4/9/9/9/9/9/9/9/4K4 b 18P 1");
+    assert_eq!(most.to_sfen(), "4k4/9/9/9/9/9/9/9/4K4 b 18P 1");
+}
+
 /// **The rule the whole crate exists for.** A captured piece changes sides,
 /// reverts to its unpromoted form, and can be played again.
 #[test]
