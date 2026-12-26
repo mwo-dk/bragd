@@ -139,7 +139,7 @@ jobs:
           echo "::notice title=Pushed::$IMAGE:$version@$(cat digest)"
 
   # After a master build, old untagged versions on ghcr.io are deleted. Kept: every tagged
-  # version, every digest pinned in known.rs here and in the newest 3 release tags, the newest 5
+  # version, every digest pinned in known.rs here and in every release tag, the newest 5
   # untagged images, and every per-platform manifest a kept index names (GHCR lists those as
   # untagged versions of their own, so `latest`'s amd64 and arm64 manifests look untagged).
   # tools/ghcr-prune.py prints what it keeps and why, and what it deletes, before deleting.

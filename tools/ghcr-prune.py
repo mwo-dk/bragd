@@ -6,8 +6,8 @@ keeps:
   - every tagged version (`latest`): never deleted;
   - every digest pinned on this commit, by the `PIN_*` constants of
     crates/bragd-engines/src/known.rs;
-  - every digest pinned in the newest 3 release tags (`v*`, by version number); a tag without
-    known.rs pins nothing;
+  - every digest pinned in any release tag (`v*`), so a user who has not updated in a long
+    time can still pull their release's engines; a tag without known.rs pins nothing;
   - the newest 5 untagged images;
   - every manifest a kept multi-arch index names. GHCR lists the per-platform manifests of a
     multi-arch image as versions of their own, untagged, so `latest`'s amd64 and arm64
@@ -33,15 +33,14 @@ from pathlib import Path
 
 KNOWN = "crates/bragd-engines/src/known.rs"
 PIN = re.compile(r'pub const PIN_\w+: Option<&str> = Some\("(sha256:[0-9a-f]{64})"\)')
-RELEASES = 3
 NEWEST = 5
 FIXTURES = Path(__file__).parent / "fixtures" / "ghcr-prune"
 
 
 def pins(known_at, tags):
-    """{digest: why} pinned by known.rs on this commit and in the newest RELEASES `v*` tags.
+    """{digest: why} pinned by known.rs on this commit and in every `v*` tag, newest first.
     known_at(ref) is known.rs at ref (None for this commit), or None when the file is missing."""
-    newest = sorted(tags, key=lambda t: [int(n) for n in re.findall(r"\d+", t)], reverse=True)[:RELEASES]
+    newest = sorted(tags, key=lambda t: [int(n) for n in re.findall(r"\d+", t)], reverse=True)
     out = {}
     for ref in [None] + newest:
         for d in PIN.findall(known_at(ref) or ""):
