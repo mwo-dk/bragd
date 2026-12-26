@@ -444,6 +444,7 @@
  "db.more_unknown": "No se sabe cuántas partidas más contiene.",
  "db.no_board": "Por ahora, las jugadas de este juego se listan sin tablero.",
  "db.no_game": "No hay ninguna partida con ese nombre",
+ "db.too_long": "Esta partida es demasiado larga para mostrarla entera: Bragd lee como mucho 16 MiB de una partida.",
  "db.none_hint": "Abrí un archivo {formats}. Bragd lo lee donde está y no le cambia nada.",
  "db.none_open": "No hay ningún archivo abierto",
  "db.open": "Abrir un archivo…",

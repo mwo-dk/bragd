@@ -441,6 +441,7 @@
  "db.more_unknown": "Hoeveel partijen het nog meer bevat, is niet bekend.",
  "db.no_board": "De zetten van deze partij worden voorlopig zonder bord getoond.",
  "db.no_game": "Geen zodanige partij",
+ "db.too_long": "Deze partij is te lang om helemaal te tonen: Bragd leest hoogstens 16 MiB van een partij.",
  "db.none_hint": "Open een {formats}-bestand. Bragd leest het waar het staat en verandert er niets aan.",
  "db.none_open": "Er is geen bestand geopend",
  "db.open": "Open een bestand…",

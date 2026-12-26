@@ -88,6 +88,9 @@ pub struct Limits {
     pub games: usize,
     /// Bytes of the names kept (players, events, openings), with what keeping each costs.
     pub names: usize,
+    /// Half-moves of the games listed, in all: a backgammon match's actions, which
+    /// `records::read_at` keeps for all its games (`records::MATCH_ACTIONS`).
+    pub plies: usize,
     /// How many times its own size a packed file may unpack to: `knowledge.max_unpack_ratio`,
     /// the rule an import keeps (`stream::games`).
     pub ratio: u64,
@@ -95,7 +98,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { games: u32::MAX as usize, names: 256 << 20, ratio: bragd_core::config::MAX_UNPACK_RATIO }
+        Limits { games: u32::MAX as usize, names: 256 << 20, plies: usize::MAX, ratio: bragd_core::config::MAX_UNPACK_RATIO }
     }
 }
 
@@ -284,6 +287,8 @@ pub struct Table {
     /// boxed, so a Table stays small enough to sit beside a Go collection in an enum.
     archived: Box<std::sync::OnceLock<Option<PathBuf>>>,
     /// A backgammon match file, read and parsed once for all its games (`records::read_at`).
+    /// The most actions of a backgammon match `records::read_at` keeps: `Limits::plies`.
+    pub(crate) plies: usize,
     pub(crate) backgammon: std::sync::OnceLock<Result<Box<bragd_gamefiles::backgammon::Match>, (io::ErrorKind, String)>>,
 }
 
@@ -340,7 +345,7 @@ impl Table {
                     if v5 { whole_entries(size, b.entry_len()) } else { Ok(()) }
                 }, &sh, Format::Pgn, limits, writer, &st))?;
             }
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, cbh: None, archived: Default::default(), backgammon: Default::default() });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: Some(base), scid_games, _held: None, cbh: None, archived: Default::default(), plies: limits.plies, backgammon: Default::default() });
         }
         if super::bases::is_cbh(path) {
             // An archive is unpacked first, then read: its bar has both (`scan_cbh`).
@@ -352,9 +357,11 @@ impl Table {
                     .spawn(move || index(|each| scan_cbh(&p, &st, &rd, size, true, each), &sh, Format::Pgn, limits, writer, &st))?;
             }
             let _held = super::bases::is_cbv(path).then(|| super::bases::hold(path));
-            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, cbh: Some(super::bases::Cbh::new(path)), archived: Default::default(), backgammon: Default::default() });
+            return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, cbh: Some(super::bases::Cbh::new(path)), archived: Default::default(), plies: limits.plies, backgammon: Default::default() });
         }
         let format = kind(path);
+        // As many games as `records::read_at` keeps; past them, the table says it was cut.
+        let limits = if format == Format::Backgammon { Limits { games: limits.games.min(bragd_gamefiles::backgammon::MAX_GAMES), plies: limits.plies.min(crate::records::MATCH_ACTIONS), ..limits } } else { limits };
         if let Some(writer) = writer {
             let r = reader(path, read.clone(), u64::MAX)?;
             let (sh, st, rd) = (shared.clone(), stop.clone(), read.clone());
@@ -365,7 +372,7 @@ impl Table {
                 index(|each| scan(r, &st, format, true, false, each), &sh, format, limits, writer, &st)
             })?;
         }
-        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, cbh: None, archived: Default::default(), backgammon: Default::default() })
+        Ok(Table { path: path.to_path_buf(), format, shared, read, size, stop, source, scid: None, scid_games: 0, _held: None, cbh: None, archived: Default::default(), plies: limits.plies, backgammon: Default::default() })
     }
 
     pub fn progress(&self) -> Progress {
@@ -384,17 +391,23 @@ impl Table {
 
     /// Whether the file has every byte of the game at index `i`: false where a SCID or ChessBase
     /// database's games file was cut before the game's end, which `game` gives without its last
-    /// moves, and where the game is longer than `MAX_GAME`, the most `text` reads of it.
-    pub(crate) fn has_all_of(&self, i: u32) -> bool {
-        let rec = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i);
-        let at = rec.map(|r| r.offset);
+    /// moves.
+    fn has_all_of(&self, i: u32) -> bool {
+        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i).map(|r| r.offset);
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
         if let Some(cbh) = self.cbh.as_ref().filter(|_| self.archived().is_none()) {
             return at.is_some_and(|n| cbh.has_moves(n));
         }
-        rec.is_none_or(|r| r.len <= MAX_GAME)
+        true
+    }
+
+    /// A `FileTooLarge` error where the game at index `i` is longer than `MAX_GAME`, the most
+    /// `text` reads of it: it is not read cut short (#767).
+    pub(crate) fn short_enough(&self, i: u32) -> io::Result<()> {
+        let rec = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i);
+        if rec.is_some_and(|r| r.len > MAX_GAME) { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(()) }
     }
 
     /// `archived_pgn` of this file, kept once found: the Table holds the archive (`Held`), so
@@ -408,17 +421,17 @@ impl Table {
     }
 
     /// The game at index `i`, read and played out, where the file has every byte of it
-    /// (`has_all_of`); else an `UnexpectedEof` error.
+    /// (`has_all_of`); else an `UnexpectedEof` error, or `game`'s for one too long.
     pub fn whole_game(&self, i: u32) -> io::Result<pgn::Game> {
         // A ChessBase game is read once: only one the reader marks cut is looked at again.
         let text = if self.cbh.is_some() { Some(self.text(i)?).filter(|t| !t.contains(bragd_gamefiles::chess::cbh::CUT_NOTE)) } else { None };
         if text.is_none() && !self.has_all_of(i) {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        Ok(bragd_gamefiles::chess::parse(self.format, &match text {
-            Some(t) => t,
-            None => self.text(i)?,
-        }))
+        match text {
+            Some(t) => Ok(bragd_gamefiles::chess::parse(self.format, &t)),
+            None => self.game(i),
+        }
     }
 
     /// The games that `q` lets through, in its order: their indices (from 0). A position is
@@ -462,8 +475,10 @@ impl Table {
         })
     }
 
-    /// The game at index `i`, read and played out.
+    /// The game at index `i`, read and played out; a `FileTooLarge` error for one too long to
+    /// read whole (`short_enough`).
     pub fn game(&self, i: u32) -> io::Result<pgn::Game> {
+        self.short_enough(i)?;
         Ok(bragd_gamefiles::chess::parse(self.format, &self.text(i)?))
     }
 }
@@ -495,7 +510,7 @@ impl table::Names for Strings<'_> {
 /// to open again.
 fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, shared: &Mutex<Shared>, format: Format, limits: Limits, mut writer: super::kept::Writer, stop: &AtomicBool) {
     let mut ix = Indexer::new(format);
-    let (mut games, mut capped) = (0usize, false);
+    let (mut games, mut plies, mut capped) = (0usize, 0usize, false);
     // What the names cost so far: their bytes, twice (the list and the lookup), and the rest.
     let mut names = 0usize;
     let (mut batch, mut fresh): (Vec<Rec>, Vec<Box<str>>) = (vec![], vec![]);
@@ -511,11 +526,12 @@ fn index(feed: impl FnOnce(&mut dyn FnMut(&Head) -> bool) -> io::Result<()>, sha
     };
     let mut last = std::time::Instant::now();
     let res = feed(&mut |h| {
-        if games >= limits.games || names >= limits.names {
+        if games >= limits.games || names >= limits.names || plies.saturating_add(h.plies as usize) > limits.plies {
             capped = true;
             return false;
         }
         games += 1;
+        plies += h.plies as usize;
         batch.push(ix.rec(h));
         for (_, n) in ix.take_fresh() {
             names += 2 * n.len() + 64;

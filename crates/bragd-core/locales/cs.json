@@ -444,6 +444,7 @@
  "db.more_unknown": "Není známo, kolik dalších partií soubor obsahuje.",
  "db.no_board": "Tahy této partie se zatím vypisují bez šachovnice.",
  "db.no_game": "Taková partie neexistuje",
+ "db.too_long": "Tato partie je příliš dlouhá, aby se dala ukázat celá: Bragd z jedné partie čte nejvýš 16 MiB.",
  "db.none_hint": "Otevřete soubor {formats}. Bragd ho čte tam, kde je, a nic v něm nemění.",
  "db.none_open": "Není otevřený žádný soubor",
  "db.open": "Otevřít soubor…",

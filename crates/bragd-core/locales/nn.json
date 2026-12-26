@@ -441,6 +441,7 @@
  "db.more_unknown": "Det er ukjent kor mange fleire parti ho inneheld.",
  "db.no_board": "Trekka til dette partiet blir viste utan brett førebels.",
  "db.no_game": "Fann ikkje partiet",
+ "db.too_long": "Dette partiet er for langt til å visast heilt: Bragd les høgst 16 MiB av eitt parti.",
  "db.none_hint": "Opne ei {formats}-fil. Bragd les ho der ho er og endrar ingenting i ho.",
  "db.none_open": "Ingen fil er open",
  "db.open": "Opne ei fil …",

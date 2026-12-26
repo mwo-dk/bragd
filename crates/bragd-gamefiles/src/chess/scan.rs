@@ -264,42 +264,113 @@ fn moves(line: &str, head: &mut Head, in_brace: &mut bool, depth: &mut u32, full
     *in_brace = open;
 }
 
-/// The games of a backgammon match (`crate::backgammon`), read whole, up to `MAX_GAME` bytes:
-/// a game's players, its result, its actions, and the match length in the `Opening` tag.
+/// The games of a backgammon match (`crate::backgammon::read`), read as the file streams by,
+/// to its end: a game's players, its result, its actions, and the match length in the `Opening`
+/// tag. `keep`: up to `MAX_GAME` bytes of each game (`Kept`).
 fn scan_backgammon(r: impl BufRead, keep: bool, mut each: impl FnMut(&Head) -> bool) -> io::Result<()> {
-    let mut b = Vec::new();
-    r.take(MAX_GAME as u64).read_to_end(&mut b)?;
-    let t = text(&b);
-    let m = crate::backgammon::parse(&t);
-    // Offsets in the text read are bytes of the file: the same when it is UTF-8, else one
-    // byte a character (Windows-1252).
-    let utf8 = matches!(t, std::borrow::Cow::Borrowed(_));
-    let (mut char_at, mut chars) = (0, 0u64);
-    let mut byte = |i: usize| {
-        if utf8 {
-            return i as u64;
-        }
-        chars += t[char_at..i].chars().count() as u64;
-        char_at = i;
-        chars
-    };
-    for g in &m.games {
-        let (start, end) = (byte(g.offset), byte(g.offset + g.len));
-        let mut head = Head { offset: start, len: end - start, tags: Default::default(), plies: g.actions.len() as u32, sans: vec![], text: vec![], format: super::Format::Backgammon };
-        [head.tags[WHITE], head.tags[BLACK]] = g.players.clone();
+    let kept = std::rc::Rc::new(std::cell::RefCell::new(Kept::default()));
+    let r = Tee { r, kept: keep.then(|| kept.clone()) };
+    crate::backgammon::read(r, |m, g| {
+        let mut head = Head { offset: g.offset as u64, len: g.len as u64, tags: Default::default(), plies: g.actions.len() as u32, sans: vec![], text: vec![], format: super::Format::Backgammon };
         head.tags[RESULT] = g.result().into();
+        [head.tags[WHITE], head.tags[BLACK]] = g.players;
         head.tags[OPENING] = m.length.to_string();
         for (i, names) in [(EVENT, &["Event"][..]), (SITE, &["Site"]), (DATE, &["EventDate", "Date"])] {
             head.tags[i] = names.iter().find_map(|n| m.tag(n)).unwrap_or_default().to_string();
         }
         if keep {
-            head.text = b[start as usize..end as usize].to_vec();
+            head.text = kept.borrow_mut().take(head.offset, head.len);
         }
-        if !each(&head) {
-            break;
-        }
-    }
+        each(&head)
+    })?;
     Ok(())
+}
+
+/// A reader that keeps in `kept` what is read through it, when asked to.
+struct Tee<R> {
+    r: R,
+    kept: Option<std::rc::Rc<std::cell::RefCell<Kept>>>,
+}
+
+/// The bytes read from `start` on, up to `2 * MAX_GAME` of them; past those, the last few MiB
+/// read (`tail`, from `tail_start`), so the game after a longer one keeps its start. `at`: the
+/// bytes read in all.
+#[derive(Default)]
+struct Kept {
+    start: u64,
+    at: u64,
+    bytes: Vec<u8>,
+    tail_start: u64,
+    tail: Vec<u8>,
+}
+
+/// What `Kept::tail` holds at least: more than a game's first line, which is read before the game
+/// before it ends.
+const TAIL: usize = 2 * MAX_LINE;
+
+impl Kept {
+    /// `b`, the next bytes read: kept while what is kept runs on unbroken and is not too much,
+    /// else in the tail.
+    fn push(&mut self, b: &[u8]) {
+        if self.tail.is_empty() && self.start + self.bytes.len() as u64 == self.at && self.bytes.len() + b.len() <= 2 * MAX_GAME as usize {
+            self.bytes.extend_from_slice(b);
+        } else {
+            if self.tail.is_empty() {
+                self.tail_start = self.at;
+            }
+            self.tail.extend_from_slice(b);
+            if self.tail.len() > 2 * TAIL {
+                let gone = self.tail.len() - TAIL;
+                self.tail.drain(..gone);
+                self.tail_start += gone as u64;
+            }
+        }
+        self.at += b.len() as u64;
+    }
+
+    /// The bytes `offset..offset + len`, up to `MAX_GAME` of them, a prefix of what is there
+    /// (none when its start was not kept); then what comes before its end goes.
+    fn take(&mut self, offset: u64, len: u64) -> Vec<u8> {
+        let slice = |start: u64, bytes: &[u8]| offset.checked_sub(start).map(|n| n as usize).filter(|&n| n < bytes.len() || (n == bytes.len() && len == 0)).map(|n| bytes[n..].iter().take(len.min(MAX_GAME as u64) as usize).copied().collect());
+        let text = slice(self.start, &self.bytes).or_else(|| slice(self.tail_start, &self.tail)).unwrap_or_default();
+        let end = offset + len;
+        if self.tail.is_empty() {
+            self.bytes.drain(..end.saturating_sub(self.start).min(self.bytes.len() as u64) as usize);
+            self.start = self.start.max(end);
+        } else {
+            // Past the most kept: kept again from the game's end, or what the tail has of it on.
+            self.start = end.max(self.tail_start);
+            self.bytes = self.tail.split_off((self.start - self.tail_start).min(self.tail.len() as u64) as usize);
+            self.tail.clear();
+            self.start = self.start.min(self.at - self.bytes.len() as u64);
+        }
+        text
+    }
+}
+
+impl<R: Read> Read for Tee<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.r.read(buf)?;
+        if let Some(k) = &self.kept {
+            k.borrow_mut().push(&buf[..n]);
+        }
+        Ok(n)
+    }
+}
+
+impl<R: BufRead> BufRead for Tee<R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        self.r.fill_buf()
+    }
+
+    fn consume(&mut self, n: usize) {
+        if let Some(k) = &self.kept
+            && let Ok(buf) = self.r.fill_buf()
+        {
+            k.borrow_mut().push(&buf[..n.min(buf.len())]);
+        }
+        self.r.consume(n);
+    }
 }
 
 /// The game of an OpenTafl record (`crate::tafl`), read whole, up to `MAX_GAME` bytes: one game a

@@ -4,12 +4,16 @@
 //! `bragd_games`' entries (`Stored::moves`), so a Library keeps it as Bragd keeps a Game it
 //! played, and a replay plays it again from its start.
 
-use std::io::{self, Read as _};
+use std::io;
 
 use bragd_gamefiles::chess::Format;
 
 use crate::chess::Table;
 use crate::library::NewGame;
+
+/// The most actions of a backgammon match `read_at` keeps for all its games, about 100 MB of
+/// them; the table lists the games up to there (`Limits::plies`).
+pub const MATCH_ACTIONS: usize = 1_000_000;
 
 /// Whether games of `format` are read here (`new_game`), not as PGN.
 pub fn reads(format: Format) -> bool {
@@ -20,34 +24,32 @@ pub fn reads(format: Format) -> bool {
 /// with its match: the match's header holds its length and tags, and the scores before it say
 /// whether it is the Crawford game.
 pub fn read_at(t: &Table, i: u32) -> io::Result<Read> {
+    // A game longer than `text` reads is not read cut short (#767).
+    t.short_enough(i)?;
     if t.format == Format::Backgammon {
-        // Once for all the games: the whole match is parsed to read one.
+        // Once for all the games: the whole match is read to read one, as many games as the
+        // table lists (`MAX_GAMES`, `Table::plies` actions), each from its own bytes.
         let m = t.backgammon.get_or_init(|| {
-            use bragd_gamefiles::chess::scan::MAX_GAME;
-            // As much of the file as the table listed games from (`scan`), and a byte more to
-            // tell whether the file goes on past it.
-            let mut bytes = vec![];
-            crate::chess::games::open_regular(&t.path).and_then(|f| f.take(MAX_GAME as u64 + 1).read_to_end(&mut bytes)).map_err(|e| (e.kind(), e.to_string()))?;
-            let cut = bytes.len() > MAX_GAME as usize;
-            bytes.truncate(MAX_GAME as usize);
+            use bragd_gamefiles::backgammon::{self, MAX_GAMES};
             #[cfg(test)]
             tests::PARSED.lock().unwrap().push(t.path.clone());
-            let mut m = bragd_gamefiles::backgammon::parse(&bragd_gamefiles::chess::scan::text(&bytes));
-            // The game the cut falls in is not read, rather than read cut short (#767).
-            // shortcut: the last game listed counts as cut even when it ends just before the
-            // cut; reading on to the next game's start would tell, if that ever matters.
-            if cut {
-                m.games.pop();
-            }
+            let file = crate::chess::games::open_regular(&t.path).map_err(|e| (e.kind(), e.to_string()))?;
+            let (mut games, mut actions) = (vec![], 0usize);
+            let mut m = backgammon::read(io::BufReader::new(file), |_, g: backgammon::Game| {
+                actions = actions.saturating_add(g.actions.len());
+                if games.len() >= MAX_GAMES || actions > t.plies {
+                    return false;
+                }
+                games.push(g);
+                true
+            })
+            .map_err(|e| (e.kind(), e.to_string()))?;
+            m.games = games;
             Ok(Box::new(m))
         });
         let m = m.as_ref().map_err(|(kind, e)| io::Error::new(*kind, e.clone()))?;
         let g = m.games.get(i as usize).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such game"))?;
         return Ok(backgammon(m, g));
-    }
-    // A game longer than `text` reads is not read cut short (#767).
-    if !t.has_all_of(i) {
-        return Err(io::ErrorKind::UnexpectedEof.into());
     }
     read(t.format, &t.text(i)?).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
@@ -315,6 +317,42 @@ mod tests {
         let got = lib.import(&file, "club", &|| false, &mut |_| {}).unwrap();
         assert_eq!((got.read, got.skipped), (50, 0));
         assert_eq!(PARSED.lock().unwrap().iter().filter(|p| **p == file).count(), 1);
+    }
+
+    /// A match of more Games than are read of one says so: the table is cut at the last read
+    /// (#775).
+    #[test]
+    fn a_match_of_too_many_games_is_listed_as_cut() {
+        use bragd_gamefiles::backgammon::MAX_GAMES;
+        let d = crate::library::tests::Dir::new("match-too-many");
+        let games: String = (1..=MAX_GAMES + 1).map(|n| format!(" Game {n}\n Anna : 0                       Bram : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n\n")).collect();
+        let file = d.0.join("many.mat");
+        std::fs::write(&file, format!(" 0 point match\n\n{games}")).unwrap();
+        let t = Table::open(&file).unwrap();
+        while !t.progress().done {
+            std::thread::yield_now();
+        }
+        assert_eq!((t.progress().games, t.progress().capped), (MAX_GAMES, true));
+        assert!(read_at(&t, MAX_GAMES as u32 - 1).is_ok());
+    }
+
+    /// A match keeps at most `Limits::plies` actions in memory for all its games, and its table
+    /// is cut at the same game (#775).
+    #[test]
+    fn a_match_keeps_its_actions_within_a_budget() {
+        use crate::chess::games::Limits;
+        let d = crate::library::tests::Dir::new("match-actions");
+        let games: String = (1..=5).map(|n| format!(" Game {n}\n Anna : 0                       Bram : 0\n  1) 31: 8/5 6/5                    42: 8/4 6/4\n\n")).collect();
+        let file = d.0.join("long.mat");
+        std::fs::write(&file, format!(" 0 point match\n\n{games}")).unwrap();
+        let t = Table::open_with(&file, Limits { plies: 5, ..Limits::default() }).unwrap();
+        while !t.progress().done {
+            std::thread::yield_now();
+        }
+        assert_eq!((t.progress().games, t.progress().capped), (2, true));
+        assert!(read_at(&t, 1).is_ok());
+        let m = t.backgammon.get().unwrap().as_ref().unwrap();
+        assert_eq!((m.games.len(), m.games.iter().map(|g| g.actions.len()).sum::<usize>()), (2, 4));
     }
 
     /// A file imported into a Library is replayed there to its last turn, on its board.

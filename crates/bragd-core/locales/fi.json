@@ -441,6 +441,7 @@
  "db.more_unknown": "Ei tiedetä, montako peliä siinä on vielä.",
  "db.no_board": "Tämän pelin siirrot luetellaan toistaiseksi ilman lautaa.",
  "db.no_game": "Ei sellaista peliä",
+ "db.too_long": "Tämä peli on liian pitkä näytettäväksi kokonaan: Bragd lukee yhdestä pelistä enintään 16 MiB.",
  "db.none_hint": "Avaa {formats}-tiedosto. Bragd lukee sen siinä, missä se on, eikä muuta siinä mitään.",
  "db.none_open": "Tiedostoa ei ole avattu",
  "db.open": "Avaa tiedosto…",

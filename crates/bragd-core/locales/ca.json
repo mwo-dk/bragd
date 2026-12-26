@@ -444,6 +444,7 @@
  "db.more_unknown": "No se sap quantes partides més conté.",
  "db.no_board": "De moment, les jugades d'aquesta partida es llisten sense tauler.",
  "db.no_game": "No hi ha cap partida amb aquest nom",
+ "db.too_long": "Aquesta partida és massa llarga per mostrar-la sencera: Bragd en llegeix com a molt 16 MiB.",
  "db.none_hint": "Obre un fitxer {formats}. Bragd el llegeix on és i no hi canvia res.",
  "db.none_open": "No hi ha cap fitxer obert",
  "db.open": "Obre un fitxer…",

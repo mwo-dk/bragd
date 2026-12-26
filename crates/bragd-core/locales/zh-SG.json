@@ -438,6 +438,7 @@
  "db.more_unknown": "文件中还有多少对局，尚不清楚。",
  "db.no_board": "此对局的走法目前仅列出，不显示棋盘。",
  "db.no_game": "没有这盘对局",
+ "db.too_long": "这盘对局太长，无法完整显示：Bragd 每盘对局最多读取 16 MiB。",
  "db.none_hint": "打开一个 {formats} 文件。Bragd 原地读取，不会更改其中任何内容。",
  "db.none_open": "没有打开的文件",
  "db.open": "打开文件…",

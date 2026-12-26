@@ -441,6 +441,7 @@
  "db.more_unknown": "Det vides ikke, hvor mange flere partier den indeholder.",
  "db.no_board": "Dette partis træk vises for nu uden bræt.",
  "db.no_game": "Intet sådant parti",
+ "db.too_long": "Dette parti er for langt til at blive vist helt: Bragd læser højst 16 MiB af et parti.",
  "db.none_hint": "Åbn en {formats}-fil. Bragd læser den, hvor den står, og ændrer intet i den.",
  "db.none_open": "Ingen fil er åben",
  "db.open": "Åbn en fil…",

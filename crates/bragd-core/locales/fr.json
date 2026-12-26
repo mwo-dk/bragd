@@ -444,6 +444,7 @@
  "db.more_unknown": "Le nombre de parties supplémentaires qu’il contient n’est pas connu.",
  "db.no_board": "Les coups de cette partie sont listés sans échiquier pour l’instant.",
  "db.no_game": "Aucune partie de ce nom",
+ "db.too_long": "Cette partie est trop longue pour être montrée en entier : Bragd lit au plus 16 Mio d’une partie.",
  "db.none_hint": "Ouvrez un fichier {formats}. Bragd le lit là où il se trouve et n’y change rien.",
  "db.none_open": "Aucun fichier ouvert",
  "db.open": "Ouvrir un fichier…",

@@ -441,6 +441,7 @@
  "db.more_unknown": "Ez da jakiten zenbat partida gehiago dituen.",
  "db.no_board": "Partida honen jokaldiak taularik gabe zerrendatzen dira oraingoz.",
  "db.no_game": "Ez dago halako partidarik",
+ "db.too_long": "Partida hau luzeegia da osorik erakusteko: Bragd-ek partida bakoitzeko gehienez 16 MiB irakurtzen ditu.",
  "db.none_hint": "Ireki {formats} fitxategi bat. Bragd-ek dagoen tokian irakurtzen du eta ez du ezer aldatzen.",
  "db.none_open": "Ez dago fitxategirik irekita",
  "db.open": "Ireki fitxategi bat…",

@@ -444,6 +444,7 @@
  "db.more_unknown": "Nav zināms, cik partiju tajā vēl ir.",
  "db.no_board": "Šīs partijas gājieni pagaidām tiek rādīti bez dēļa.",
  "db.no_game": "Tādas partijas nav",
+ "db.too_long": "Šī partija ir pārāk gara, lai to parādītu visu: Bragd no vienas partijas nolasa ne vairāk kā 16 MiB.",
  "db.none_hint": "Atveriet {formats} failu. Bragd to lasa tur, kur tas atrodas, un neko tajā nemaina.",
  "db.none_open": "Nav atvērts neviens fails",
  "db.open": "Atvērt failu…",
