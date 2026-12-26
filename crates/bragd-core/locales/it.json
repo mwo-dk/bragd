@@ -444,6 +444,7 @@
  "db.more_unknown": "Non si sa quante partite in più contenga.",
  "db.no_board": "Le mosse di questa partita sono elencate per ora senza scacchiera.",
  "db.no_game": "Nessuna partita con questo nome",
+ "db.too_long": "Questa partita è troppo lunga per mostrarla intera: Bragd legge al massimo 16 MiB di una partita.",
  "db.none_hint": "Apri un file {formats}. Bragd lo legge dov'è e non ci cambia nulla.",
  "db.none_open": "Nessun file aperto",
  "db.open": "Apri un file…",

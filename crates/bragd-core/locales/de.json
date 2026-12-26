@@ -441,6 +441,7 @@
  "db.more_unknown": "Wie viele weitere Partien sie enthält, ist nicht bekannt.",
  "db.no_board": "Die Züge dieser Partie werden vorerst ohne Brett aufgelistet.",
  "db.no_game": "Keine solche Partie",
+ "db.too_long": "Diese Partie ist zu lang, um sie ganz zu zeigen: Bragd liest höchstens 16 MiB einer Partie.",
  "db.none_hint": "Öffnen Sie eine {formats}-Datei. Bragd liest sie dort, wo sie liegt, und ändert nichts darin.",
  "db.none_open": "Keine Datei geöffnet",
  "db.open": "Datei öffnen…",

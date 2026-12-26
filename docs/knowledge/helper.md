@@ -89,9 +89,9 @@ An import or a fetch ended, but not every Game of its file came in. The Games th
 
 | It says | Why |
 |---|---|
-| Games that could not be read | These Games are listed in the file, but their moves are not in it, as when a SCID database's `.sg4` file or a ChessBase database's `.cbg` file is cut short. A Game too long for Bragd to read whole is counted here too, and not stored, rather than stored cut short: a Game over 16 MiB, a PGN, PDN or xiangqi Game with a line over 1 MiB, or a backgammon Game that runs past a file's first 16 MiB |
+| Games that could not be read | These Games are listed in the file, but their moves are not in it, as when a SCID database's `.sg4` file or a ChessBase database's `.cbg` file is cut short. A Game too long for Bragd to read whole is counted here too, and not stored, rather than stored cut short: a Game over 16 MiB, or a PGN, PDN or xiangqi Game with a line over 1 MiB. The Foreign database viewer says so for such a Game, rather than showing it cut short |
 | The file is cut short | The file says it has more Games than are in it. Only a SCID 4 database and a ChessBase database say how many they have; ChessBase counts its texts with its Games |
-| Only the first Games are listed | The file has more Games than Bragd lists at once: 100,000 in an SGF file, or players, events and openings whose names take more than 256 MB |
+| Only the first Games are listed | The file has more Games than Bragd lists at once: 100,000 in a Go SGF file, 10,000 in a backgammon match, or players, events and openings whose names take more than 256 MB |
 | The file could not be read to its end | Reading failed part way: a packed file that is damaged or ends too soon, or one that unpacks too far, or a SCID database's names file that ends in the middle of a name, which leaves `?` for some players, events and sites. In a zip, the file inside is named |
 
 Get a whole copy of the file and import it again. Games already there are not stored twice. What a Source's fetch does about it is in [Sources](sources.md#what-happens-when-a-sources-file-is-damaged-or-cut-short).

@@ -441,6 +441,7 @@
  "db.more_unknown": "Pole teada, mitu partiid veel failis on.",
  "db.no_board": "Selle partii käigud on praegu loetletud ilma laualta.",
  "db.no_game": "Sellist partiid pole",
+ "db.too_long": "See partii on liiga pikk, et seda tervikuna näidata: Bragd loeb ühest partiist kuni 16 MiB.",
  "db.none_hint": "Ava {formats}-fail. Bragd loeb seda seal, kus see on, ega muuda selles midagi.",
  "db.none_open": "Ühtegi faili pole avatud",
  "db.open": "Ava fail…",

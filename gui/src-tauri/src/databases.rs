@@ -349,7 +349,7 @@ impl OpenFile {
     pub fn game(&self, i: u32) -> Result<Replay, String> {
         match &self.reader {
             Reader::Table(t) if bragd_library::records::reads(t.format) => {
-                let read = bragd_library::records::read_at(t, i).map_err(|e| e.to_string())?;
+                let read = bragd_library::records::read_at(t, i).map_err(unread)?;
                 let mut r = new_replay(read.game);
                 // What the record says of why it stops comes before what its replay found.
                 use bragd_library::records::Stop;
@@ -361,13 +361,19 @@ impl OpenFile {
                 }
                 Ok(r)
             }
-            Reader::Table(t) => Ok(replay(&t.game(i).map_err(|e| e.to_string())?, family_of(t.format))),
+            Reader::Table(t) => Ok(replay(&t.game(i).map_err(unread)?, family_of(t.format))),
             Reader::Go(c) => {
                 c.info(i as usize).ok_or_else(|| t!("db.no_game"))?;
                 Ok(new_replay(NewGame::from_go(&c.game(i as usize).map_err(|e| e.to_string())?)))
             }
         }
     }
+}
+
+/// Why a Game of a file could not be read, in words: one too long to read whole says so in the
+/// user's language, whatever its format (#777).
+fn unread(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::FileTooLarge { t!("db.too_long") } else { e.to_string() }
 }
 
 /// A Game read from a file, laid out for replay as it would be once in a Library: its moves
@@ -854,6 +860,39 @@ mod tests {
         let r = open(&unsupported).game(0).unwrap();
         let _ = std::fs::remove_dir_all(&d);
         assert!(r.error.starts_with(&t!("db.unsupported", "what" => "").replace(".", "")), "{}", r.error);
+    }
+
+    /// A Game too long to read whole says so in the user's language, in every format, and is
+    /// never shown cut short; a match's Games after it open (#777).
+    #[test]
+    fn a_game_too_long_to_read_whole_says_so() {
+        let cfg = Config::default();
+        let d = std::env::temp_dir().join(format!("bragd-too-long-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pad = |lead: &str| format!("{lead}{}\n", "x".repeat(999)).repeat(17_000);
+        let turn = "  1) 31: 8/5 6/5                    42: 8/4 6/4\n";
+        let files = [
+            ("a.csa", format!("V2.2\nPI\n+\n+7776FU\n{}-3334FU\n%TORYO\n", pad("'")), 0),
+            ("a.kif", format!("手合割：平手\n手数----指手--\n{}   1 ７六歩(77)\n", pad("*")), 0),
+            ("a.senet", format!("[Game \"Senet\"]\n[White \"Anna\"]\n\n1. 1: 4-5 {{{}}}\n", pad("")), 0),
+            ("a.mat", format!(" 0 point match\n\n Game 1\n A : 0   B : 0\n{turn}\n Game 2\n A : 0   B : 0\n{}\n Game 3\n A : 0   B : 0\n{turn}", turn.repeat(360_000)), 1),
+            ("a.otg", format!("[attackers:Anna]\n[rules:dim:7 name:Brandubh start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 e4-e6\n[{}]\n", pad("")), 0),
+        ];
+        for (name, text, long) in files {
+            let path = d.join(name);
+            std::fs::write(&path, text).unwrap();
+            let file = OpenFile::open(&path, &cfg).unwrap();
+            while !file.view(&cfg).done {
+                std::thread::yield_now();
+            }
+            assert_eq!(file.game(long).err(), Some(t!("db.too_long")), "{name}");
+            if name == "a.mat" {
+                assert_eq!(file.view(&cfg).games, 3);
+                let r = file.game(2).unwrap();
+                assert_eq!((r.error.as_str(), r.entries.len()), ("", 4), "{name}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

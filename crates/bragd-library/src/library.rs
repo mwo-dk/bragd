@@ -2260,7 +2260,8 @@ pub(crate) mod tests {
     }
 
     /// A Game of a file read as a table (KIF, CSA, backgammon, tafl) that is longer than a Game can be
-    /// read whole is counted as a Game that could not be read, never stored cut short (#767).
+    /// read whole is counted as a Game that could not be read, never stored cut short (#767); the
+    /// Games of a match after it are read (#775).
     #[test]
     fn a_table_game_too_long_to_read_whole_is_counted_not_stored_cut() {
         let d = Dir::new("table-too-long");
@@ -2268,14 +2269,14 @@ pub(crate) mod tests {
         let csa = format!("V2.2\nPI\n+\n+7776FU\n{}-3334FU\n%TORYO\n/\nV2.2\nPI\n+\n+2627FU\n%TORYO\n", pad("'"));
         let kif = format!("手合割：平手\n手数----指手--\n{}   1 ７六歩(77)\n", pad("*"));
         let turn = "  1) 31: 8/5 6/5                    42: 8/4 6/4\n";
-        let mat = format!(" 0 point match\n\n Game 1\n Anna : 0                       Bram : 0\n{turn}      Wins 1 point\n\n Game 2\n Anna : 1                       Bram : 0\n{}", turn.repeat(360_000));
+        let mat = format!(" 0 point match\n\n Game 1\n Anna : 0                       Bram : 0\n{turn}      Wins 1 point\n\n Game 2\n Anna : 1                       Bram : 0\n{}\n Game 3\n Cleo : 1                       Dag : 1\n  1) 42: 8/4 6/4                    31: 8/5 6/5\n      Wins 1 point\n", turn.repeat(360_000));
         let otg = format!("[attackers:Anna]\n[defenders:Bram]\n[rules:dim:7 name:Brandubh start:/3t3/3t3/3T3/ttTKTtt/3T3/3t3/3t3/]\n\n1. b4-b6 e4-e6\n[{}]\n", pad(""));
-        for (name, text, want) in [("a.csa", csa, (2, 1, 1)), ("a.kif", kif, (1, 0, 1)), ("a.mat", mat, (2, 1, 1)), ("a.otg", otg, (1, 0, 1))] {
+        for (name, text, want) in [("a.csa", csa, (2, 1, 1)), ("a.kif", kif, (1, 0, 1)), ("a.mat", mat, (3, 2, 1)), ("a.otg", otg, (1, 0, 1))] {
             let mut lib = Library::open(&d.0.join(format!("{name}.bragd"))).unwrap();
             let path = d.0.join(name);
             std::fs::write(&path, text).unwrap();
             let got = import(&mut lib, &path, "club");
-            assert_eq!((got.read, got.added, got.skipped), want, "{name}: {got:?}");
+            assert_eq!((got.read, got.added, got.skipped, got.capped), (want.0, want.1, want.2, false), "{name}: {got:?}");
             assert_eq!(lib.count().unwrap(), want.1 as u64, "{name}");
         }
     }

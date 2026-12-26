@@ -355,6 +355,8 @@ impl Table {
             return Ok(Table { path: path.to_path_buf(), format: Format::Pgn, shared, read, size, stop, source, scid: None, scid_games: 0, _held, cbh: Some(super::bases::Cbh::new(path)), archived: Default::default(), backgammon: Default::default() });
         }
         let format = kind(path);
+        // As many games as `records::read_at` keeps; past them, the table says it was cut.
+        let limits = if format == Format::Backgammon { Limits { games: limits.games.min(bragd_gamefiles::backgammon::MAX_GAMES), ..limits } } else { limits };
         if let Some(writer) = writer {
             let r = reader(path, read.clone(), u64::MAX)?;
             let (sh, st, rd) = (shared.clone(), stop.clone(), read.clone());
@@ -384,17 +386,23 @@ impl Table {
 
     /// Whether the file has every byte of the game at index `i`: false where a SCID or ChessBase
     /// database's games file was cut before the game's end, which `game` gives without its last
-    /// moves, and where the game is longer than `MAX_GAME`, the most `text` reads of it.
-    pub(crate) fn has_all_of(&self, i: u32) -> bool {
-        let rec = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i);
-        let at = rec.map(|r| r.offset);
+    /// moves.
+    fn has_all_of(&self, i: u32) -> bool {
+        let at = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i).map(|r| r.offset);
         if let Some(base) = &self.scid {
             return at.and_then(|n| base.entry(n as u32).ok()).is_some_and(|e| e.offset + u64::from(e.len) <= self.scid_games);
         }
         if let Some(cbh) = self.cbh.as_ref().filter(|_| self.archived().is_none()) {
             return at.is_some_and(|n| cbh.has_moves(n));
         }
-        rec.is_none_or(|r| r.len <= MAX_GAME)
+        true
+    }
+
+    /// A `FileTooLarge` error where the game at index `i` is longer than `MAX_GAME`, the most
+    /// `text` reads of it: it is not read cut short (#767).
+    pub(crate) fn short_enough(&self, i: u32) -> io::Result<()> {
+        let rec = self.shared.lock().unwrap_or_else(|e| e.into_inner()).rec(i);
+        if rec.is_some_and(|r| r.len > MAX_GAME) { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(()) }
     }
 
     /// `archived_pgn` of this file, kept once found: the Table holds the archive (`Held`), so
@@ -408,17 +416,17 @@ impl Table {
     }
 
     /// The game at index `i`, read and played out, where the file has every byte of it
-    /// (`has_all_of`); else an `UnexpectedEof` error.
+    /// (`has_all_of`); else an `UnexpectedEof` error, or `game`'s for one too long.
     pub fn whole_game(&self, i: u32) -> io::Result<pgn::Game> {
         // A ChessBase game is read once: only one the reader marks cut is looked at again.
         let text = if self.cbh.is_some() { Some(self.text(i)?).filter(|t| !t.contains(bragd_gamefiles::chess::cbh::CUT_NOTE)) } else { None };
         if text.is_none() && !self.has_all_of(i) {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        Ok(bragd_gamefiles::chess::parse(self.format, &match text {
-            Some(t) => t,
-            None => self.text(i)?,
-        }))
+        match text {
+            Some(t) => Ok(bragd_gamefiles::chess::parse(self.format, &t)),
+            None => self.game(i),
+        }
     }
 
     /// The games that `q` lets through, in its order: their indices (from 0). A position is
@@ -462,8 +470,10 @@ impl Table {
         })
     }
 
-    /// The game at index `i`, read and played out.
+    /// The game at index `i`, read and played out; a `FileTooLarge` error for one too long to
+    /// read whole (`short_enough`).
     pub fn game(&self, i: u32) -> io::Result<pgn::Game> {
+        self.short_enough(i)?;
         Ok(bragd_gamefiles::chess::parse(self.format, &self.text(i)?))
     }
 }

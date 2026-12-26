@@ -444,6 +444,7 @@
  "db.more_unknown": "Nežinoma, kiek dar partijų jame yra.",
  "db.no_board": "Šios partijos ėjimai kol kas rodomi be lentos.",
  "db.no_game": "Tokios partijos nėra",
+ "db.too_long": "Ši partija per ilga, kad būtų parodyta visa: Bragd iš vienos partijos perskaito ne daugiau kaip 16 MiB.",
  "db.none_hint": "Atidarykite {formats} failą. Bragd jį skaito ten, kur jis yra, ir nieko jame nekeičia.",
  "db.none_open": "Failas neatidarytas",
  "db.open": "Atidaryti failą…",
