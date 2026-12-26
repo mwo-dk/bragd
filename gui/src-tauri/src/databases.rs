@@ -986,6 +986,7 @@ mod tests {
 
     /// Issue 705: the sidebar's Slices are read without reading the Library's Games: the bytes
     /// this thread reads stay a small part of the file.
+    /// It relies on SQLite's mmap being off: mmapped pages bypass read() and it would pass anyway.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_sidebar_lists_slices_without_reading_the_games() {

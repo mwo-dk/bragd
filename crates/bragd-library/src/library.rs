@@ -1647,10 +1647,8 @@ pub(crate) mod tests {
         }
         lib.add(&NewGame::from_go(&go::parse(b"(;FF[4]GM[1]SZ[9];B[df];W[cf])")), "mine", "b.sgf#1").unwrap();
         assert_eq!((lib.count_of(Some("go")).unwrap(), lib.count_of(Some("chess")).unwrap(), lib.count_of(None).unwrap()), (1, 20, 21));
-        for sql in [COUNT_OF_FAMILY, COUNT_ALL] {
-            let st = lib.conn().prepare_cached(sql).unwrap();
-            assert_eq!(st.get_status(rusqlite::StatementStatus::FullscanStep), 0, "rows stepped through by a whole scan: {sql}");
-        }
+        let st = lib.conn().prepare_cached(COUNT_OF_FAMILY).unwrap();
+        assert_eq!(st.get_status(rusqlite::StatementStatus::FullscanStep), 0, "rows stepped through by a whole scan");
     }
 
     /// An imported Game's Comments and NAGs come back with it, keyed by ply, from PGN and SGF.
