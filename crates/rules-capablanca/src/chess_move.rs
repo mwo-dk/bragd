@@ -81,9 +81,10 @@ impl Move {
 
 /// A fixed-capacity list, so move generation allocates nothing.
 ///
-/// 256 against a branching factor that peaks near a hundred: a queen, a
-/// chancellor and an archbishop loose on an open ten-by-eight board is the
-/// widest this game gets, and it is not close to the cap.
+/// 1024 against the most a position `Position::from_fen` accepts can reach:
+/// twenty men a side, so at most nineteen queen-like pieces of 29 squares
+/// each, eight king moves and two castles, 569. A real game stays near a
+/// hundred.
 #[derive(Clone)]
 pub struct MoveList {
     moves: [Move; MoveList::CAPACITY],
@@ -91,7 +92,7 @@ pub struct MoveList {
 }
 
 impl MoveList {
-    pub const CAPACITY: usize = 256;
+    pub const CAPACITY: usize = 1024;
 
     pub fn new() -> MoveList {
         MoveList {

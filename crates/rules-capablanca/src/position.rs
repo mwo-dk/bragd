@@ -517,6 +517,16 @@ impl Position {
             fullmove_number: 1,
         };
 
+        // A run of empty squares, refused once it would pass the last file,
+        // before a long run can overflow the counter.
+        let skip = |file: usize, digits: &str| {
+            digits
+                .parse::<usize>()
+                .ok()
+                .and_then(|run| file.checked_add(run))
+                .filter(|&file| file <= FILES as usize)
+                .ok_or(FenError::BadRank)
+        };
         let ranks: Vec<&str> = placement.split('/').collect();
         if ranks.len() != RANKS as usize {
             return Err(FenError::WrongRankCount(ranks.len()));
@@ -531,7 +541,7 @@ impl Position {
                     continue;
                 }
                 if !digits.is_empty() {
-                    file += digits.parse::<usize>().map_err(|_| FenError::BadRank)?;
+                    file = skip(file, &digits)?;
                     digits.clear();
                 }
                 let piece =
@@ -542,7 +552,7 @@ impl Position {
                 file += 1;
             }
             if !digits.is_empty() {
-                file += digits.parse::<usize>().map_err(|_| FenError::BadRank)?;
+                file = skip(file, &digits)?;
             }
             if file != FILES as usize {
                 return Err(FenError::RankDoesNotAddUp(file));
@@ -586,6 +596,13 @@ impl Position {
         for color in Color::ALL {
             if position.pieces(color, Role::King).count() != 1 {
                 return Err(FenError::WrongKingCount);
+            }
+        }
+        // Twenty men and ten pawns a side, the most a game can give: the
+        // move list is sized for that.
+        for color in Color::ALL {
+            if position.by_color(color).count() > 20 || position.pieces(color, Role::Pawn).count() > 10 {
+                return Err(FenError::Impossible);
             }
         }
         if position.is_check_against(position.side_to_move.opponent()) {
@@ -726,7 +743,8 @@ pub enum FenError {
     BadEnPassant,
     BadClock,
     WrongKingCount,
-    /// The side not to move is in check, so its king could be taken.
+    /// The side not to move is in check, or a side has more than twenty men
+    /// or ten pawns.
     Impossible,
 }
 
@@ -806,6 +824,38 @@ mod tests {
     fn a_fen_where_the_side_not_to_move_is_in_check_is_refused() {
         assert_eq!(
             Position::from_fen("4k5/4R5/10/10/10/10/10/4K5 w - - 0 1"),
+            Err(FenError::Impossible)
+        );
+    }
+
+    /// A run of empty squares past ten files is refused before it can
+    /// overflow the file counter and wrap round onto the board.
+    #[test]
+    fn a_run_of_empty_squares_past_the_board_is_refused() {
+        for fen in [
+            "k18446744073709551615/10/10/10/10/10/10/5K4 w - - 0 1",
+            "k18446744073709551615K9/10/10/10/10/10/10/10 w - - 0 1",
+            "k11/10/10/10/10/10/10/5K4 w - - 0 1",
+        ] {
+            assert_eq!(Position::from_fen(fen), Err(FenError::BadRank), "{fen}");
+        }
+    }
+
+    /// Twenty men a side is the most a game can give, and its widest position
+    /// still fits the move list. A twenty-first man, or an eleventh pawn, is
+    /// refused.
+    #[test]
+    fn more_men_than_a_game_can_give_are_refused_and_the_most_fit_the_move_list() {
+        let widest =
+            Position::from_fen("8pk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/1Q1Q1K3Q w - - 0 1")
+                .expect("twenty white men");
+        assert!(widest.legal_moves().len() > 256);
+        assert_eq!(
+            Position::from_fen("8pk/CAQ2Q2pp/1Q2C5/3C1AQ3/2C6C/6Q1CA/C6C2/QQ1Q1K3Q w - - 0 1"),
+            Err(FenError::Impossible)
+        );
+        assert_eq!(
+            Position::from_fen("9k/10/PPPPPPPPPP/10/10/P9/10/5K4 w - - 0 1"),
             Err(FenError::Impossible)
         );
     }
