@@ -18,6 +18,7 @@
 //! double.
 
 use std::io::{self, BufRead};
+use std::rc::Rc;
 
 use rules_backgammon::{Concession, Cube, Destination, Layout, Origin, Outcome, Play, PlayError, Position, Roll, Side, Turn};
 
@@ -409,7 +410,11 @@ fn mat(input: impl BufRead, each: &mut impl FnMut(&Match, Game) -> bool) -> io::
                     if k.eq_ignore_ascii_case("Variation") {
                         match Array::named(&v) {
                             Some(a) => array = a,
-                            None => m.error = Some(Error::Unsupported(v.clone())),
+                            None => {
+                                let mut word = v.clone();
+                                cut(&mut word, MAX_WORD);
+                                m.error = Some(Error::Unsupported(word));
+                            }
                         }
                     }
                     if k.eq_ignore_ascii_case("Crawford") {
@@ -582,7 +587,7 @@ fn sgf(input: impl BufRead, each: &mut impl FnMut(&Match, Game) -> bool) -> io::
                 depth = 1;
                 main = true;
                 number += 1;
-                game = Some(SgfGame { r: Reading::new(number, at, Default::default(), [0, 0], false, Array::Backgammon), result: None, setup: None, dice: None, charset: String::new() });
+                game = Some(SgfGame { r: Reading::new(number, at, Default::default(), [0, 0], false, Array::Backgammon), result: None, setup: None, dice: None, charset: Default::default() });
             }
             Sgf::Open => depth += 1,
             Sgf::Close if depth == 0 => {}
@@ -642,7 +647,8 @@ struct SgfGame {
     setup: Option<Setup>,
     /// `DI`: dice thrown and not yet played, for the next move or, with none, for the game's end.
     dice: Option<Roll>,
-    charset: String,
+    /// `CA`, cut at `MAX_WORD` characters, shared with each property's values as they are read.
+    charset: Rc<str>,
 }
 
 impl SgfGame {
@@ -684,12 +690,16 @@ impl SgfGame {
 
     fn prop(&mut self, m: &mut Match, name: &str, values: &[Vec<u8>]) -> Result<(), Error> {
         let action = self.r.game.actions.len() as u32 + 1;
-        let charset = self.charset.clone();
+        let charset = Rc::clone(&self.charset);
         let v = |i: usize| crate::go::text(values.get(i).map_or(&[][..], |v| v), &charset, true);
         let bad = |word: String| Error::Unreadable { action, word };
         match name {
             "GM" if v(0) != "6" => return Err(Error::Unsupported(format!("GM[{}]", v(0)))),
-            "CA" => self.charset = v(0),
+            "CA" => {
+                let mut c = v(0);
+                cut(&mut c, MAX_WORD);
+                self.charset = c.into();
+            }
             "PW" => self.r.game.players[0] = v(0),
             "PB" => self.r.game.players[1] = v(0),
             "EV" | "RO" | "PC" | "DT" if self.r.game.number == 1 => {
@@ -1194,6 +1204,28 @@ mod tests {
             };
             assert!(word <= MAX_WORD, "{word}");
         }
+    }
+
+    /// A match's own error keeps its word cut at `MAX_WORD`, as a game's does (#790).
+    #[test]
+    fn a_match_keeps_its_error_short() {
+        let m = parse(&format!("; [Variation \"{}\"]\n 1 point match\n Game 1\n", "v".repeat(1 << 20)));
+        match &m.error {
+            Some(Error::Unsupported(word)) => assert_eq!(word.len(), MAX_WORD),
+            e => panic!("{e:?}"),
+        }
+    }
+
+    /// An SGF game keeps its `CA` charset at most `MAX_WORD` characters long, so a huge `CA`
+    /// costs nothing in the properties read after it (#789).
+    #[test]
+    fn an_sgf_game_keeps_its_charset_short() {
+        let mut g = SgfGame { r: Reading::new(1, 0, Default::default(), [0, 0], false, Array::Backgammon), result: None, setup: None, dice: None, charset: Default::default() };
+        let mut m = Match { tags: vec![], length: 0, games: vec![], error: None };
+        g.prop(&mut m, "CA", &[vec![b'u'; 64 << 10]]).unwrap();
+        assert_eq!(g.charset.len(), MAX_WORD);
+        g.prop(&mut m, "PW", &[b"Anna".to_vec()]).unwrap();
+        assert_eq!(g.r.game.players[0], "Anna");
     }
 
     /// A header of endless tags keeps `MAX_TAGS` of them, and its games are still read.
