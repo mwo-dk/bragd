@@ -4,6 +4,8 @@ Its own version, apart from Bragd's. Each release is a pull request of its own (
 
 ## Unreleased
 
+## 0.3.3 (2026-12-27)
+
 - Not breaking: no API changes. A backgammon SGF game keeps its `CA` charset cut at `backgammon::MAX_WORD` characters and no longer copies it for every property, so a huge `CA` value no longer makes the file read about 15 times slower (#789). A match's own `Error`'s word is cut at `MAX_WORD` too, as a game's is (#790).
 
 ## 0.3.2 (2026-12-26)
