@@ -66,7 +66,7 @@ jobs:
       # The window and the Helper, with the system's packaged Rust (tools/msrv-check.py names
       # its version). --version runs the window's binary without opening a window: every
       # library it links is there.
-      - uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+      - uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45 # v1.6.2
         if: matrix.sys == 'freebsd'
         with:
           release: "14.5"
@@ -78,7 +78,7 @@ jobs:
             mkdir out && cp target/release/bragd-gui target/release/bragd-helper out/
             ./out/bragd-gui --version
             rm -rf target
-      - uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+      - uses: vmactions/netbsd-vm@21339cf88be0feed8dbf0021713e38f0af80efb0 # v1.5.5
         if: matrix.sys == 'netbsd'
         with:
           release: "10.1"
@@ -96,7 +96,7 @@ jobs:
             mkdir out && cp target/release/bragd-gui target/release/bragd-helper out/
             ./out/bragd-gui --version
             rm -rf target
-      - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+      - uses: vmactions/openbsd-vm@e134fcc94e49365caeaf8934e490b79381d4b1b4 # v1.5.0
         if: matrix.sys == 'openbsd'
         with:
           release: "7.9"
